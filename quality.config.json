@@ -15,19 +15,14 @@
     "maxIcon512Bytes": 61440,
     "maxFaviconBytes": 30720
   },
-  "securityExceptions": [
-    {
-      "rule": "csp-present",
-      "reason": "index.html がブラウザ上で JSX を Babel 変換しているため、実効性のある CSP を書けない（script-src に unsafe-eval と unsafe-inline が必須になり制限として機能しない）。ビルド工程の導入（Vite化）と同時に対応する。AUDIT.md §H2 を参照。"
-    },
-    {
-      "rule": "initial-js-budget",
-      "reason": "同上。@babel/standalone だけで約2.9MBあり、300KBの目安を満たせない。AUDIT.md §H1 を参照。"
-    }
+  "securityExceptions": [],
+  "//connectHosts": "画面がつないでよい、よその場所。0.peerjs.com は、先生と児童の端末を引き合わせるところ（PeerJS）。増やすときは、学校のフィルタリングの一覧（ポータルの /filtering/）と privacy.html も直す",
+  "connectHosts": [
+    "0.peerjs.com"
   ],
-  "//entrySources": "entry と一緒に読む原本。画面に出るものは index.html だけに書いてあるわけではない（JSX とその中の GLOBAL_STYLES は src/app.jsx、CSS は tools/extra.css）",
+  "//entrySources": "entry と一緒に読む原本。画面に出るものは index.html だけに書いてあるわけではない（画面と動きは src/、CSS は tools/extra.css）。「src/」のように / で終えると、その中のファイルをぜんぶ読む",
   "entrySources": [
-    "src/app.jsx",
+    "src/",
     "tools/extra.css"
   ]
 }

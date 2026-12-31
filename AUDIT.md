@@ -12,6 +12,19 @@
 
 判定の凡例：✅ 適合 ／ ⚠️ 部分的 ／ ❌ 不適合 ／ — 非該当
 
+> **いまの状態（2026-12-31 追記）**
+>
+> 下の表は、監査した 2026-08-08 の記録として残してある。そのとき見送った 3 つは、すべて済んだ。
+>
+> | 見送ったもの | いま |
+> |---|---|
+> | **H1** ブラウザ内 Babel 変換 | ✅ 解消。JSX は配る前に変換する（`src/` → `js/app.js`、`tools/build.mjs`）。CDN も 0 本。自分で配る |
+> | **F3** 初回 JS 300KB | ✅ はじめに読む JS は、送る量で約 170KB（`js/app.js` 76KB ＋ `vendor/libs.js` 94KB、gzip）。はじめて開くときの全部で約 0.6MB（書体をふくむ） |
+> | **B1 / H2** CSP | ✅ 投入。`index.html` の `<meta>`。`script-src` は `'self'` と、直接書いた 3 つの script の印（sha256）だけ。`unsafe-eval` も script の `unsafe-inline` も無い（AI添削の WebAssembly のために、`wasm-unsafe-eval` だけを許している）。通信できる外の相手は `0.peerjs.com` だけ |
+>
+> あわせて、`quality.config.json` の免除は 0 件になった（`node scripts/check-project.mjs` は合格 42・免除 0・不合格 0）。
+> 組み方・届け方・つなぎ直し・見なおす・保存には自動テストがある（`npm test`）。CI でも毎回走る。
+
 ---
 
 ## A. 法務・配布
@@ -31,7 +44,7 @@
 
 | # | 項目 | 判定 | 実測 | 対応 |
 |---|---|:--:|---|:--:|
-| B1 | CSP（connect-src が最小） | ❌ | `Content-Security-Policy` の記述 **0 件** | P1（要検証・§停止条件参照） |
+| B1 | CSP（connect-src が最小） | ❌ → ✅ | 監査時は `Content-Security-Policy` の記述 **0 件**。いまは投入済み（冒頭の追記） | — |
 | B2 | 秘密情報・IDの直書きなし | ✅ | AI添削を端末の中で動くものに替えたため、**API キーそのものが無くなった**（後述の追記を参照） | — |
 | B3 | OAuthスコープ最小 | — | GAS を使わないため非該当 | — |
 | B4 | postMessage の宛先が `*` でない | ✅ | `postMessage(..., '*')` の該当 0 件 | — |
@@ -50,7 +63,7 @@ P2P（PeerJS）で受信したデータは `normalizeDraft()` で必ず整形し
 > | Gemini API キー | `localStorage['gemini_api_key']`（端末に残り続ける） | `sessionStorage['gemini_api_key']`（タブを閉じると消える） |
 > | API キーの送り方 | URL のクエリ `?key=...` | `x-goog-api-key` リクエストヘッダ |
 > | 先生モードの合言葉 | `localStorage['teacher_password']`（平文） | `localStorage['teacher_password_hash']`（`crypto.subtle` の SHA-256） |
-> | 接続コード | 4桁の数字（**9000 通り**）／ピアID `genko-pro-1234` | 10文字の英数字（31種・**約 82 兆通り**）／ピアID `genko-pro-<10文字>` |
+> | 接続コード | 4桁の数字（**9000 通り**）／ピアID `genko-pro-1234` | 10文字の英数字（31種・**約 820 兆通り**）／ピアID `genko-pro-<10文字>` |
 >
 > 前の版が `localStorage` に平文で残した API キーと合言葉は、起動時に
 > `migrateLegacySecrets()` が片づける（キーはそのセッションへ移してから削除、
@@ -175,6 +188,7 @@ P2P（PeerJS）で受信したデータは `normalizeDraft()` で必ず整形し
   `index.html` の構造が全面的に変わる。Part III 絶対安全規則 4「1つのPRに1つの目的だけ」と
   §停止条件「テストが無い状態で 100 行超の変更が必要なとき」に真正面から当たる。
 - **→ 今回の /rollout では手を付けない。別案件として起票することを提案する。**
+- **→ 解消した（2026-12-31 追記）。** Vite は使わず、`tools/build.mjs` で `src/` の JSX を 1 つの `js/app.js` に変換して配る。`index.html` の形は変えていない。
 
 ### H2. CSP と CDN 依存
 
@@ -184,6 +198,7 @@ P2P（PeerJS）で受信したデータは `normalizeDraft()` で必ず整形し
   （`script-src 'unsafe-eval' 'unsafe-inline' https://*` は CSP を入れないのと大差ない）。
 - Part I §P1-9 の「確認できない環境なら投入せず、手順書として PR に添える」に従い、
   **今回は CSP を投入しない。** H1 と同時に対応すべき項目として記録する。
+- **→ 解消した（2026-12-31 追記）。** H1 が片づいたので投入した。直接書いた script の印（sha256）は、ビルドが中身から書きこむ。
 
 ### H3. リポジトリ系統の整理（Part III「作業開始前に人間が決めること」）
 
@@ -273,10 +288,10 @@ Chromium を 320 / 375 / 810 / 1366 / 1920px で起動して測った。
 | **P2** | 画像圧縮（671KB → 目標 100KB 台） | 小（画質は人間が確認） | ✅ 実施 |
 | **P3** | MANUAL に PWA 導入手順、README に不足節 | なし | ✅ 実施 |
 | **P4** | 品質ゲート（`scripts/check-project.mjs`） | なし | ✅ 実施 |
-| **H1** | ブラウザ内 Babel → Vite 移行 | **大** | ❌ 見送り（要相談） |
-| **H2** | CSP 投入 | **大**（H1 依存） | ❌ 見送り（要相談） |
+| **H1** | ブラウザ内 Babel をやめる | **大** | ❌ 見送り → ✅ 済（2026-12-31） |
+| **H2** | CSP 投入 | **大**（H1 依存） | ❌ 見送り → ✅ 済（2026-12-31） |
 
-### ❌ のまま残すものとその理由
+### ❌ のまま残すものとその理由（2026-08-08 の時点。2026-12-31 にどちらも解消）
 
 - **B1（CSP）** … H2 のとおり、H1 を直さない限り実効性のある CSP が書けない。
   中途半端な CSP は「入っているのに守っていない」状態を作り、かえって危険。

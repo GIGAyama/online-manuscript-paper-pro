@@ -2,6 +2,13 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <!-- このページが読むもの・つなぐ先を、ここに書いたものだけに限る（CSP）。
+       作文に書かれた文字や、先生と児童のあいだを流れてきたデータに、もし動く命令が
+       まぎれていても、ブラウザが実行を断る。作文がよその場所へ送られることもない。
+       ・connect-src の 0.peerjs.com は、先生と児童の端末を引き合わせるところ（PeerJS）。ほかには つながない
+       ・'sha256-…' は、このファイルに直接書いた script の印。npm run build が書きかえる（手で直さない）
+       ・'wasm-unsafe-eval' は、AI添削の計算部品（WebAssembly）のため。文字を命令として動かす eval は許していない -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-GXe5VmAbet26YU5tL1cT6DyVij+bxEQwzBRInEyObOw=' 'sha256-zakXcZiBckj3ng6pdyDiTLoa+Z07oX35PdiMWEa1EWY=' 'sha256-Ab3SB0EQJ7eFcZ7tCCWQMCboTuFdq7oe3amAbUOHUO8='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <!-- maximum-scale / user-scalable=no は付けない。
        このアプリは「文章を書いて読み返す」道具であり、小さい字を指で広げて
        確かめる操作が学習そのものに含まれる。誤ズーム防止と引き換えに
@@ -10,7 +17,7 @@
 
   <!-- インストールの合図を「いちばん先に」受け取る。
        Chrome は条件が揃うと即座に beforeinstallprompt を出す。
-       この下にある Tailwind / React / Babel の読み込みより後ろに置くと、
+       この下にあるライブラリの読み込みより後ろに置くと、
        校内Wi-Fiが混んでいる時にこの合図を取りこぼし、
        画面に「インストール」ボタンが出なくなる。 -->
   <script>
@@ -26,12 +33,12 @@
     });
   </script>
 
-  <meta name="description" content="縦書き原稿用紙で作文が書ける学習アプリ。先生とのリアルタイム添削・AI添削に対応。">
+  <meta name="description" content="縦書きの原稿用紙に作文を書き、先生へ送って赤ペンをもらえるアプリ。先生の端末の中だけで動く AI が、誤字の直しと問いかけを下書きします。登録も料金もいりません。">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="GIGA school">
   <meta property="og:locale" content="ja_JP">
   <meta property="og:title" content="オンライン原稿用紙 Pro">
-  <meta property="og:description" content="縦書き原稿用紙で作文が書ける学習アプリ。先生とのリアルタイム添削・AI添削に対応。">
+  <meta property="og:description" content="縦書きの原稿用紙に作文を書き、先生へ送って赤ペンをもらえるアプリ。先生の端末の中だけで動く AI が、誤字の直しと問いかけを下書きします。登録も料金もいりません。">
   <meta property="og:url" content="https://online-manuscript-paper-pro.giga-school.com/">
   <meta property="og:image" content="https://giga-school.com/assets/og.png">
   <meta property="og:image:width" content="1200">
@@ -64,13 +71,15 @@
        先生も追えません。
 
     ⚠️ @babel/standalone（約3MB）はもう読みません。JSX は npm run build が
-       ビルド時に 1 回だけ翻訳します（原本は src/app.jsx）。
+       ビルド時に 1 回だけ翻訳します（原本は src/）。
 
     ⚠️ 書体は本文（Zen Maru Gothic 500）と原稿（Shippori Mincho 400）の
        2 つだけにしました。Zen Old Mincho は Shippori Mincho の控えとして
        名前が並んでいるだけなので、取りこんでいません。
-       収録は小学1〜2年の配当漢字までで、児童が打った珍しい字は
-       端末フォントに落ちます（豆腐にはなりません）。
+       収録は常用漢字（小学校で習う字は全部）と、人名用漢字です。
+       学年や種類ごとにファイルを分けてあり、画面に出た字のぶんだけ
+       あとから届きます。それより珍しい字は端末フォントに落ちます
+       （豆腐にはなりません）。
   -->
   <link rel="stylesheet" href="./css/fonts.css">
   <link rel="stylesheet" href="./vendor/icons.css">
@@ -90,15 +99,25 @@
       var vv = window.visualViewport;
       if (!vv) return;
       var root = document.documentElement;
+      var typing = function () {
+        var el = document.activeElement;
+        return !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|file)$/.test(el.type)));
+      };
       var sync = function () {
         // ピンチで拡大している間も visualViewport は小さくなる。
         // それを高さとして採用すると「拡大するほど画面が縮む」ため、
         // 縮めるのはキーボードが出ているとき（等倍のとき）だけにする。
-        if (vv.scale > 1.01) root.style.removeProperty('--vvh');
-        else root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+        if (vv.scale > 1.01) { root.style.removeProperty('--vvh'); return; }
+        root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+        // キーボードが出ているあいだは、書くこと以外の帯をたたむ（tools/extra.css の html.kb）
+        var kb = typing() && window.innerHeight - vv.height > 120;
+        root.classList.toggle('kb', kb);
+        // iPad の Safari は、入力欄が見えるように画面をずらす。高さはもう合わせてあるので、ずれだけを戻す
+        if (kb && vv.offsetTop > 0) window.scrollTo(0, 0);
       };
       vv.addEventListener('resize', sync);
       vv.addEventListener('scroll', sync);
+      addEventListener('focusout', function () { setTimeout(sync, 100); });
       sync();
     })();
   </script>
@@ -109,6 +128,7 @@
     // 「いつ更新するか」は本人に押してもらう。
     // そのために sw.js の install では skipWaiting() を呼ばず、待機させている。
     window.__pwaApplyUpdate = function () {};
+    window.__pwaUpdateNo = 0;   // 何回知らせたか。画面の用意より先に知らせたときも、あとから分かるように残しておく
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').then((reg) => {
@@ -124,7 +144,11 @@
               });
               waiting.postMessage({ type: 'SKIP_WAITING' });
             };
-            window.dispatchEvent(new Event('pwa-update-ready'));
+            window.__pwaUpdateNo++;
+            const tell = () => window.dispatchEvent(new Event('pwa-update-ready'));
+            tell();
+            // 前の版の画面（控えから出ることがある）は、回数を見ない。用意が間に合わなかったときのために、もう一度だけ知らせる
+            setTimeout(tell, 2500);
           };
 
           // ページを開いた時点ですでに新しい版が待機していることがある
@@ -148,12 +172,12 @@
 <body class="app-shell bg-slate-50 text-slate-800 font-sans flex flex-col overflow-hidden selection:bg-blue-200 selection:text-blue-900">
   <div id="root" class="h-full flex flex-col"></div>
 
-  <!-- 画面の中身。原本は src/app.jsx（ここは生成物 js/app.js を読むだけ） -->
+  <!-- 画面の中身。原本は src/（ここは生成物 js/app.js を読むだけ） -->
   <script src="./js/app.js"></script>
 
   <!-- 利用規約・プライバシーへの行き先。中身は正本の部品
        standards/web/giga-app-links.js（配布物 web/giga-app-links.js）が、
-       src/app.jsx のフッターに置いた <span data-giga-links> の中に出す。
+       src/student.jsx と src/teacher.jsx に置いた <span data-giga-links> の中に出す。
        data-links は置き場所の側に書いてある。 -->
   <script src="./web/giga-app-links.js" defer></script>
 </body>

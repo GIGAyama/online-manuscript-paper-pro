@@ -39,6 +39,10 @@ jobs:
         run: node scripts/check-project.mjs
       - name: SW の版が中身と一致しているか
         run: node tools/build-sw.mjs --check
+      # 文章の並べ方・保存・提出と返却・つなぎ直し・見なおすのきまりを、画面なしで確かめる。
+      # npm の部品は使わない（この job は npm ci をしない）。
+      - name: 自動テスト
+        run: npm test
       # AI添削の部品（ai/）を実際に動かして、評価用の文の一部を読ませる。
       # 部品と JavaScript の片方だけを直すと、形の検査は通るのに添削だけが壊れる。
       - name: AI添削の部品が、前と同じくらい正しく動くか
@@ -84,7 +88,7 @@ jobs:
           timeout: 1800000
 
   # 生成物が原本と食い違っていないか。
-  # ライブラリを自己ホストにしたので、原本（vendor.config.json / src/app.jsx など）を
+  # ライブラリを自己ホストにしたので、原本（vendor.config.json / src/ など）を
   # 直したのに npm run build を忘れると、リポジトリの中身だけが古いまま残る。
   # 構文検査もスキル照合も通ってしまい、貼り付けて動かすまで気づけない。
   #
