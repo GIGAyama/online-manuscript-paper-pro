@@ -1994,13 +1994,15 @@ const InstallHelp = ({
   "aria-label": "\u5171\u6709"
 }), " \u3092 \u304A\u3059"), React.createElement("li", null, "\u300C\u30DB\u30FC\u30E0\u753B\u9762\u306B\u8FFD\u52A0\u300D\u3092 \u3048\u3089\u3076"), React.createElement("li", null, "\u53F3\u4E0A\u306E\u300C\u8FFD\u52A0\u300D\u3092 \u304A\u3059")));
 const UpdateBanner = () => {
-  const [ready, setReady] = useState(false);
+  const [no, setNo] = useState(0),
+    [closed, setClosed] = useState(0);
   useEffect(() => {
-    const on = () => setReady(true);
-    window.addEventListener('pwa-update-ready', on);
-    return () => window.removeEventListener('pwa-update-ready', on);
+    const look = () => setNo(window.__pwaUpdateNo || 0);
+    look();
+    window.addEventListener('pwa-update-ready', look);
+    return () => window.removeEventListener('pwa-update-ready', look);
   }, []);
-  if (!ready) return null;
+  if (no <= closed) return null;
   return React.createElement("div", {
     role: "status",
     className: "shrink-0 flex items-center gap-2 px-3 sm:px-4 py-1 bg-slate-800 text-white no-print kb-hide"
@@ -2015,7 +2017,7 @@ const UpdateBanner = () => {
     className: "shrink-0 min-h-[44px] px-4 rounded-xl bg-white text-slate-900 text-sm font-bold hover:bg-slate-100"
   }, "\u3055\u3044\u3057\u3093\u306B \u3059\u308B"), React.createElement("button", {
     type: "button",
-    onClick: () => setReady(false),
+    onClick: () => setClosed(no),
     "aria-label": "\u3042\u3068\u306B\u3059\u308B",
     className: "shrink-0 w-11 h-11 rounded-xl text-white hover:bg-white/20"
   }, React.createElement("i", {

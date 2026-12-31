@@ -310,19 +310,20 @@ const InstallHelp = ({ install }) => (
 // 新しい版が用意できたことを知らせる帯。「あとで」を選べるようにしてあるのは、作文の途中で
 // かってに読みこみ直すと、書きかけが飛んだように見えて不安になるため。
 const UpdateBanner = () => {
-    const [ready, setReady] = useState(false);
+    // 知らせは、この画面の用意より先に飛ぶことがある。回数（index.html の __pwaUpdateNo）を見れば、取りこぼさない
+    const [no, setNo] = useState(0), [closed, setClosed] = useState(0);
     useEffect(() => {
-        const on = () => setReady(true);
-        window.addEventListener('pwa-update-ready', on);
-        return () => window.removeEventListener('pwa-update-ready', on);
+        const look = () => setNo(window.__pwaUpdateNo || 0);
+        look(); window.addEventListener('pwa-update-ready', look);
+        return () => window.removeEventListener('pwa-update-ready', look);
     }, []);
-    if (!ready) return null;
+    if (no <= closed) return null;
     return (
         <div role="status" className="shrink-0 flex items-center gap-2 px-3 sm:px-4 py-1 bg-slate-800 text-white no-print kb-hide">
             <i className="bi bi-arrow-clockwise text-lg shrink-0" aria-hidden="true"></i>
             <span className="text-sm font-bold flex-1 min-w-0">あたらしい バージョンが あります</span>
             <button type="button" onClick={() => window.__pwaApplyUpdate()} className="shrink-0 min-h-[44px] px-4 rounded-xl bg-white text-slate-900 text-sm font-bold hover:bg-slate-100">さいしんに する</button>
-            <button type="button" onClick={() => setReady(false)} aria-label="あとにする" className="shrink-0 w-11 h-11 rounded-xl text-white hover:bg-white/20"><i className="bi bi-x-lg" aria-hidden="true"></i></button>
+            <button type="button" onClick={() => setClosed(no)} aria-label="あとにする" className="shrink-0 w-11 h-11 rounded-xl text-white hover:bg-white/20"><i className="bi bi-x-lg" aria-hidden="true"></i></button>
         </div>
     );
 };

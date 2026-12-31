@@ -8,7 +8,7 @@
        ・connect-src の 0.peerjs.com は、先生と児童の端末を引き合わせるところ（PeerJS）。ほかには つながない
        ・'sha256-…' は、このファイルに直接書いた script の印。npm run build が書きかえる（手で直さない）
        ・'wasm-unsafe-eval' は、AI添削の計算部品（WebAssembly）のため。文字を命令として動かす eval は許していない -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-GXe5VmAbet26YU5tL1cT6DyVij+bxEQwzBRInEyObOw=' 'sha256-zakXcZiBckj3ng6pdyDiTLoa+Z07oX35PdiMWEa1EWY=' 'sha256-qArPRRC14eb4xNOzr4BunRNFgYK0Iva89OJau8dBuao='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-GXe5VmAbet26YU5tL1cT6DyVij+bxEQwzBRInEyObOw=' 'sha256-zakXcZiBckj3ng6pdyDiTLoa+Z07oX35PdiMWEa1EWY=' 'sha256-Ab3SB0EQJ7eFcZ7tCCWQMCboTuFdq7oe3amAbUOHUO8='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <!-- maximum-scale / user-scalable=no は付けない。
        このアプリは「文章を書いて読み返す」道具であり、小さい字を指で広げて
        確かめる操作が学習そのものに含まれる。誤ズーム防止と引き換えに
@@ -128,6 +128,7 @@
     // 「いつ更新するか」は本人に押してもらう。
     // そのために sw.js の install では skipWaiting() を呼ばず、待機させている。
     window.__pwaApplyUpdate = function () {};
+    window.__pwaUpdateNo = 0;   // 何回知らせたか。画面の用意より先に知らせたときも、あとから分かるように残しておく
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').then((reg) => {
@@ -143,7 +144,11 @@
               });
               waiting.postMessage({ type: 'SKIP_WAITING' });
             };
-            window.dispatchEvent(new Event('pwa-update-ready'));
+            window.__pwaUpdateNo++;
+            const tell = () => window.dispatchEvent(new Event('pwa-update-ready'));
+            tell();
+            // 前の版の画面（控えから出ることがある）は、回数を見ない。用意が間に合わなかったときのために、もう一度だけ知らせる
+            setTimeout(tell, 2500);
           };
 
           // ページを開いた時点ですでに新しい版が待機していることがある
