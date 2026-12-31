@@ -68,10 +68,11 @@ docs/note/
 | `23-teacher-filter.png` | キーワード「たんけん」で絞り込んだ名簿 | ✏️ |
 | `24-teacher-bulk.png` | 一括操作でチェックを入れた状態 | ✏️ |
 | `25-teacher-shortcuts.png` | ショートカット一覧（`?` キー） | ✏️ |
-| `26-teacher-settings.png` | 先生用設定（パスワード・Gemini鍵・全消去） | ✏️ |
+| `26-teacher-settings.png` | 先生用設定（パスワード・AI添削の準備・全消去） | ✏️ |
 | `27-print-layout.png` | A4横・見開き2面の印刷レイアウト | 📱 |
 | `28-lower-grade-paper.png` | 15字×16行（低学年）の用紙 | 📱 |
 | `29-mobile.png` | 390px幅のスマートフォン表示 | 📱 |
+| `30-ai-review.png` | AIの提案をたしかめる画面 | ✏️ |
 
 本文では `27` `28` `29` を 📱 の節で使っています。ファイル名の番号は撮った順で、記事に出てくる順とは一致しません。
 
@@ -87,7 +88,7 @@ note の表示幅はいちばん広い場合でも 1280 ほどで、アップロ
 
 ### 撮れなかったもの
 
-**AI添削の実行結果だけ、画面がありません。** Gemini の APIキーがないと動かない機能で、この作業環境から Google の生成AIのアドレスにも接続できませんでした。鍵を入れる欄そのものは `26-teacher-settings.png` に写っています。記事では「使いたい先生だけが使える」という書き方にとどめ、AIが貼った赤ペンの画面を載せていません。**先生ご自身の鍵で一度動かして、`【AI】` 付きの赤ペンが並んだ画面を1枚追加すると、この節が強くなります。**
+もとは AI添削の実行結果の画面がありませんでした（Gemini の鍵が要ったため）。AI添削を端末の中で動くようにしたので、いまは実際に動かした画面 `30-ai-review.png` が入っています。
 
 ---
 
@@ -106,13 +107,13 @@ README.md の記述をそのまま写さず、`index.html` を読んで数え直
 | 置くファイルは10個 | `index.html` `offline.html` `manifest.webmanifest` `sw.js` `favicon.png` と `icons/` の5枚 |
 | 端末に入る量はおおむね5MB | ブラウザの `localStorage` の一般的な上限。README.md の記述を踏襲。実測はしていません |
 | 同時接続は一学級ぶんを想定 | README.md の記述。実測ではなく作者の想定として書いています |
-| 許可が必要なアドレス | `index.html` の `<script>` `<link>`（7ホスト）、`node_modules/peerjs` の既定シグナリング先 `0.peerjs.com` と STUN の `stun.l.google.com:19302`、AI添削の `generativelanguage.googleapis.com` |
+| 許可が必要なアドレス | `index.html` の `<script>` `<link>`（7ホスト）、`node_modules/peerjs` の既定シグナリング先 `0.peerjs.com` と STUN の `stun.l.google.com:19302` |
 | 三十八・十・十 などを漢数字で表記 | 本文の統一。数字そのものは上記のとおり |
 
 ### 数えたが記事に書かなかったもの
 
 - `index.html` は1ファイルで約167KB（171,358バイト）。技術的すぎるので本文には出していません。
-- 端末に残るデータの名前は8種類（`genko_pro_*` が6つ、`gemini_api_key`、`teacher_password`）。本文では「その端末のブラウザの中だけ」と言い換えました。
+- 端末に残るデータの名前は8種類（`genko_pro_*` が6つ、いまは使っていない `gemini_api_key`、`teacher_password`）。本文では「その端末のブラウザの中だけ」と言い換えました。
 - README.md にある「初回はCDN由来を含めおよそ3MB、うち Babel が約2.9MB」は、CDNに接続できず**再測定できませんでした。** 本文では「数メガバイト」とだけ書いています。数字を出すなら一度実測してください。
 
 ---

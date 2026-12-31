@@ -1,0 +1,214 @@
+/* 文を、モデルが読める「語の番号」に切る。
+ *   Unigram … まちがいを見つける係（ModernBERT-Ja）の切り方
+ *   Bpe     … 書く係（Gemma 3）の切り方
+ *   phrases … 文節の区切り（BudouX。Google, Apache License 2.0）
+ * 位置はすべて JavaScript の文字列の位置（UTF-16）で返す。 */
+const enc = new TextEncoder(),
+  dec = new TextDecoder();
+
+export class Unigram {
+  constructor({ pieces, scores, byte0, bos, eos }) {
+    this.id = new Map(pieces.map((p, i) => [p, i]));
+    this.sc = scores;
+    this.byte0 = byte0;
+    this.bos = bos;
+    this.eos = eos;
+    this.max = Math.max(...pieces.map((p) => p.length));
+    this.unk = Math.min(...scores) - 10;
+  }
+  /** 文 → { ids, off }。off[i] は i 番目の語の [開始, 終わり] */
+  encode(s) {
+    const n = s.length,
+      best = new Float64Array(n + 1).fill(-Infinity),
+      from = new Int32Array(n + 1),
+      tok = new Int32Array(n + 1);
+    best[0] = 0;
+    for (let i = 0; i < n;) {
+      const w = s.codePointAt(i) > 0xffff ? 2 : 1;
+      let one = false;
+      for (let l = 1; l <= this.max && i + l <= n; l++) {
+        const t = this.id.get(s.slice(i, i + l));
+        if (t === undefined || t < this.byte0 + 256) continue;
+        const v = best[i] + this.sc[t];
+        if (v > best[i + l]) {
+          best[i + l] = v;
+          from[i + l] = i;
+          tok[i + l] = t;
+        }
+        if (l === w) one = true;
+      }
+      if (!one) {
+        const v = best[i] + this.unk;
+        if (v > best[i + w]) {
+          best[i + w] = v;
+          from[i + w] = i;
+          tok[i + w] = -1;
+        }
+      }
+      i += w;
+    }
+    const seg = [];
+    for (let e = n; e > 0; e = from[e]) seg.push([from[e], e, tok[e]]);
+    seg.reverse();
+    const ids = [this.bos],
+      off = [[0, 0]];
+    for (let k = 0; k < seg.length; k++) {
+      let [a, b, t] = seg[k];
+      if (t >= 0) {
+        ids.push(t);
+        off.push([a, b]);
+        continue;
+      }
+      while (k + 1 < seg.length && seg[k + 1][2] < 0) b = seg[++k][1]; // 知らない字が続いたら、まとめてバイトに分ける
+      for (const x of enc.encode(s.slice(a, b))) {
+        ids.push(this.byte0 + x);
+        off.push([a, b]);
+      }
+    }
+    ids.push(this.eos);
+    off.push([0, 0]);
+    return { ids, off };
+  }
+}
+
+export class Bpe {
+  /** pieces は点数の高い順（先にくっつける順）に並んでいる。first より前は印やバイト */
+  constructor({ pieces, byte0, first }) {
+    this.p = pieces;
+    this.byte0 = byte0;
+    this.first = first;
+    this.id = new Map();
+    for (let i = first; i < pieces.length; i++) this.id.set(pieces[i], i);
+  }
+  encode(s) {
+    const c = Array.from(s.replace(/ /g, '▁'));
+    for (;;) {
+      let b = Infinity,
+        k = -1;
+      for (let i = 0; i + 1 < c.length; i++) {
+        const t = this.id.get(c[i] + c[i + 1]);
+        if (t < b) {
+          b = t;
+          k = i;
+        }
+      }
+      if (k < 0) break;
+      c.splice(k, 2, this.p[b]);
+    }
+    const o = [];
+    for (const x of c) {
+      const t = this.id.get(x);
+      if (t !== undefined) o.push(t);
+      else for (const y of enc.encode(x)) o.push(this.byte0 + y);
+    }
+    return o;
+  }
+  decode(ids) {
+    let o = '',
+      by = [];
+    const flush = () => {
+      if (by.length) {
+        o += dec.decode(new Uint8Array(by));
+        by = [];
+      }
+    };
+    for (const t of ids) {
+      if (t >= this.first) {
+        flush();
+        o += this.p[t];
+      } else if (t >= this.byte0 && t < this.byte0 + 256) by.push(t - this.byte0);
+    }
+    flush();
+    return o.replace(/▁/g, ' ');
+  }
+}
+
+/** 文節の区切り。BudouX の判定（前後 3 字の手がかりに点をつけて足す）を、日本語だけに絞って書いたもの */
+export class Phrases {
+  constructor(m) {
+    this.m = m;
+    this.base = Object.values(m).reduce((s, g) => s + Object.values(g).reduce((a, b) => a + b, 0), 0);
+  }
+  /** 区切りの位置（0 と文の長さを含む） */
+  bounds(s) {
+    const c = [],
+      at = [];
+    for (let i = 0; i < s.length;) {
+      const x = String.fromCodePoint(s.codePointAt(i));
+      c.push(x);
+      at.push(i);
+      i += x.length;
+    }
+    const n = c.length,
+      m = this.m,
+      g = (k, a, b) => (a < 0 || b > n ? 0 : m[k]?.[c.slice(a, b).join('')] || 0),
+      out = [0];
+    for (let i = 1; i < n; i++) {
+      const v =
+        g('UW1', i - 3, i - 2) +
+        g('UW2', i - 2, i - 1) +
+        g('UW3', i - 1, i) +
+        g('UW4', i, i + 1) +
+        g('UW5', i + 1, i + 2) +
+        g('UW6', i + 2, i + 3) +
+        g('BW1', i - 2, i) +
+        g('BW2', i - 1, i + 1) +
+        g('BW3', i, i + 2) +
+        g('TW1', i - 3, i) +
+        g('TW2', i - 2, i + 1) +
+        g('TW3', i - 1, i + 2) +
+        g('TW4', i, i + 3);
+      if (2 * v > this.base) out.push(at[i]);
+    }
+    out.push(s.length);
+    return out;
+  }
+}
+
+const END = '、。！？」』）　 ',
+  HEAD = '「『（　 ';
+/** 検出係の印を文節にそろえて「直す範囲」にする。学習に使った tools/gemma/train/region.py と同じ手順
+ *  → [[開始, 終わり, いちばん高い確からしさ], …] */
+export function regions(ph, s, off, p, th, maxlen = 24) {
+  const f = [];
+  off.forEach(([a, b], i) => {
+    if (b > a && p[i] > th) f.push(i);
+  });
+  if (!f.length) return [];
+  const g = [[f[0], f[0]]];
+  for (const i of f.slice(1)) {
+    const l = g[g.length - 1];
+    if (i - l[1] <= 2) l[1] = i;
+    else g.push([i, i]);
+  }
+  const B = ph.bounds(s),
+    out = [];
+  for (const [i, j] of g) {
+    const a = off[i][0],
+      b = off[j][1];
+    let A = 0,
+      Z = s.length;
+    for (const x of B) {
+      if (x <= a) A = x;
+    }
+    for (const x of B)
+      if (x >= b) {
+        Z = x;
+        break;
+      }
+    if (Z - A > maxlen) {
+      A = Math.max(A, a - 4);
+      Z = Math.min(Z, b + 4);
+    }
+    while (Z > b && END.includes(s[Z - 1])) Z--;
+    while (A < a && HEAD.includes(s[A])) A++;
+    let q = 0;
+    for (let k = i; k <= j; k++) q = Math.max(q, p[k]);
+    const l = out[out.length - 1];
+    if (l && A <= l[1]) {
+      l[1] = Math.max(Z, l[1]);
+      l[2] = Math.max(q, l[2]);
+    } else out.push([A, Z, q]);
+  }
+  return out;
+}

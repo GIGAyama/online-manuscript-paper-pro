@@ -1,0 +1,50 @@
+Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms
+
+----------------------------------------------------------------------
+オンライン原稿用紙 Pro の「AI添削」に入っているもの
+----------------------------------------------------------------------
+
+AI添削は、次の 3 つを組み合わせて、先生の端末の中だけで動きます。
+作文を外へ送ることはありません。
+
+1. 直し方と問いかけを書く係（ai/model/writer-*.bin・words-writer.json）
+   Google の Gemma 3 270M をもとに、作者（GIGAyama）が作りかえたものです。
+   ★ These files are MODIFIED versions of Gemma 3 270M. ★
+   変えたところ:
+     ・語彙を、日本語の作文に使うものだけに絞った（262,144 語 → 約 5,600 語）
+     ・「文の直し」と「くわしく書くための問いかけ」だけを学習させた
+     ・重みを 4 ビットに丸め、このアプリの計算のしかたに合わせて並べかえた
+   利用条件: Gemma Terms of Use（全文は LICENSE-GEMMA.txt）
+   使い方の制限: Gemma Prohibited Use Policy
+     https://ai.google.dev/gemma/prohibited_use_policy
+   この部品を使う人・配り直す人も、上の利用条件と使い方の制限に従ってください。
+   Google が、このアプリをすすめたり、保証したりしているわけではありません。
+
+2. まちがいを見つける係（ai/model/finder.bin・words-finder.json）
+   SB Intuitions の日本語誤字検出モデルをもとに、子どもの書きまちがいを
+   学習させ、語彙を絞り、4 ビットに丸めたものです。
+   利用条件: MIT License（LICENSE-FINDER.txt）
+     https://huggingface.co/sbintuitions/ja-typo-detector-modernbert-ja-base-70m
+
+3. 文節の区切り（ai/model/phrases.json）
+   Google の BudouX の日本語用の表を、そのまま使っています。
+   利用条件: Apache License 2.0（LICENSE-BUDOUX.txt）
+     https://github.com/google/budoux
+
+学習に使った文章
+   ・青空文庫（著作権の保護期間が終わった作品）
+   ・Tanaka Corpus（CC BY）… http://www.edrdg.org/wiki/index.php/Tanaka_Corpus
+   ・やさしい日本語コーパス SNOW T15 / T23（CC BY 4.0、長岡技術科学大学）
+     https://huggingface.co/datasets/SNOW-NLP/snow_simplified_japanese_corpus
+   ・作者が用意した書きまちがいの表、まちがえやすい正しい言い方の型、問いかけの手本
+   ・Gemma 4 E4B（Apache License 2.0）に書かせた、作り物の作文と問いかけ
+   児童が書いた作文や、個人の情報は、1 つも使っていません。
+
+取りちがえやすい漢字の表（kanji.json）
+   上の文章に出てくる言葉から作りました。言葉の区切りと漢字の読みを調べるのに、
+   SudachiPy と SudachiDict（Apache License 2.0、Works Applications）を使いました。
+     https://github.com/WorksApplications/SudachiDict
+
+計算をするプログラム（engine-*.wasm）と、組み合わせるプログラム（ai/*.js）は、
+このアプリのために書いたものです（MIT License）。
+作り方・作り直し方・正確さの測定結果は、tools/gemma/README.md にあります。

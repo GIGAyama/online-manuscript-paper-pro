@@ -1,0 +1,60 @@
+{
+ "version": "563d6ca3",
+ "notice": "Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms / writer-*.bin はもとの Gemma 3 270M から変更しています（NOTICE.txt）",
+ "finder": [
+  "finder.bin"
+ ],
+ "writer": [
+  "writer-1.bin",
+  "writer-2.bin",
+  "writer-3.bin"
+ ],
+ "opt": {},
+ "files": [
+  {
+   "name": "engine-relaxed.wasm",
+   "bytes": 31359,
+   "sha256": "2a4d3271a6262d13c1fd50b5f286defc4cfadce603e5975a35c6d4a6c8825b57"
+  },
+  {
+   "name": "engine-simd.wasm",
+   "bytes": 31264,
+   "sha256": "a8ac1d2eed2600f08d5c9e4ac081a64d6da9c55f5bd523746529bac59c53e371"
+  },
+  {
+   "name": "phrases.json",
+   "bytes": 19738,
+   "sha256": "bbfb3a6e3bcfd4e808ce6cbd65518cfa4730d398de40692e0f7057d4d01b4dc3"
+  },
+  {
+   "name": "words-finder.json",
+   "bytes": 262831,
+   "sha256": "0ebdd6e7ea33ba39e38748eb879b97b23125b819e49104192f5f244574e0144f"
+  },
+  {
+   "name": "words-writer.json",
+   "bytes": 48280,
+   "sha256": "c8d16a375ed25497c0b679807f81ca803142468fb070ad35d719afc663c2be13"
+  },
+  {
+   "name": "finder.bin",
+   "bytes": 20174464,
+   "sha256": "3ccf7270359a322b4ca872c1cf301e79625b8fb9e4b6c431cdae6d6db5db7976"
+  },
+  {
+   "name": "writer-1.bin",
+   "bytes": 24986176,
+   "sha256": "148ce2d27a30823608ec551f2e3ed7104f20123b36262687af4d0ab1e0a1da2a"
+  },
+  {
+   "name": "writer-2.bin",
+   "bytes": 25165824,
+   "sha256": "b647f6acfc10fe5a0b56056a784cdf4b8d87f27912331a6c1d0f5799d5c33ae1"
+  },
+  {
+   "name": "writer-3.bin",
+   "bytes": 8515584,
+   "sha256": "fed93550de7155d81bdb7b4b8236819c251666df1889f104e23bb2c45a675d55"
+  }
+ ]
+}

@@ -39,6 +39,10 @@ jobs:
         run: node scripts/check-project.mjs
       - name: SW の版が中身と一致しているか
         run: node tools/build-sw.mjs --check
+      # AI添削の部品（ai/）を実際に動かして、評価用の文の一部を読ませる。
+      # 部品と JavaScript の片方だけを直すと、形の検査は通るのに添削だけが壊れる。
+      - name: AI添削の部品が、前と同じくらい正しく動くか
+        run: node tools/gemma/words.mjs --check && node tools/gemma/measure.mjs --quick
 
   # ビルド（成果物のアップロード）とデプロイをジョブとして分ける。
   # 1つのジョブにまとめていると「Re-run failed jobs」のたびに
