@@ -157,7 +157,7 @@ const RoomBoard = ({ code, opening, stuck, count, theme, onStop, onClose, toast 
             <div className="board flex-1 flex flex-col items-center justify-center gap-6 py-4">
                 <div className="text-center">
                     {theme && !stuck && <p className="mb-2 text-lg sm:text-2xl font-bold text-slate-700">「{furi('{先生|せんせい}と つなぐ')}」を おして、あいことばを 入れましょう</p>}
-                    <p className={`board-code font-mono font-bold leading-none whitespace-nowrap ${opening ? 'text-slate-400' : 'text-blue-900'}`}>{formatRoomCode(code)}</p>
+                    <p className={`board-code font-mono font-bold leading-none whitespace-nowrap ${opening ? 'text-slate-500' : 'text-blue-900'}`}>{formatRoomCode(code)}</p>
                     {opening && !stuck && <p role="status" className="mt-3 text-lg font-bold text-slate-700"><i className="bi bi-arrow-repeat inline-block mr-2 animate-spin" aria-hidden="true"></i>部屋を開いています…</p>}
                     {stuck && <div role="alert" className="mt-4 mx-auto max-w-xl p-4 rounded-2xl bg-rose-50 border border-rose-300 text-left text-rose-950 leading-relaxed">
                         <p className="font-bold"><i className="bi bi-exclamation-triangle-fill mr-2" aria-hidden="true"></i>つなぐためのサーバー（0.peerjs.com）に届きません。</p>

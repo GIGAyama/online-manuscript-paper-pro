@@ -74,8 +74,8 @@ test('いっぱいでしまえないときは、しまえていないと返す�
   const none = tab(); assert.deepEqual(none.list, []); assert.equal(none.put(work('x')), false); assert.deepEqual(none.texts(), { x: 'x' }); fresh();
 });
 
-test('消した印は、7 日でなくなる（いつまでもたまらない）', () => {
-  fresh([work('a'), work('b')]); real.setItem(`${KEY}_gone`, JSON.stringify({ old: Date.now() - 8 * 86400000, near: Date.now() - 86400000 }));
+test('消した印は、およそ 1 年でなくなる（いつまでもたまらない）', () => {
+  fresh([work('a'), work('b')]); real.setItem(`${KEY}_gone`, JSON.stringify({ old: Date.now() - 371 * 86400000, near: Date.now() - 300 * 86400000 }));
   tab().drop('a'); assert.deepEqual(Object.keys(JSON.parse(real.getItem(`${KEY}_gone`))).sort(), ['a', 'near']); fresh();
 });
 

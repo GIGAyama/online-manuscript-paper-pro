@@ -447,7 +447,8 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     const { host, guest } = useGuest(clientId, {
         greet: () => {
             commit();
-            const info = {}, teacherInfo = {};
+            // ごみ箱からも消した作品は、消した時刻を伝える（そのあとで先生がさわったものだけが、もどってくる）
+            const info = shelf.gone(), teacherInfo = { ...info };
             for (const x of now.current.list) { teacherInfo[x.id] = teacherTime(x); info[x.id] = Math.max(x.updatedTimestamp || 0, teacherInfo[x.id]); }      // info … 前の版の先生の端末が、もう届いた返却かどうかを見るもの
             return [{ type: 'sync_request', clientId, draftsInfo: info, teacherInfo }];
         },
@@ -484,7 +485,10 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
         busy.current = false; setSending(false);
         if (why === 'full') { toast('{先生|せんせい}の {端末|たんまつ}が いっぱいで、しまえませんでした。{先生|せんせい}に 知らせてください。', 'error'); return; }
         if (why) { guest.nudge(); toast('{先生|せんせい}から {返事|へんじ}が ありません。少し まってから、もう一度「{提出|ていしゅつ}する」を おしてください。', 'error'); return; }
-        put({ draft: now.current.draft.id === d.id ? { ...now.current.draft, status: 'submitted', updatedAt: d.updatedAt, updatedTimestamp: d.updatedTimestamp } : now.current.draft, list: upsert(now.current.list, d) }); store(); remember(d.content);
+        // 返事を待つあいだに赤ペンが届いていたら、それも残す。べつのタブで文が書きかわっていたら、そちらはまだ出していないので、「提出ずみ」にしない
+        const active = now.current.draft.id === d.id, cur = (active ? now.current.draft : now.current.list.find(x => x.id === d.id)) || d;
+        if (cur.content === d.content) { const done = { ...cur, status: 'submitted', clientId, paper: d.paper, updatedAt: d.updatedAt, updatedTimestamp: d.updatedTimestamp }; put({ list: upsert(now.current.list, done), ...(active ? { draft: done } : {}) }); store(); }
+        remember(d.content, d.id);
         toast('{先生|せんせい}に とどきました！');
     };
     const submit = async () => {

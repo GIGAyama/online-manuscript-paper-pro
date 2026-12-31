@@ -126,7 +126,9 @@ rt { font-size: .58em; font-weight: 700; line-height: 1.15; letter-spacing: 0; u
   width: 100%; min-height: 44px; padding: .4rem .75rem;
   border: 1px solid #7c8ba1; border-radius: .75rem; background: #fff; color: #1e293b;
 }
-.field::placeholder, .lined-textarea::placeholder { color: #64748b; opacity: 1; }
+.field::placeholder { color: #64748b; opacity: 1; }
+/* 書くらんは、罫線の上に字がのる。白地より濃くしないと、見分けにくい（4.5:1 に届かない） */
+.lined-textarea::placeholder { color: #475569; opacity: 1; }
 .field:focus, .lined-textarea:focus { outline: 3px solid #2563eb; outline-offset: 0; border-color: #2563eb; }
 .teacher .field:focus { outline-color: #be123c; border-color: #be123c; }
 .field[readonly], .lined-textarea[readonly] { background: #f1f5f9; color: #334155; }

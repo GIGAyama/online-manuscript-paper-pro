@@ -8,13 +8,16 @@
  *
  *   base … 前に端末の中身とそろえたときの、1 つ 1 つの作品 { raw 端末にあった文字, kept このタブの作品 }。
  *          そこから、このタブが変えたのか（kept とちがう）、ほかのタブが変えたのか（raw とちがう）を見分ける。
- *   gone … 消した作品の番号と時刻（key + '_gone' に 7 日しまう）。端末に無いだけでは「消した」とはみなさない。
+ *   gone … 消した作品の番号と時刻（key + '_gone' に、およそ 1 年しまう）。端末に無いだけでは「消した」とはみなさない。
  *          前の版のまま開いているタブが、こちらの作品を知らずに、まるごと上書きすることがあるため。
+ *          児童の端末では、消した作品が、先生とつなぐたびに先生の端末からもどってこないように、あいさつでも使う。
  *   owed … 端末に無いものを、このタブが持っている。早めに save してほしい。
  *
  * ⚠️ 作品は、しまったあとで中身を書きかえないこと。変えるときは、かならず新しく作る（json が、作品ごとに文字を覚えているため）。 */
 import { normalizeDraft, safeParse } from './store.js';
 import { joinCopies } from './sync.js';
+
+const GONE_DAYS = 370;
 
 export class Shelf {
     /** tidy … 読んだ作品を、ととのえる（前の版の作品に、足りないものを足すなど） */
@@ -72,6 +75,6 @@ export class Shelf {
         if (!out.length && !back.length) return true;
         for (const id of back) delete g[id];
         for (const id of out) g[id] = Date.now();
-        try { localStorage.setItem(`${this.key}_gone`, JSON.stringify(Object.fromEntries(Object.entries(g).filter(([, at]) => Date.now() - at < 7 * 86400000)))); return true; } catch (e) { return false; }
+        try { localStorage.setItem(`${this.key}_gone`, JSON.stringify(Object.fromEntries(Object.entries(g).filter(([, at]) => Date.now() - at < GONE_DAYS * 86400000)))); return true; } catch (e) { return false; }
     }
 }

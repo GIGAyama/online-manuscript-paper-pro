@@ -673,6 +673,7 @@ const mergeLists = (mine, theirs) => {
     renewed
   };
 };
+const GONE_DAYS = 370;
 class Shelf {
   constructor(key, tidy = d => d) {
     this.key = key;
@@ -806,7 +807,7 @@ class Shelf {
     for (const id of back) delete g[id];
     for (const id of out) g[id] = Date.now();
     try {
-      localStorage.setItem(`${this.key}_gone`, JSON.stringify(Object.fromEntries(Object.entries(g).filter(([, at]) => Date.now() - at < 7 * 86400000))));
+      localStorage.setItem(`${this.key}_gone`, JSON.stringify(Object.fromEntries(Object.entries(g).filter(([, at]) => Date.now() - at < GONE_DAYS * 86400000))));
       return true;
     } catch (e) {
       return false;
@@ -3249,7 +3250,7 @@ const RoomBoard = ({
   }, theme && !stuck && React.createElement("p", {
     className: "mb-2 text-lg sm:text-2xl font-bold text-slate-700"
   }, "\u300C", furi('{先生|せんせい}と つなぐ'), "\u300D\u3092 \u304A\u3057\u3066\u3001\u3042\u3044\u3053\u3068\u3070\u3092 \u5165\u308C\u307E\u3057\u3087\u3046"), React.createElement("p", {
-    className: `board-code font-mono font-bold leading-none whitespace-nowrap ${opening ? 'text-slate-400' : 'text-blue-900'}`
+    className: `board-code font-mono font-bold leading-none whitespace-nowrap ${opening ? 'text-slate-500' : 'text-blue-900'}`
   }, formatRoomCode(code)), opening && !stuck && React.createElement("p", {
     role: "status",
     className: "mt-3 text-lg font-bold text-slate-700"
@@ -4434,8 +4435,10 @@ const StudentApp = ({
   } = useGuest(clientId, {
     greet: () => {
       commit();
-      const info = {},
-        teacherInfo = {};
+      const info = shelf.gone(),
+        teacherInfo = {
+          ...info
+        };
       for (const x of now.current.list) {
         teacherInfo[x.id] = teacherTime(x);
         info[x.id] = Math.max(x.updatedTimestamp || 0, teacherInfo[x.id]);
@@ -4513,17 +4516,26 @@ const StudentApp = ({
       toast('{先生|せんせい}から {返事|へんじ}が ありません。少し まってから、もう一度「{提出|ていしゅつ}する」を おしてください。', 'error');
       return;
     }
-    put({
-      draft: now.current.draft.id === d.id ? {
-        ...now.current.draft,
+    const active = now.current.draft.id === d.id,
+      cur = (active ? now.current.draft : now.current.list.find(x => x.id === d.id)) || d;
+    if (cur.content === d.content) {
+      const done = {
+        ...cur,
         status: 'submitted',
+        clientId,
+        paper: d.paper,
         updatedAt: d.updatedAt,
         updatedTimestamp: d.updatedTimestamp
-      } : now.current.draft,
-      list: upsert(now.current.list, d)
-    });
-    store();
-    remember(d.content);
+      };
+      put({
+        list: upsert(now.current.list, done),
+        ...(active ? {
+          draft: done
+        } : {})
+      });
+      store();
+    }
+    remember(d.content, d.id);
     toast('{先生|せんせい}に とどきました！');
   };
   const submit = async () => {

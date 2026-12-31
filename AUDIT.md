@@ -19,7 +19,7 @@
 > | 見送ったもの | いま |
 > |---|---|
 > | **H1** ブラウザ内 Babel 変換 | ✅ 解消。JSX は配る前に変換する（`src/` → `js/app.js`、`tools/build.mjs`）。CDN も 0 本。自分で配る |
-> | **F3** 初回 JS 300KB | ✅ はじめに読む JS は、送る量で約 170KB（`js/app.js` 72KB ＋ `vendor/libs.js` 94KB、gzip）。はじめて開くときの全部で約 0.6MB（書体をふくむ） |
+> | **F3** 初回 JS 300KB | ✅ はじめに読む JS は、送る量で約 170KB（`js/app.js` 76KB ＋ `vendor/libs.js` 94KB、gzip）。はじめて開くときの全部で約 0.6MB（書体をふくむ） |
 > | **B1 / H2** CSP | ✅ 投入。`index.html` の `<meta>`。`script-src` は `'self'` と、直接書いた 3 つの script の印（sha256）だけ。`unsafe-eval` も script の `unsafe-inline` も無い（AI添削の WebAssembly のために、`wasm-unsafe-eval` だけを許している）。通信できる外の相手は `0.peerjs.com` だけ |
 >
 > あわせて、`quality.config.json` の免除は 0 件になった（`node scripts/check-project.mjs` は合格 42・免除 0・不合格 0）。
