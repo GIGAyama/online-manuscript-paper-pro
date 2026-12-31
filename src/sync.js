@@ -16,6 +16,16 @@ const withDone = (items, other) => {
     return items.map(x => { const y = map.get(x.id); return y && y.comment === x.comment && y.status !== x.status ? { ...x, status: y.status } : x; });
 };
 const later = (a, b) => Math.max(a || 0, b || 0) || undefined;
+/** 先生が最後にさわった時刻（赤ペン・返却） */
+export const teacherTime = (d) => Math.max((d && d.teacherAt) || 0, (d && d.returnedAt) || 0);
+
+/** 前の版で返した作品に、返した時刻を足す（前の版は、返した時刻を持っていない） */
+export const withReturnTime = (d) => (RETURNED_STATUSES.includes(d.status) && !d.returnedAt ? { ...d, returnedAt: d.updatedTimestamp || 1 } : d);
+/** 先生の端末で：前の版で赤ペンを入れた作品にも、さわった時刻を足す（無いと、つぎに児童がつないだときに、赤ペンが届かない） */
+export const withTeacherTime = (raw) => {
+    const d = withReturnTime(raw);
+    return !teacherTime(d) && d.correction && parseCorrectionData(d.correction, '').items.length ? { ...d, teacherAt: d.updatedTimestamp || 1 } : d;
+};
 
 /** 児童の端末で：先生から届いた作品 theirs を、手もとの作品 mine に合わせる */
 export const fromTeacher = (mine, theirs) => {
@@ -23,35 +33,66 @@ export const fromTeacher = (mine, theirs) => {
     const a = parseCorrectionData(mine.correction, mine.content), b = parseCorrectionData(theirs.correction, theirs.content);
     // もう見た返却が、もう一度届いただけなら、状態は動かさない（出し直したあとに「再提出」へもどらないように）
     const fresh = RETURNED_STATUSES.includes(theirs.status) && (!theirs.returnedAt || theirs.returnedAt > (mine.returnedAt || 0));
+    // ⚠️ updatedTimestamp は、児童が文を書いた時刻のまま動かさない。返された時刻にすると、家で書き直して持ってきたファイルのほうが、古く見えてしまう
     return {
         ...theirs, ...mine,
         correction: b.items.length || theirs.correction ? JSON.stringify({ baseText: b.baseText, items: withDone(b.items, a.items) }) : '',
         note: theirs.note, stamp: theirs.stamp, teacherAt: theirs.teacherAt, returnedText: theirs.returnedText,
         returnedAt: later(mine.returnedAt, theirs.returnedAt),
         status: fresh ? theirs.status : mine.status,
-        updatedAt: theirs.updatedAt || mine.updatedAt,
-        updatedTimestamp: later(mine.updatedTimestamp, theirs.updatedTimestamp),
     };
 };
 
 /** 先生の端末で：児童から届いた作品 theirs を、手もとの作品 mine に合わせる */
 export const fromStudent = (mine, theirs) => {
     if (!mine) return theirs;
+    // 赤ペン・ひとこと・スタンプは、先生の端末のものを使う（先生が消したものが、児童の端末の古い写しでもどらないように）。先生が端末を替えたときだけは、児童の写しのほうが新しい
+    const word = (theirs.teacherAt || 0) > (mine.teacherAt || 0) ? theirs : mine;
     let correction = theirs.correction;
-    if (mine.correction) {
+    if (word === mine && mine.correction) {
         const a = parseCorrectionData(mine.correction, mine.content), b = parseCorrectionData(theirs.correction, theirs.content);
         correction = JSON.stringify({ baseText: a.baseText, items: withDone(a.items, b.items) });
     }
-    // 児童がまだ見ていない返却があるうちは、提出のほかでは、状態を動かさない
+    // 児童がまだ見ていない返却があるうちは、提出のほかでは、状態を動かさない（児童の端末が submitted を送るのは、「提出する」をおしたときだけ）
     const unseen = (mine.returnedAt || 0) > (theirs.returnedAt || 0) && theirs.status !== 'submitted';
     return {
         ...mine, ...theirs, correction,
-        note: mine.note || theirs.note, stamp: mine.stamp || theirs.stamp,
+        note: word.note, stamp: word.stamp,
         teacherAt: later(mine.teacherAt, theirs.teacherAt), returnedAt: later(mine.returnedAt, theirs.returnedAt),
         returnedText: mine.returnedText !== undefined ? mine.returnedText : theirs.returnedText, gotAt: mine.gotAt,
         status: unseen ? mine.status : theirs.status,
     };
 };
+
+const written = (d) => d.updatedTimestamp || 0;
+/** 同じ作品の写しが 2 つあるとき（2 つのタブ・ファイル・書きかけの控え）、1 つにする。
+ *  文は、あとで書いたほう。赤ペン・ひとこと・返却は、先生があとでさわったほう。y に新しいものが無ければ、x をそのまま返す */
+export const joinCopies = (x, y) => {
+    const [a, b] = written(y) > written(x) ? [y, x] : [x, y];
+    return teacherTime(b) > teacherTime(a) ? { ...fromTeacher(a, b), gotAt: b.gotAt } : a;
+};
+/** 中身が同じか（書いた時刻だけがちがうものは、同じ） */
+export const sameWork = (a, b) => ['title', 'class', 'name', 'content', 'memo', 'checks', 'status', 'correction', 'note', 'stamp', 'returnedAt'].every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+
+/** 先生の端末で：児童が書き出したファイル d を読みこむ。手もとのほうが新しければ、文はそのまま（前のファイルを開いて、新しい提出を消さないように） */
+export const fromFile = (mine, d) => {
+    if (mine && !(written(d) > written(mine) || (written(d) === written(mine) && mine.status === 'draft'))) return joinCopies(mine, d);
+    // 書きかけのまま書き出していても、先生に渡したのなら、提出として受けとる（返した作品は、そのあとで書き直していれば）
+    return fromStudent(mine, d.status === 'draft' || (d.status === 'rework' && written(d) > (d.returnedAt || 0)) ? { ...d, status: 'submitted' } : d);
+};
+
+/* ---- 同じ番号の、ちがう子の作品 ----
+   先生が書き出しのファイルをクラスに配ると、みんなの作品が同じ番号になる。番号だけで合わせると、あとの子の作品で、前の子の作品が消える。
+   先生の端末では、端末の番号を足して分ける（sourceId … 児童の端末での、もとの番号） */
+const bare = (s) => String(s || '').replace(/\s/g, '');
+const samePerson = (a, b) => (!!a.clientId && a.clientId === b.clientId) || (bare(a.name) && bare(b.name) ? bare(a.name) === bare(b.name) : !a.clientId || !b.clientId);
+/** 児童から来た作品 d に、先生の一覧の中での番号をつける */
+export const claim = (list, d) => {
+    const id = d.sourceId || d.id, own = `${id}@${d.clientId || bare(d.name)}`, same = list.find(x => x.id === id);
+    return list.some(x => x.id === own) || (same && !samePerson(same, d)) ? { ...d, id: own, sourceId: id } : d;
+};
+/** 児童へ渡すとき：番号を、児童の端末でのものにもどす */
+export const forStudent = ({ sourceId, ...d }) => (sourceId ? { ...d, id: sourceId } : d);
 
 /** 前に返したときの本文（くらべて見るときの、もとの文）。まだ返していなければ空 */
 export const lastSeenText = (d) => (typeof d.returnedText === 'string' ? d.returnedText : parseCorrectionData(d.correction, '').baseText);
@@ -77,14 +118,15 @@ export const giveBack = (draft, status, adjusted) => {
     return out;
 };
 
-/** 控え（バックアップ）や、児童のファイルを、いまの一覧に足す。同じ作品は、新しいほうを残す → { list, added, renewed } */
+/** 控え（バックアップ）を、いまの一覧に足す。同じ作品は、文も赤ペンも、それぞれ新しいほうを残す → { list, added, renewed } */
 export const mergeLists = (mine, theirs) => {
     const map = new Map(mine.map(d => [d.id, d]));
     let added = 0, renewed = 0;
     for (const d of theirs) {
-        const m = map.get(d.id);
-        if (!m) { map.set(d.id, d); added++; }
-        else if (Math.max(d.updatedTimestamp || 0, d.teacherAt || 0) > Math.max(m.updatedTimestamp || 0, m.teacherAt || 0)) { map.set(d.id, d); renewed++; }
+        const m = map.get(d.id), one = m ? joinCopies(m, d) : d;
+        if (one === m) continue;
+        map.set(d.id, one);
+        if (m) renewed++; else added++;
     }
     return { list: Array.from(map.values()), added, renewed };
 };

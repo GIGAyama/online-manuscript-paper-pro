@@ -2,829 +2,1003 @@
 
 ## はじめに ― このアプリで できること
 
-このページは、オンライン<ruby>原稿用紙<rt>げんこうようし</rt></ruby> Pro を はじめて <ruby>開<rt>ひら</rt></ruby>く人のための つかいかたです。<ruby>画面<rt>がめん</rt></ruby>の <ruby>写真<rt>しゃしん</rt></ruby>と <ruby>見<rt>み</rt></ruby>くらべながら、<ruby>上<rt>うえ</rt></ruby>から じゅんに <ruby>読<rt>よ</rt></ruby>んでください。<ruby>後半<rt>こうはん</rt></ruby>には、先生だけが つかう <ruby>画面<rt>がめん</rt></ruby>の <ruby>説明<rt>せつめい</rt></ruby>も あります。
+このページは、オンライン<ruby>原稿用紙<rt>げんこうようし</rt></ruby> Pro を はじめて つかう <ruby>人<rt>ひと</rt></ruby>のための つかいかたです。<ruby>画面<rt>がめん</rt></ruby>の <ruby>写真<rt>しゃしん</rt></ruby>と <ruby>見<rt>み</rt></ruby>くらべながら <ruby>読<rt>よ</rt></ruby>んでください。いそいで いるときは、つぎの めやすで えらべます。
 
-### <ruby>打<rt>う</rt></ruby>った <ruby>文<rt>ぶん</rt></ruby>が、その <ruby>場<rt>ば</rt></ruby>で たての <ruby>原稿用紙<rt>げんこうようし</rt></ruby>に なる
+- <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>く <ruby>人<rt>ひと</rt></ruby> … はじめから、「ホーム<ruby>画面<rt>がめん</rt></ruby>に <ruby>置<rt>お</rt></ruby>いて」の <ruby>章<rt>しょう</rt></ruby>までを <ruby>読<rt>よ</rt></ruby>んでください
+- <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>見<rt>み</rt></ruby>る <ruby>先生<rt>せんせい</rt></ruby> … <ruby>章<rt>しょう</rt></ruby>の <ruby>名前<rt>なまえ</rt></ruby>に「（<ruby>先生向<rt>せんせいむ</rt></ruby>け）」と ついた ところを <ruby>読<rt>よ</rt></ruby>んでください
+- どちらの <ruby>人<rt>ひと</rt></ruby>も … おわりの 3つの <ruby>章<rt>しょう</rt></ruby>（ファイルで わたす、<ruby>保存<rt>ほぞん</rt></ruby>される ところ、うまく いかない とき）を、いるときに <ruby>見<rt>み</rt></ruby>てください
 
-<ruby>左<rt>ひだり</rt></ruby>がわの <ruby>入力<rt>にゅうりょく</rt></ruby>らんに よこ<ruby>書<rt>が</rt></ruby>きで <ruby>打<rt>う</rt></ruby>つと、<ruby>右<rt>みぎ</rt></ruby>がわに たて<ruby>書<rt>が</rt></ruby>きの <ruby>原稿用紙<rt>げんこうようし</rt></ruby>が その <ruby>場<rt>ば</rt></ruby>で <ruby>組<rt>く</rt></ruby>み<ruby>上<rt>あ</rt></ruby>がります。<ruby>題名<rt>だいめい</rt></ruby>を <ruby>書<rt>か</rt></ruby>きはじめる <ruby>位置<rt>いち</rt></ruby>も、<ruby>名前<rt>なまえ</rt></ruby>の <ruby>入<rt>はい</rt></ruby>る <ruby>行<rt>ぎょう</rt></ruby>も、<ruby>行<rt>ぎょう</rt></ruby>の <ruby>先頭<rt>せんとう</rt></ruby>に <ruby>来<rt>き</rt></ruby>てはいけない <ruby>文字<rt>もじ</rt></ruby>の <ruby>送<rt>おく</rt></ruby>りも、ぜんぶ アプリが やります。
+<ruby>同<rt>おな</rt></ruby>じ アプリを、<ruby>児童<rt>じどう</rt></ruby>も <ruby>先生<rt>せんせい</rt></ruby>も つかいます。<ruby>右上<rt>みぎうえ</rt></ruby>の「<ruby>先生用<rt>せんせいよう</rt></ruby>」を おすと <ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>に かわり、「<ruby>児童<rt>じどう</rt></ruby>の<ruby>画面<rt>がめん</rt></ruby>へ」を おすと もどります。<ruby>上<rt>うえ</rt></ruby>の <ruby>線<rt>せん</rt></ruby>が <ruby>青<rt>あお</rt></ruby>なら <ruby>児童<rt>じどう</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>、<ruby>赤<rt>あか</rt></ruby>なら <ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>です。
 
-<ruby>書<rt>か</rt></ruby>けた <ruby>作文<rt>さくぶん</rt></ruby>は、先生が <ruby>教<rt>おし</rt></ruby>えてくれる 10<ruby>文字<rt>もじ</rt></ruby>の あいことばを <ruby>入<rt>い</rt></ruby>れるだけで <ruby>提出<rt>ていしゅつ</rt></ruby>できます。<ruby>名簿<rt>めいぼ</rt></ruby>の ファイルも、ID や パスワードも いりません。先生は <ruby>原稿用紙<rt>げんこうようし</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>を なぞって <ruby>赤<rt>あか</rt></ruby>ペンを <ruby>入<rt>い</rt></ruby>れ、その <ruby>場<rt>ば</rt></ruby>で <ruby>返<rt>かえ</rt></ruby>してくれます。<ruby>印刷<rt>いんさつ</rt></ruby>すると、A4 の <ruby>紙<rt>かみ</rt></ruby>に <ruby>見開<rt>みひら</rt></ruby>き 2 <ruby>面<rt>めん</rt></ruby>の <ruby>原稿用紙<rt>げんこうようし</rt></ruby>が <ruby>出<rt>で</rt></ruby>てきます。
+### <ruby>書<rt>か</rt></ruby>いた <ruby>文<rt>ぶん</rt></ruby>が、すぐに たて<ruby>書<rt>が</rt></ruby>きの <ruby>原稿用紙<rt>げんこうようし</rt></ruby>に なる
 
-![左に入力らん、右に原稿用紙がならんだ画面](images/01-overview.png)
+<ruby>左<rt>ひだり</rt></ruby>の らんに ふつうに <ruby>書<rt>か</rt></ruby>くと、<ruby>右<rt>みぎ</rt></ruby>の <ruby>原稿用紙<rt>げんこうようし</rt></ruby>に たて<ruby>書<rt>が</rt></ruby>きで <ruby>出<rt>で</rt></ruby>ます。<ruby>題名<rt>だいめい</rt></ruby>を <ruby>書<rt>か</rt></ruby>きはじめる マスも、<ruby>名前<rt>なまえ</rt></ruby>の <ruby>入<rt>はい</rt></ruby>る <ruby>行<rt>ぎょう</rt></ruby>も、「、」や「。」が <ruby>行<rt>ぎょう</rt></ruby>の はじめに <ruby>来<rt>き</rt></ruby>たときの <ruby>書<rt>か</rt></ruby>き<ruby>方<rt>かた</rt></ruby>も、アプリが そろえます。
 
-<ruby>左<rt>ひだり</rt></ruby>で <ruby>打<rt>う</rt></ruby>つと、<ruby>右<rt>みぎ</rt></ruby>が すぐ かわります。
+<ruby>書<rt>か</rt></ruby>くのを たすける <ruby>道具<rt>どうぐ</rt></ruby>も あります。<ruby>書<rt>か</rt></ruby>く <ruby>前<rt>まえ</rt></ruby>の メモを つくる「<ruby>組<rt>く</rt></ruby>み<ruby>立<rt>た</rt></ruby>て」、<ruby>言葉<rt>ことば</rt></ruby>を さがす「ことば」、<ruby>書<rt>か</rt></ruby>きまちがいを たしかめる「<ruby>見<rt>み</rt></ruby>なおす」、<ruby>声<rt>こえ</rt></ruby>で きく「<ruby>読<rt>よ</rt></ruby>む」の 4つです。
 
-### このアプリで できないこと
+<ruby>書<rt>か</rt></ruby>けた <ruby>作文<rt>さくぶん</rt></ruby>は、<ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>に <ruby>出<rt>で</rt></ruby>ている あいことばを <ruby>入<rt>い</rt></ruby>れると <ruby>提出<rt>ていしゅつ</rt></ruby>できます。<ruby>先生<rt>せんせい</rt></ruby>の <ruby>赤<rt>あか</rt></ruby>ペンは、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>に もどってきます。<ruby>直<rt>なお</rt></ruby>して、もう<ruby>一度<rt>いちど</rt></ruby> <ruby>出<rt>だ</rt></ruby>すことも できます。
 
-さきに <ruby>書<rt>か</rt></ruby>いておきます。できないことが <ruby>分<rt>わ</rt></ruby>かっていると、こまったときに <ruby>自分<rt>じぶん</rt></ruby>を うたがわずに すみます。
+![左に書くところ、右に原稿用紙がならんだ画面](images/01-overview.webp)
 
-- <ruby>作文<rt>さくぶん</rt></ruby>は インターネットの <ruby>先<rt>さき</rt></ruby>には <ruby>保存<rt>ほぞん</rt></ruby>されません。いま つかっている <ruby>端末<rt>たんまつ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>だけに <ruby>入<rt>はい</rt></ruby>ります。<ruby>別<rt>べつ</rt></ruby>の <ruby>端末<rt>たんまつ</rt></ruby>で <ruby>開<rt>ひら</rt></ruby>いても つづきは <ruby>出<rt>で</rt></ruby>てきません
-- 先生が この アプリを <ruby>開<rt>ひら</rt></ruby>いていない あいだは、<ruby>提出<rt>ていしゅつ</rt></ruby>できません
-- クラス <ruby>全体<rt>ぜんたい</rt></ruby>の <ruby>記録<rt>きろく</rt></ruby>を あつめて <ruby>数<rt>かぞ</rt></ruby>える しくみは ありません。<ruby>作文<rt>さくぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>いて、<ruby>直<rt>なお</rt></ruby>して、<ruby>返<rt>かえ</rt></ruby>してもらう ところまでの <ruby>道具<rt>どうぐ</rt></ruby>です
+<ruby>左<rt>ひだり</rt></ruby>に <ruby>書<rt>か</rt></ruby>くと、<ruby>右<rt>みぎ</rt></ruby>の <ruby>原稿用紙<rt>げんこうようし</rt></ruby>が すぐ かわります。
 
-<ruby>書<rt>か</rt></ruby>いた ものが <ruby>消<rt>き</rt></ruby>えないように する <ruby>方法<rt>ほうほう</rt></ruby>は、あとの「<ruby>作文<rt>さくぶん</rt></ruby>が どこに <ruby>保存<rt>ほぞん</rt></ruby>されるか」の <ruby>章<rt>しょう</rt></ruby>に <ruby>書<rt>か</rt></ruby>いて あります。
+### この アプリで できないこと
 
-### この つかいかたを どこから <ruby>読<rt>よ</rt></ruby>むか
+<ruby>先<rt>さき</rt></ruby>に <ruby>書<rt>か</rt></ruby>いておきます。できないことが <ruby>分<rt>わ</rt></ruby>かっていると、こまったときに あわてずに すみます。
 
-この ページは、はじめから じゅんに <ruby>読<rt>よ</rt></ruby>めば <ruby>一通<rt>ひととお</rt></ruby>り つかえるように ならんで います。いそいで いる ときは、<ruby>次<rt>つぎ</rt></ruby>の めやすで えらんでください。
+- <ruby>書<rt>か</rt></ruby>いた ものは、いま つかっている <ruby>端末<rt>たんまつ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>だけに <ruby>入<rt>はい</rt></ruby>ります。ほかの <ruby>端末<rt>たんまつ</rt></ruby>で <ruby>開<rt>ひら</rt></ruby>いても、つづきは <ruby>出<rt>で</rt></ruby>てきません
+- <ruby>先生<rt>せんせい</rt></ruby>が「<ruby>部屋<rt>へや</rt></ruby>」を <ruby>開<rt>ひら</rt></ruby>いていない あいだは、<ruby>提出<rt>ていしゅつ</rt></ruby>できません。そのときは、ファイルに して わたせます
+- アプリが <ruby>作文<rt>さくぶん</rt></ruby>を かわりに <ruby>書<rt>か</rt></ruby>くことは ありません。<ruby>書<rt>か</rt></ruby>くのは、あなたです
 
-- <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>いて <ruby>出<rt>だ</rt></ruby>す <ruby>人<rt>ひと</rt></ruby>（<ruby>児童<rt>じどう</rt></ruby>）… はじめの ほうの <ruby>章<rt>しょう</rt></ruby>を <ruby>読<rt>よ</rt></ruby>んでください。「ホーム<ruby>画面<rt>がめん</rt></ruby>に <ruby>入<rt>い</rt></ruby>れて」までで <ruby>一通<rt>ひととお</rt></ruby>り つかえます
-- <ruby>受<rt>う</rt></ruby>け<ruby>取<rt>と</rt></ruby>って <ruby>添削<rt>てんさく</rt></ruby>する <ruby>人<rt>ひと</rt></ruby>（<ruby>先生<rt>せんせい</rt></ruby>）… <ruby>章<rt>しょう</rt></ruby>の <ruby>名前<rt>なまえ</rt></ruby>に「（<ruby>先生<rt>せんせい</rt></ruby><ruby>向<rt>む</rt></ruby>け）」と ついた ところを <ruby>読<rt>よ</rt></ruby>んでください
-- <ruby>両方<rt>りょうほう</rt></ruby>に <ruby>関係<rt>かんけい</rt></ruby>する <ruby>話<rt>はなし</rt></ruby>… おわりの 3 つの <ruby>章<rt>しょう</rt></ruby>（ファイルでの やりとり、<ruby>保存<rt>ほぞん</rt></ruby>される <ruby>場所<rt>ばしょ</rt></ruby>、うまく いかない とき）に まとめて あります
+## さいしょに よういするもの と、<ruby>開<rt>ひら</rt></ruby>いたときの <ruby>画面<rt>がめん</rt></ruby>
 
-<ruby>同<rt>おな</rt></ruby>じ アプリを <ruby>児童<rt>じどう</rt></ruby>も <ruby>先生<rt>せんせい</rt></ruby>も <ruby>使<rt>つか</rt></ruby>います。<ruby>右上<rt>みぎうえ</rt></ruby>の「<ruby>先生用<rt>せんせいよう</rt></ruby>」を おすと <ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>に かわり、<ruby>左上<rt>ひだりうえ</rt></ruby>の アプリの <ruby>名前<rt>なまえ</rt></ruby>を おすと もどります。<ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>では、ヘッダーの <ruby>下線<rt>かせん</rt></ruby>が <ruby>青<rt>あお</rt></ruby>から <ruby>赤<rt>あか</rt></ruby>に かわります。
+つかう <ruby>前<rt>まえ</rt></ruby>に、つぎの ものが あるか たしかめてください。
 
-## さいしょに よういするもの と、<ruby>開<rt>ひら</rt></ruby>いた ときの <ruby>画面<rt>がめん</rt></ruby>
+- インターネットに つながる <ruby>端末<rt>たんまつ</rt></ruby>（Chromebook・Windows の パソコン・iPad・スマートフォンなど）
+- ブラウザ（Google Chrome・Microsoft Edge・Safari の どれか）
+- アプリの アドレス（<ruby>先生<rt>せんせい</rt></ruby>が <ruby>教<rt>おし</rt></ruby>えてくれます）
+- <ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>に <ruby>出<rt>で</rt></ruby>る あいことば（<ruby>先生<rt>せんせい</rt></ruby>と つなぐときだけ）
 
-<ruby>読<rt>よ</rt></ruby>みはじめる <ruby>前<rt>まえ</rt></ruby>に、<ruby>手<rt>て</rt></ruby>もとに つぎの ものを よういしてください。とくべつな <ruby>準備<rt>じゅんび</rt></ruby>は いりません。
+ID も パスワードも いりません。アドレスを <ruby>開<rt>ひら</rt></ruby>けば、すぐ つかえます。
 
-- インターネットに つながる <ruby>端末<rt>たんまつ</rt></ruby>（Chromebook・Windows の パソコン・iPad など）
-- Google Chrome、Microsoft Edge、Safari の どれか
-- 先生が <ruby>教<rt>おし</rt></ruby>えてくれる アプリの アドレス
-- 先生が <ruby>画面<rt>がめん</rt></ruby>に <ruby>出<rt>だ</rt></ruby>す 10<ruby>文字<rt>もじ</rt></ruby>の あいことば（<ruby>提出<rt>ていしゅつ</rt></ruby>する ときだけ）
+<ruby>開<rt>ひら</rt></ruby>くと、<ruby>下<rt>した</rt></ruby>のような <ruby>画面<rt>がめん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ます。<ruby>何<rt>なに</rt></ruby>も <ruby>書<rt>か</rt></ruby>いていない <ruby>原稿用紙<rt>げんこうようし</rt></ruby>が <ruby>出<rt>で</rt></ruby>ていれば、じゅんびは できています。
 
-ID や パスワードは いりません。アプリを <ruby>入<rt>い</rt></ruby>れる <ruby>作業<rt>さぎょう</rt></ruby>も いりません。ブラウザで アドレスを <ruby>開<rt>ひら</rt></ruby>けば、すぐに <ruby>使<rt>つか</rt></ruby>えます。
+![まだ何も書いていない、はじめの画面](images/02-empty-home.webp)
 
-<ruby>開<rt>ひら</rt></ruby>くと、<ruby>下<rt>した</rt></ruby>のような <ruby>画面<rt>がめん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ます。<ruby>左<rt>ひだり</rt></ruby>に からの <ruby>入力<rt>にゅうりょく</rt></ruby>らんが あり、<ruby>右<rt>みぎ</rt></ruby>に からの <ruby>原稿用紙<rt>げんこうようし</rt></ruby>が ならんでいます。この <ruby>画面<rt>がめん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ていれば、じゅんびは できています。
+<ruby>左<rt>ひだり</rt></ruby>の らんに <ruby>書<rt>か</rt></ruby>きはじめて だいじょうぶです。
 
-![まだ何も書いていない、はじめの画面](images/02-empty-home.png)
+はじめて つかう <ruby>日<rt>ひ</rt></ruby>の <ruby>流<rt>なが</rt></ruby>れは、こうなります。
 
-からの <ruby>原稿用紙<rt>げんこうようし</rt></ruby>が <ruby>出<rt>で</rt></ruby>ていれば OK です。
+1. <ruby>先生<rt>せんせい</rt></ruby>が「<ruby>部屋<rt>へや</rt></ruby>を<ruby>開<rt>ひら</rt></ruby>く」を おして、あいことばを <ruby>教室<rt>きょうしつ</rt></ruby>の <ruby>大<rt>おお</rt></ruby>きな <ruby>画面<rt>がめん</rt></ruby>に <ruby>映<rt>うつ</rt></ruby>します。
+2. <ruby>児童<rt>じどう</rt></ruby>が「<ruby>先生<rt>せんせい</rt></ruby>と つなぐ」を おして、あいことばを <ruby>入<rt>い</rt></ruby>れます。
+3. <ruby>児童<rt>じどう</rt></ruby>が <ruby>題名<rt>だいめい</rt></ruby>・<ruby>名前<rt>なまえ</rt></ruby>・<ruby>本文<rt>ほんぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>いて、「<ruby>提出<rt>ていしゅつ</rt></ruby>する」を おします。
+4. <ruby>先生<rt>せんせい</rt></ruby>が <ruby>赤<rt>あか</rt></ruby>ペンを <ruby>入<rt>い</rt></ruby>れて <ruby>返<rt>かえ</rt></ruby>します。
+5. <ruby>児童<rt>じどう</rt></ruby>が <ruby>直<rt>なお</rt></ruby>して、「もう<ruby>一度<rt>いちど</rt></ruby> <ruby>提出<rt>ていしゅつ</rt></ruby>する」を おします。<ruby>先生<rt>せんせい</rt></ruby>が よければ「<ruby>完了<rt>かんりょう</rt></ruby>」に します。
 
-はじめて <ruby>使<rt>つか</rt></ruby>う <ruby>日<rt>ひ</rt></ruby>の <ruby>流<rt>なが</rt></ruby>れは、だいたい <ruby>次<rt>つぎ</rt></ruby>のように なります。
-
-1. <ruby>先生<rt>せんせい</rt></ruby>が <ruby>先生用<rt>せんせいよう</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>で「<ruby>通信<rt>つうしん</rt></ruby>ルームを<ruby>開始<rt>かいし</rt></ruby>」を おし、あいことばを <ruby>黒板<rt>こくばん</rt></ruby>に <ruby>書<rt>か</rt></ruby>きます。
-2. <ruby>児童<rt>じどう</rt></ruby>が アプリを <ruby>開<rt>ひら</rt></ruby>き、「<ruby>先生<rt>せんせい</rt></ruby>と<ruby>接続<rt>せつぞく</rt></ruby>」から あいことばを <ruby>入<rt>い</rt></ruby>れます。
-3. <ruby>児童<rt>じどう</rt></ruby>が <ruby>題名<rt>だいめい</rt></ruby>・<ruby>名前<rt>なまえ</rt></ruby>・<ruby>本文<rt>ほんぶん</rt></ruby>を <ruby>入<rt>い</rt></ruby>れて、「<ruby>提出<rt>ていしゅつ</rt></ruby>」を おします。
-4. <ruby>先生<rt>せんせい</rt></ruby>が <ruby>赤<rt>あか</rt></ruby>ペンを <ruby>入<rt>い</rt></ruby>れて「<ruby>再提出<rt>さいていしゅつ</rt></ruby>」で <ruby>返<rt>かえ</rt></ruby>します。
-5. <ruby>児童<rt>じどう</rt></ruby>が <ruby>直<rt>なお</rt></ruby>して、もう <ruby>一度<rt>いちど</rt></ruby> <ruby>提出<rt>ていしゅつ</rt></ruby>します。<ruby>先生<rt>せんせい</rt></ruby>が よければ「<ruby>完了<rt>かんりょう</rt></ruby>」に します。
-
-<ruby>接続<rt>せつぞく</rt></ruby>しなくても <ruby>作文<rt>さくぶん</rt></ruby>は <ruby>書<rt>か</rt></ruby>けます。<ruby>書<rt>か</rt></ruby>きはじめてから あとで つないでも かまいません。
+<ruby>先生<rt>せんせい</rt></ruby>と つなぐのは、<ruby>書<rt>か</rt></ruby>きはじめてからでも、<ruby>書<rt>か</rt></ruby>きおわってからでも かまいません。
 
 【！】<ruby>覚<rt>おぼ</rt></ruby>えておくこと:
 
-- <ruby>最初<rt>さいしょ</rt></ruby>の 1 <ruby>回<rt>かい</rt></ruby>だけは インターネットが <ruby>必要<rt>ひつよう</rt></ruby>です。<ruby>一度<rt>いちど</rt></ruby> <ruby>開<rt>ひら</rt></ruby>いた <ruby>端末<rt>たんまつ</rt></ruby>なら、つぎからは つながっていなくても <ruby>開<rt>ひら</rt></ruby>きます
-- <ruby>先生<rt>せんせい</rt></ruby>と つなぐ ときは、また インターネットが <ruby>必要<rt>ひつよう</rt></ruby>です
-- <ruby>児童<rt>じどう</rt></ruby>の <ruby>端末<rt>たんまつ</rt></ruby>に <ruby>配<rt>くば</rt></ruby>る <ruby>前<rt>まえ</rt></ruby>に、<ruby>先生<rt>せんせい</rt></ruby>は <ruby>先生用<rt>せんせいよう</rt></ruby><ruby>設定<rt>せってい</rt></ruby>で パスワードを <ruby>決<rt>き</rt></ruby>めて ください
+- はじめて <ruby>開<rt>ひら</rt></ruby>くときは、インターネットが いります。<ruby>一度<rt>いちど</rt></ruby> <ruby>開<rt>ひら</rt></ruby>いた <ruby>端末<rt>たんまつ</rt></ruby>なら、つぎからは つながっていなくても <ruby>書<rt>か</rt></ruby>けます
+- <ruby>先生<rt>せんせい</rt></ruby>と つなぐときと <ruby>提出<rt>ていしゅつ</rt></ruby>するときは、インターネットが いります
+- <ruby>児童<rt>じどう</rt></ruby>の <ruby>端末<rt>たんまつ</rt></ruby>に <ruby>配<rt>くば</rt></ruby>る <ruby>前<rt>まえ</rt></ruby>に、<ruby>先生<rt>せんせい</rt></ruby>は「<ruby>先生用<rt>せんせいよう</rt></ruby>」の <ruby>画面<rt>がめん</rt></ruby>に パスワードを <ruby>決<rt>き</rt></ruby>めておいてください
 
 ## <ruby>画面<rt>がめん</rt></ruby>の <ruby>見<rt>み</rt></ruby>かた ― どこに <ruby>何<rt>なに</rt></ruby>が あるか
 
-この <ruby>章<rt>しょう</rt></ruby>では、<ruby>画面<rt>がめん</rt></ruby>の どこに <ruby>何<rt>なに</rt></ruby>が あるかを <ruby>見<rt>み</rt></ruby>ておきます。あとの <ruby>章<rt>しょう</rt></ruby>は、ここに <ruby>出<rt>で</rt></ruby>てくる <ruby>名前<rt>なまえ</rt></ruby>で ボタンを さします。
+ここでは、<ruby>画面<rt>がめん</rt></ruby>の どこに <ruby>何<rt>なに</rt></ruby>が あるかを <ruby>見<rt>み</rt></ruby>ます。このあとの <ruby>章<rt>しょう</rt></ruby>では、ここに <ruby>出<rt>で</rt></ruby>てくる <ruby>名前<rt>なまえ</rt></ruby>で ボタンを よびます。
 
-### <ruby>画面<rt>がめん</rt></ruby>の いちばん <ruby>上<rt>うえ</rt></ruby>に ならんでいる ボタン
+### <ruby>画面<rt>がめん</rt></ruby>の いちばん <ruby>上<rt>うえ</rt></ruby>に ならぶ ボタン
 
-<ruby>画面<rt>がめん</rt></ruby>の いちばん <ruby>上<rt>うえ</rt></ruby>には、<ruby>左<rt>ひだり</rt></ruby>から アプリの <ruby>名前<rt>なまえ</rt></ruby>、<ruby>右<rt>みぎ</rt></ruby>がわに いまの <ruby>様子<rt>ようす</rt></ruby>を しめす しるしと、いくつかの ボタンが ならびます。
+いちばん <ruby>上<rt>うえ</rt></ruby>には、<ruby>先生<rt>せんせい</rt></ruby>と つなぐ ボタンや、<ruby>設定<rt>せってい</rt></ruby>の ボタンが あります。
 
-- アプリの <ruby>名前<rt>なまえ</rt></ruby>（<ruby>左<rt>ひだり</rt></ruby>はし）… ここを おすと、いつでも <ruby>自分<rt>じぶん</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>に もどります
-- まるい しるし … いま <ruby>保存<rt>ほぞん</rt></ruby>できているか、先生と つながっているかを しめします
-- 「<ruby>追加<rt>ついか</rt></ruby>」… この アプリを ホーム<ruby>画面<rt>がめん</rt></ruby>に <ruby>入<rt>い</rt></ruby>れる ボタンです。いつも <ruby>出<rt>で</rt></ruby>ているとは かぎりません
-- 「<ruby>先生<rt>せんせい</rt></ruby>と<ruby>接続<rt>せつぞく</rt></ruby>」… あいことばを <ruby>入<rt>い</rt></ruby>れて 先生と つなぐ ボタンです。つながると <ruby>消<rt>き</rt></ruby>えます
-- <ruby>歯車<rt>はぐるま</rt></ruby>の しるし … <ruby>用紙<rt>ようし</rt></ruby>の マスの <ruby>数<rt>かず</rt></ruby>などを かえる「<ruby>設定<rt>せってい</rt></ruby>」を <ruby>開<rt>ひら</rt></ruby>きます
-- 「<ruby>先生用<rt>せんせいよう</rt></ruby>」… 先生だけが つかう <ruby>画面<rt>がめん</rt></ruby>に かわります
+- 「<ruby>先生<rt>せんせい</rt></ruby>と つなぐ」… あいことばを <ruby>入<rt>い</rt></ruby>れて、<ruby>先生<rt>せんせい</rt></ruby>と つなぎます。つながると「つながっています」に かわります
+- すずの しるし … <ruby>先生<rt>せんせい</rt></ruby>から <ruby>返<rt>かえ</rt></ruby>ってきた <ruby>作文<rt>さくぶん</rt></ruby>が あるときだけ <ruby>出<rt>で</rt></ruby>ます。<ruby>赤<rt>あか</rt></ruby>い <ruby>数字<rt>すうじ</rt></ruby>は、まだ <ruby>見<rt>み</rt></ruby>ていない <ruby>数<rt>かず</rt></ruby>です
+- 「<ruby>設定<rt>せってい</rt></ruby>」… <ruby>字<rt>じ</rt></ruby>の <ruby>大<rt>おお</rt></ruby>きさや、<ruby>用紙<rt>ようし</rt></ruby>の マスの <ruby>数<rt>かず</rt></ruby>を かえます
+- 「<ruby>先生用<rt>せんせいよう</rt></ruby>」… <ruby>先生<rt>せんせい</rt></ruby>だけが つかう <ruby>画面<rt>がめん</rt></ruby>に かわります
 
-![画面の上にならんだボタン](images/03-header.png)
+![画面の上にならんだボタン](images/03-header.webp)
 
-「<ruby>先生用<rt>せんせいよう</rt></ruby>」の <ruby>左<rt>ひだり</rt></ruby>どなりが <ruby>歯車<rt>はぐるま</rt></ruby>です。
+せまい <ruby>画面<rt>がめん</rt></ruby>では、「<ruby>設定<rt>せってい</rt></ruby>」と「<ruby>先生用<rt>せんせいよう</rt></ruby>」が 1つの しるしに まとまります。
 
-### <ruby>入力<rt>にゅうりょく</rt></ruby>らんの <ruby>下<rt>した</rt></ruby>に ある 4 つの ボタン
+### <ruby>書<rt>か</rt></ruby>くところの <ruby>上<rt>うえ</rt></ruby>の <ruby>道具<rt>どうぐ</rt></ruby>と、<ruby>下<rt>した</rt></ruby>の ボタン
 
-<ruby>左<rt>ひだり</rt></ruby>がわの いちばん <ruby>下<rt>した</rt></ruby>には、よく つかう 4 つの ボタンが あります。まん<ruby>中<rt>なか</rt></ruby>の <ruby>小<rt>ちい</rt></ruby>さい ボタンは、<ruby>作文<rt>さくぶん</rt></ruby>を ファイルに して <ruby>取<rt>と</rt></ruby>り<ruby>出<rt>だ</rt></ruby>す ときに つかいます。
+<ruby>題名<rt>だいめい</rt></ruby>の <ruby>下<rt>した</rt></ruby>に、<ruby>道具<rt>どうぐ</rt></ruby>の ボタンが ならびます。おすと <ruby>開<rt>ひら</rt></ruby>き、もう<ruby>一度<rt>いちど</rt></ruby> おすと <ruby>閉<rt>と</rt></ruby>じます。「<ruby>組<rt>く</rt></ruby>み<ruby>立<rt>た</rt></ruby>て」「ことば」「<ruby>見<rt>み</rt></ruby>なおす」「<ruby>読<rt>よ</rt></ruby>む」の つかいかたは、つぎの <ruby>章<rt>しょう</rt></ruby>に あります。<ruby>赤<rt>あか</rt></ruby>ペンが <ruby>返<rt>かえ</rt></ruby>ってきたときは、<ruby>左<rt>ひだり</rt></ruby>の はしに「<ruby>先生<rt>せんせい</rt></ruby>から」が ふえます。
 
-- 「<ruby>新規<rt>しんき</rt></ruby>」… <ruby>新<rt>あたら</rt></ruby>しい <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>きはじめます
-- 「<ruby>開<rt>ひら</rt></ruby>く」… <ruby>前<rt>まえ</rt></ruby>に <ruby>書<rt>か</rt></ruby>いた <ruby>作文<rt>さくぶん</rt></ruby>の <ruby>一覧<rt>いちらん</rt></ruby>を <ruby>出<rt>だ</rt></ruby>します
-- 「<ruby>保存<rt>ほぞん</rt></ruby>」… いま <ruby>書<rt>か</rt></ruby>いている ものを <ruby>端末<rt>たんまつ</rt></ruby>に <ruby>保存<rt>ほぞん</rt></ruby>します
-- 「<ruby>提出<rt>ていしゅつ</rt></ruby>」… 先生に <ruby>送<rt>おく</rt></ruby>ります
+![題名の下にならんだ道具](images/04-tools.webp)
 
-![新規・開く・保存・提出の4つのボタン](images/04-buttons.png)
+おすと、<ruby>本文<rt>ほんぶん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>に <ruby>開<rt>ひら</rt></ruby>きます。
 
-まん<ruby>中<rt>なか</rt></ruby>の <ruby>下<rt>した</rt></ruby>むきの <ruby>矢印<rt>やじるし</rt></ruby>が ファイルに <ruby>出<rt>だ</rt></ruby>す ボタンです。
+いちばん <ruby>下<rt>した</rt></ruby>には、3つの ボタンが あります。
+
+- 「<ruby>作品<rt>さくひん</rt></ruby>」… <ruby>前<rt>まえ</rt></ruby>に <ruby>書<rt>か</rt></ruby>いた <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>開<rt>ひら</rt></ruby>いたり、<ruby>新<rt>あたら</rt></ruby>しく <ruby>書<rt>か</rt></ruby>きはじめたり します
+- <ruby>点<rt>てん</rt></ruby>が 3つ ならんだ しるし … 「<ruby>印刷<rt>いんさつ</rt></ruby>する」「ファイルに する」「<ruby>前<rt>まえ</rt></ruby>の<ruby>文<rt>ぶん</rt></ruby>に もどす」などが <ruby>入<rt>はい</rt></ruby>っています。この つかいかたでは「ほかの <ruby>操作<rt>そうさ</rt></ruby>」と よびます
+- 「<ruby>提出<rt>ていしゅつ</rt></ruby>する」… <ruby>先生<rt>せんせい</rt></ruby>に <ruby>送<rt>おく</rt></ruby>ります
+
+![書くところの下にあるボタン](images/05-buttons.webp)
+
+まん<ruby>中<rt>なか</rt></ruby>が「ほかの <ruby>操作<rt>そうさ</rt></ruby>」の しるしです。
 
 ### <ruby>画面<rt>がめん</rt></ruby>の せまい <ruby>端末<rt>たんまつ</rt></ruby>で つかうとき
 
-タブレットを たてに して <ruby>使<rt>つか</rt></ruby>ったり、スマートフォンで <ruby>開<rt>ひら</rt></ruby>いたり すると、<ruby>左右<rt>さゆう</rt></ruby>に ならんでいた ものが <ruby>上下<rt>じょうげ</rt></ruby>に かわります。<ruby>上<rt>うえ</rt></ruby>が <ruby>入力<rt>にゅうりょく</rt></ruby>らん、<ruby>下<rt>した</rt></ruby>が <ruby>原稿用紙<rt>げんこうようし</rt></ruby>で、ボタンは いちばん <ruby>下<rt>した</rt></ruby>に <ruby>来<rt>き</rt></ruby>ます。できることは <ruby>何<rt>なに</rt></ruby>も かわりません。
+スマートフォンを たてに して つかうと、<ruby>書<rt>か</rt></ruby>くところと <ruby>原稿用紙<rt>げんこうようし</rt></ruby>が 1つずつ <ruby>出<rt>で</rt></ruby>ます。<ruby>上<rt>うえ</rt></ruby>の「<ruby>書<rt>か</rt></ruby>く」と「<ruby>原稿用紙<rt>げんこうようし</rt></ruby>」で <ruby>切<rt>き</rt></ruby>りかえてください。よこに すると、2つが ならびます。できることは <ruby>同<rt>おな</rt></ruby>じです。
 
-![せまい画面では上下にならぶ](images/05-mobile.png)
+![スマートフォンの画面。左が「書く」、右が「原稿用紙」](images/06-mobile.webp)
 
-ボタンは <ruby>画面<rt>がめん</rt></ruby>の いちばん <ruby>下<rt>した</rt></ruby>に あります。
+<ruby>赤<rt>あか</rt></ruby>い わくの ところで <ruby>切<rt>き</rt></ruby>りかえます。
 
-## <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>く ― <ruby>題名<rt>だいめい</rt></ruby>・<ruby>名前<rt>なまえ</rt></ruby>・<ruby>本文<rt>ほんぶん</rt></ruby>を <ruby>入<rt>い</rt></ruby>れる
+<ruby>学年<rt>がくねん</rt></ruby>・<ruby>組<rt>くみ</rt></ruby>と <ruby>名前<rt>なまえ</rt></ruby>の らんは、<ruby>題名<rt>だいめい</rt></ruby>の <ruby>右<rt>みぎ</rt></ruby>の ボタンを おすと <ruby>出<rt>で</rt></ruby>ます。<ruby>入<rt>い</rt></ruby>れたら「OK」を おしてください。
 
-ここからが、じっさいに <ruby>書<rt>か</rt></ruby>く ところです。<ruby>入<rt>い</rt></ruby>れる <ruby>順番<rt>じゅんばん</rt></ruby>は <ruby>上<rt>うえ</rt></ruby>から <ruby>下<rt>した</rt></ruby>へで、とちゅうで <ruby>保存<rt>ほぞん</rt></ruby>ボタンを おす <ruby>必要<rt>ひつよう</rt></ruby>は ありません。
+## <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>く ― <ruby>題名<rt>だいめい</rt></ruby>・<ruby>名前<rt>なまえ</rt></ruby>・<ruby>本文<rt>ほんぶん</rt></ruby>と 4つの <ruby>道具<rt>どうぐ</rt></ruby>
 
-### <ruby>題名<rt>だいめい</rt></ruby>と <ruby>学年<rt>がくねん</rt></ruby>・クラス、<ruby>名前<rt>なまえ</rt></ruby>を <ruby>入<rt>い</rt></ruby>れる
+ここからが、じっさいに <ruby>書<rt>か</rt></ruby>くところです。<ruby>書<rt>か</rt></ruby>いた ものは すぐに <ruby>端末<rt>たんまつ</rt></ruby>に <ruby>入<rt>はい</rt></ruby>るので、とちゅうで <ruby>保存<rt>ほぞん</rt></ruby>する ボタンを おす ことは ありません。
 
-<ruby>入力<rt>にゅうりょく</rt></ruby>らんの いちばん <ruby>上<rt>うえ</rt></ruby>が <ruby>題名<rt>だいめい</rt></ruby>、そのつぎが <ruby>学年<rt>がくねん</rt></ruby>・クラスと <ruby>名前<rt>なまえ</rt></ruby>です。
+### <ruby>題名<rt>だいめい</rt></ruby>と <ruby>学年<rt>がくねん</rt></ruby>・<ruby>組<rt>くみ</rt></ruby>、<ruby>名前<rt>なまえ</rt></ruby>を <ruby>入<rt>い</rt></ruby>れる
 
-<ruby>入<rt>い</rt></ruby>れる <ruby>順番<rt>じゅんばん</rt></ruby>:
+<ruby>書<rt>か</rt></ruby>くところの いちばん <ruby>上<rt>うえ</rt></ruby>に、3つの らんが ならんでいます。
 
-1. いちばん <ruby>上<rt>うえ</rt></ruby>の らんに <ruby>題名<rt>だいめい</rt></ruby>を <ruby>入<rt>い</rt></ruby>れてください。<ruby>原稿用紙<rt>げんこうようし</rt></ruby>の 1 <ruby>行目<rt>ぎょうめ</rt></ruby>、<ruby>上<rt>うえ</rt></ruby>から 3 マス<ruby>目<rt>め</rt></ruby>から <ruby>入<rt>はい</rt></ruby>ります。
-2. <ruby>左<rt>ひだり</rt></ruby>の <ruby>小<rt>ちい</rt></ruby>さい らんに <ruby>学年<rt>がくねん</rt></ruby>・クラスを <ruby>入<rt>い</rt></ruby>れてください（<ruby>例<rt>れい</rt></ruby>: 3<ruby>年<rt>ねん</rt></ruby>2<ruby>組<rt>くみ</rt></ruby>）。
-3. <ruby>右<rt>みぎ</rt></ruby>の らんに <ruby>名前<rt>なまえ</rt></ruby>を <ruby>入<rt>い</rt></ruby>れてください（<ruby>例<rt>れい</rt></ruby>: <ruby>日本一<rt>にっぽんいち</rt></ruby> <ruby>学<rt>まなぶ</rt></ruby>）。この 2 つは <ruby>題名<rt>だいめい</rt></ruby>の つぎの <ruby>行<rt>ぎょう</rt></ruby>に、<ruby>行<rt>ぎょう</rt></ruby>の おわりから 1 マス あけて ならびます。
+<ruby>入<rt>い</rt></ruby>れる じゅんばん:
 
-![題名・学年クラス・名前の入力らん](images/06-basic-info.png)
+1. <ruby>左<rt>ひだり</rt></ruby>の らんに、<ruby>題名<rt>だいめい</rt></ruby>を <ruby>入<rt>い</rt></ruby>れてください。<ruby>原稿用紙<rt>げんこうようし</rt></ruby>の 1<ruby>行目<rt>ぎょうめ</rt></ruby>の、<ruby>上<rt>うえ</rt></ruby>から 3マス<ruby>目<rt>め</rt></ruby>から <ruby>入<rt>はい</rt></ruby>ります。
+2. まん<ruby>中<rt>なか</rt></ruby>の らんに、<ruby>学年<rt>がくねん</rt></ruby>と <ruby>組<rt>くみ</rt></ruby>を <ruby>入<rt>い</rt></ruby>れてください（<ruby>例<rt>れい</rt></ruby>: 3<ruby>年<rt>ねん</rt></ruby>2<ruby>組<rt>くみ</rt></ruby>）。
+3. <ruby>右<rt>みぎ</rt></ruby>の らんに、<ruby>名前<rt>なまえ</rt></ruby>を <ruby>入<rt>い</rt></ruby>れてください（<ruby>例<rt>れい</rt></ruby>: <ruby>日本一<rt>にっぽんいち</rt></ruby> <ruby>学<rt>まなぶ</rt></ruby>）。<ruby>学年<rt>がくねん</rt></ruby>・<ruby>組<rt>くみ</rt></ruby>と <ruby>名前<rt>なまえ</rt></ruby>は、<ruby>題名<rt>だいめい</rt></ruby>の つぎの <ruby>行<rt>ぎょう</rt></ruby>の <ruby>下<rt>した</rt></ruby>の ほうに <ruby>入<rt>はい</rt></ruby>ります。
 
-<ruby>上<rt>うえ</rt></ruby>が <ruby>題名<rt>だいめい</rt></ruby>、<ruby>下<rt>した</rt></ruby>の <ruby>左<rt>ひだり</rt></ruby>が <ruby>学年<rt>がくねん</rt></ruby>・クラスです。
+![題名・学年と組・名前のらん](images/07-basic-info.webp)
+
+<ruby>左<rt>ひだり</rt></ruby>から、<ruby>題名<rt>だいめい</rt></ruby>、<ruby>学年<rt>がくねん</rt></ruby>と <ruby>組<rt>くみ</rt></ruby>、<ruby>名前<rt>なまえ</rt></ruby>です。
 
 【！】<ruby>覚<rt>おぼ</rt></ruby>えておくこと:
 
-- <ruby>名前<rt>なまえ</rt></ruby>が からのままだと <ruby>提出<rt>ていしゅつ</rt></ruby>できません。<ruby>提出<rt>ていしゅつ</rt></ruby>する <ruby>前<rt>まえ</rt></ruby>に かならず <ruby>入<rt>い</rt></ruby>れてください
-- 「<ruby>新規<rt>しんき</rt></ruby>」で <ruby>次<rt>つぎ</rt></ruby>の <ruby>作文<rt>さくぶん</rt></ruby>に <ruby>移<rt>うつ</rt></ruby>っても、<ruby>学年<rt>がくねん</rt></ruby>・クラスと <ruby>名前<rt>なまえ</rt></ruby>は そのまま のこります
+- <ruby>名前<rt>なまえ</rt></ruby>を <ruby>入<rt>い</rt></ruby>れないと <ruby>提出<rt>ていしゅつ</rt></ruby>できません
+- <ruby>新<rt>あたら</rt></ruby>しい <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>きはじめても、<ruby>学年<rt>がくねん</rt></ruby>・<ruby>組<rt>くみ</rt></ruby>と <ruby>名前<rt>なまえ</rt></ruby>は そのまま のこります
 
-### <ruby>本文<rt>ほんぶん</rt></ruby>を <ruby>打<rt>う</rt></ruby>つと、となりの <ruby>原稿用紙<rt>げんこうようし</rt></ruby>が <ruby>組<rt>く</rt></ruby>み<ruby>上<rt>あ</rt></ruby>がる
+### <ruby>本文<rt>ほんぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>いて、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>で たしかめる
 
-<ruby>名前<rt>なまえ</rt></ruby>の <ruby>下<rt>した</rt></ruby>の <ruby>広<rt>ひろ</rt></ruby>い らんが <ruby>本文<rt>ほんぶん</rt></ruby>です。よこ<ruby>書<rt>が</rt></ruby>きで <ruby>打<rt>う</rt></ruby>つと、<ruby>右<rt>みぎ</rt></ruby>の <ruby>原稿用紙<rt>げんこうようし</rt></ruby>が すぐに かわります。ここで <ruby>改行<rt>かいぎょう</rt></ruby>すると、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>でも おなじ ところで <ruby>行<rt>ぎょう</rt></ruby>が かわります。<ruby>空<rt>あ</rt></ruby>けた <ruby>行<rt>ぎょう</rt></ruby>は、そのまま 1 <ruby>行分<rt>ぎょうぶん</rt></ruby>の <ruby>空<rt>あ</rt></ruby>きに なります。
+<ruby>名前<rt>なまえ</rt></ruby>の <ruby>下<rt>した</rt></ruby>の <ruby>広<rt>ひろ</rt></ruby>い らんに、<ruby>本文<rt>ほんぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>きます。<ruby>書<rt>か</rt></ruby>くと、<ruby>右<rt>みぎ</rt></ruby>の <ruby>原稿用紙<rt>げんこうようし</rt></ruby>に すぐ たて<ruby>書<rt>が</rt></ruby>きで <ruby>出<rt>で</rt></ruby>ます。<ruby>行<rt>ぎょう</rt></ruby>を かえると、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>でも そこで <ruby>行<rt>ぎょう</rt></ruby>が かわります。だんらくの はじめは、<ruby>自分<rt>じぶん</rt></ruby>で 1マス あけてください。
 
-らんの <ruby>右下<rt>みぎした</rt></ruby>には、いま <ruby>何<rt>なん</rt></ruby><ruby>文字<rt>もじ</rt></ruby> <ruby>書<rt>か</rt></ruby>いたかが <ruby>出<rt>で</rt></ruby>ます。<ruby>改行<rt>かいぎょう</rt></ruby>は <ruby>数<rt>かぞ</rt></ruby>えません。<ruby>入力<rt>にゅうりょく</rt></ruby>らんを <ruby>下<rt>した</rt></ruby>へ おくると、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>も いっしょに <ruby>動<rt>うご</rt></ruby>きます。
+らんの <ruby>下<rt>した</rt></ruby>に、いまの <ruby>字数<rt>じすう</rt></ruby>と <ruby>行数<rt>ぎょうすう</rt></ruby>が <ruby>出<rt>で</rt></ruby>ます。あけた マスは、<ruby>字数<rt>じすう</rt></ruby>に <ruby>入<rt>はい</rt></ruby>りません。
 
-![本文の入力らんと文字数](images/07-writing.png)
+![本文のらんと、いまの字数](images/08-writing.webp)
 
-<ruby>右下<rt>みぎした</rt></ruby>の「281 <ruby>文字<rt>もじ</rt></ruby>」が いまの <ruby>字数<rt>じすう</rt></ruby>です。
+<ruby>左下<rt>ひだりした</rt></ruby>の「273<ruby>字<rt>じ</rt></ruby>」が、いまの <ruby>字数<rt>じすう</rt></ruby>です。
 
-<ruby>原稿用紙<rt>げんこうようし</rt></ruby>の きまりごとは、<ruby>打<rt>う</rt></ruby>つ <ruby>人<rt>ひと</rt></ruby>が <ruby>気<rt>き</rt></ruby>にしなくても そろいます。
+つぎの きまりは、アプリが そろえます。
 
-- <ruby>行<rt>ぎょう</rt></ruby>の <ruby>先頭<rt>せんとう</rt></ruby>に 「、」「。」「」」「）」「ー」「っ」「ゃ」などが <ruby>来<rt>こ</rt></ruby>ないように <ruby>送<rt>おく</rt></ruby>ります
-- <ruby>行<rt>ぎょう</rt></ruby>の おわりに 「「」「『」「（」などが <ruby>来<rt>こ</rt></ruby>ないように、<ruby>次<rt>つぎ</rt></ruby>の <ruby>行<rt>ぎょう</rt></ruby>へ <ruby>送<rt>おく</rt></ruby>ります
-- 「。」」「、）」のように、<ruby>点<rt>てん</rt></ruby>と とじかっこが つづく ときは、2 <ruby>文字<rt>もじ</rt></ruby>を 1 マスに <ruby>入<rt>い</rt></ruby>れます
-- 20<ruby>文字<rt>もじ</rt></ruby>の <ruby>設定<rt>せってい</rt></ruby>なら 20 <ruby>行<rt>ぎょう</rt></ruby>、15<ruby>文字<rt>もじ</rt></ruby>の <ruby>設定<rt>せってい</rt></ruby>なら 16 <ruby>行<rt>ぎょう</rt></ruby>で 1 ページです
+- てん（、）や まる（。）が <ruby>行<rt>ぎょう</rt></ruby>の はじめに <ruby>来<rt>く</rt></ruby>るときは、<ruby>前<rt>まえ</rt></ruby>の <ruby>行<rt>ぎょう</rt></ruby>の いちばん <ruby>下<rt>した</rt></ruby>の マスに、いっしょに <ruby>入<rt>い</rt></ruby>れます
+- かぎかっこの はじまり（「）が <ruby>行<rt>ぎょう</rt></ruby>の おわりに <ruby>来<rt>く</rt></ruby>るときは、つぎの <ruby>行<rt>ぎょう</rt></ruby>へ <ruby>送<rt>おく</rt></ruby>ります
+- まる（。）と かぎかっこの おわり（」）が つづくときは、1つの マスに <ruby>入<rt>い</rt></ruby>れます
 
-<ruby>横<rt>よこ</rt></ruby>に ながい ときは、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>を <ruby>横<rt>よこ</rt></ruby>へ おくると <ruby>次<rt>つぎ</rt></ruby>の ページが <ruby>見<rt>み</rt></ruby>られます。マウスの ホイールを <ruby>上下<rt>じょうげ</rt></ruby>に <ruby>回<rt>まわ</rt></ruby>しても <ruby>横<rt>よこ</rt></ruby>に <ruby>動<rt>うご</rt></ruby>きます。
+<ruby>原稿用紙<rt>げんこうようし</rt></ruby>の マスを おすと、その <ruby>場所<rt>ばしょ</rt></ruby>から <ruby>書<rt>か</rt></ruby>けます。<ruby>左下<rt>ひだりした</rt></ruby>の <ruby>虫<rt>むし</rt></ruby>めがねの しるしで、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>を <ruby>大<rt>おお</rt></ruby>きく したり、<ruby>小<rt>ちい</rt></ruby>さく したり できます。
 
-![組み上がった原稿用紙](images/08-genko-live.png)
+![組み上がった原稿用紙](images/09-paper.webp)
 
-<ruby>右<rt>みぎ</rt></ruby>の <ruby>行<rt>ぎょう</rt></ruby>から <ruby>左<rt>ひだり</rt></ruby>へ すすみます。
+<ruby>右<rt>みぎ</rt></ruby>の <ruby>行<rt>ぎょう</rt></ruby>から <ruby>左<rt>ひだり</rt></ruby>へ <ruby>読<rt>よ</rt></ruby>みます。
 
-## <ruby>保存<rt>ほぞん</rt></ruby>する・<ruby>開<rt>ひら</rt></ruby>く・<ruby>新<rt>あたら</rt></ruby>しく <ruby>書<rt>か</rt></ruby>きはじめる
+まちがえて <ruby>消<rt>け</rt></ruby>したときは、<ruby>字数<rt>じすう</rt></ruby>の <ruby>右<rt>みぎ</rt></ruby>に ある まるい <ruby>矢印<rt>やじるし</rt></ruby>を おしてください。<ruby>左<rt>ひだり</rt></ruby>むきの <ruby>矢印<rt>やじるし</rt></ruby>で もどり、<ruby>右<rt>みぎ</rt></ruby>むきの <ruby>矢印<rt>やじるし</rt></ruby>で やり<ruby>直<rt>なお</rt></ruby>せます。キーボードでは、Ctrl + Z と Ctrl + Y です。
 
-<ruby>書<rt>か</rt></ruby>いた ものを <ruby>残<rt>のこ</rt></ruby>したり、また <ruby>開<rt>ひら</rt></ruby>いたり する ときの <ruby>話<rt>はなし</rt></ruby>です。すべて <ruby>左<rt>ひだり</rt></ruby>がわの <ruby>下<rt>した</rt></ruby>に ある ボタンで やります。
+### <ruby>書<rt>か</rt></ruby>く <ruby>前<rt>まえ</rt></ruby>に メモを つくる（<ruby>組<rt>く</rt></ruby>み<ruby>立<rt>た</rt></ruby>て）
 
-### <ruby>手<rt>て</rt></ruby>が <ruby>止<rt>と</rt></ruby>まると、<ruby>自動<rt>じどう</rt></ruby>で <ruby>保存<rt>ほぞん</rt></ruby>される
+<ruby>何<rt>なに</rt></ruby>を <ruby>書<rt>か</rt></ruby>くか まようときは、<ruby>先<rt>さき</rt></ruby>に メモを つくります。メモは <ruby>作文<rt>さくぶん</rt></ruby>には <ruby>入<rt>はい</rt></ruby>らないので、みじかい <ruby>言葉<rt>ことば</rt></ruby>で かまいません。
 
-<ruby>打<rt>う</rt></ruby>つ <ruby>手<rt>て</rt></ruby>が しばらく <ruby>止<rt>と</rt></ruby>まると、アプリが <ruby>自分<rt>じぶん</rt></ruby>で <ruby>端末<rt>たんまつ</rt></ruby>に <ruby>保存<rt>ほぞん</rt></ruby>します。だから「<ruby>保存<rt>ほぞん</rt></ruby>」を おしわすれても <ruby>消<rt>き</rt></ruby>えません。<ruby>自分<rt>じぶん</rt></ruby>の <ruby>好<rt>す</rt></ruby>きな ところで <ruby>残<rt>のこ</rt></ruby>したい ときだけ、「<ruby>保存<rt>ほぞん</rt></ruby>」を おしてください。おすと、<ruby>画面<rt>がめん</rt></ruby>の <ruby>下<rt>した</rt></ruby>に <ruby>黒<rt>くろ</rt></ruby>い しらせが <ruby>出<rt>で</rt></ruby>ます。
+メモの <ruby>手順<rt>てじゅん</rt></ruby>:
 
-先生と つながって いる ときは、<ruby>保存<rt>ほぞん</rt></ruby>と <ruby>同時<rt>どうじ</rt></ruby>に 先生の <ruby>端末<rt>たんまつ</rt></ruby>にも <ruby>送<rt>おく</rt></ruby>られます。そのときの しらせは「せんせいと どうきし、たんまつにも ほぞん しました」に かわります。
+1. <ruby>題名<rt>だいめい</rt></ruby>の <ruby>下<rt>した</rt></ruby>の「<ruby>組<rt>く</rt></ruby>み<ruby>立<rt>た</rt></ruby>て」を おしてください。「はじめ」「<ruby>中<rt>なか</rt></ruby>」「<ruby>終<rt>お</rt></ruby>わり」の 3つの らんが <ruby>出<rt>で</rt></ruby>ます。
+2. <ruby>書<rt>か</rt></ruby>きたい ことを、みじかく <ruby>入<rt>い</rt></ruby>れてください。
+3. メモを <ruby>作文<rt>さくぶん</rt></ruby>に つかいたいときは、らんの <ruby>右<rt>みぎ</rt></ruby>の <ruby>下<rt>した</rt></ruby>むきの <ruby>矢印<rt>やじるし</rt></ruby>を おしてください。いま <ruby>書<rt>か</rt></ruby>いている ところに <ruby>入<rt>はい</rt></ruby>ります。
 
-![保存したときのしらせ](images/09-save-toast.png)
+![組み立てメモを開いたところ](images/10-plan.webp)
 
-<ruby>画面<rt>がめん</rt></ruby>の <ruby>下<rt>した</rt></ruby>に <ruby>数秒<rt>すうびょう</rt></ruby>だけ <ruby>出<rt>で</rt></ruby>ます。
+メモを <ruby>見<rt>み</rt></ruby>ながら、<ruby>下<rt>した</rt></ruby>の らんに <ruby>本文<rt>ほんぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>けます。
 
-### <ruby>新<rt>あたら</rt></ruby>しく <ruby>書<rt>か</rt></ruby>きはじめる・<ruby>前<rt>まえ</rt></ruby>に <ruby>書<rt>か</rt></ruby>いた <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>開<rt>ひら</rt></ruby>く
+もう<ruby>一度<rt>いちど</rt></ruby>「<ruby>組<rt>く</rt></ruby>み<ruby>立<rt>た</rt></ruby>て」を おすと <ruby>閉<rt>と</rt></ruby>じます。<ruby>書<rt>か</rt></ruby>いた メモは のこります。
 
-「<ruby>新規<rt>しんき</rt></ruby>」を おすと、<ruby>入力<rt>にゅうりょく</rt></ruby>らんが からに なって、<ruby>次<rt>つぎ</rt></ruby>の <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>きはじめられます。<ruby>書<rt>か</rt></ruby>きかけの ものが あるときは、<ruby>下<rt>した</rt></ruby>の たしかめる <ruby>画面<rt>がめん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ます。「<ruby>新<rt>あたら</rt></ruby>しく<ruby>書<rt>か</rt></ruby>く」を おすと すすみ、「キャンセル」で もどります。
+### <ruby>言葉<rt>ことば</rt></ruby>を さがして <ruby>入<rt>い</rt></ruby>れる（ことば）
 
-![新しく書くまえのたしかめ](images/10-new-confirm.png)
+<ruby>同<rt>おな</rt></ruby>じ <ruby>言葉<rt>ことば</rt></ruby>ばかりに なったときや、つなぐ <ruby>言葉<rt>ことば</rt></ruby>が <ruby>出<rt>で</rt></ruby>てこないときに つかいます。
 
-<ruby>学年<rt>がくねん</rt></ruby>・クラスと <ruby>名前<rt>なまえ</rt></ruby>は <ruby>残<rt>のこ</rt></ruby>ります。
+「ことば」を おすと、<ruby>言葉<rt>ことば</rt></ruby>が 5つの なかまに <ruby>分<rt>わ</rt></ruby>かれて <ruby>出<rt>で</rt></ruby>ます。「つなぐ」「<ruby>気<rt>き</rt></ruby>もち」「ようす」「<ruby>言<rt>い</rt></ruby>いかえ」「<ruby>書<rt>か</rt></ruby>き<ruby>方<rt>かた</rt></ruby>」です。つかいたい <ruby>言葉<rt>ことば</rt></ruby>を おすと、いま <ruby>書<rt>か</rt></ruby>いている ところに <ruby>入<rt>はい</rt></ruby>ります。
 
-「<ruby>開<rt>ひら</rt></ruby>く」を おすと、この <ruby>端末<rt>たんまつ</rt></ruby>に <ruby>保存<rt>ほぞん</rt></ruby>した <ruby>作文<rt>さくぶん</rt></ruby>が ならびます。いちばん <ruby>上<rt>うえ</rt></ruby>の らんに <ruby>言葉<rt>ことば</rt></ruby>を <ruby>入<rt>い</rt></ruby>れると、<ruby>題名<rt>だいめい</rt></ruby>・<ruby>名前<rt>なまえ</rt></ruby>・<ruby>本文<rt>ほんぶん</rt></ruby>から さがせます。<ruby>開<rt>ひら</rt></ruby>きたい ものを おせば、そのまま つづきが <ruby>書<rt>か</rt></ruby>けます。
+![ことばを開いたところ](images/11-words.webp)
 
-いちばん <ruby>下<rt>した</rt></ruby>の「ファイルから<ruby>読<rt>よ</rt></ruby>み<ruby>込<rt>こ</rt></ruby>む」は、<ruby>別<rt>べつ</rt></ruby>の <ruby>端末<rt>たんまつ</rt></ruby>や 先生から もらった ファイルを <ruby>開<rt>ひら</rt></ruby>く ときに つかいます。
+<ruby>上<rt>うえ</rt></ruby>の だんで、なかまを <ruby>切<rt>き</rt></ruby>りかえます。
 
-![保存した作品の一覧](images/11-open-modal.png)
+「まるで　　のように」のように <ruby>空<rt>あ</rt></ruby>いている ところが ある <ruby>言葉<rt>ことば</rt></ruby>は、<ruby>空<rt>あ</rt></ruby>いている ところに <ruby>自分<rt>じぶん</rt></ruby>の <ruby>言葉<rt>ことば</rt></ruby>を <ruby>入<rt>い</rt></ruby>れて つかいます。
 
-<ruby>右<rt>みぎ</rt></ruby>はしの <ruby>色<rt>いろ</rt></ruby>つきの しるしが いまの <ruby>様子<rt>ようす</rt></ruby>です。
+### <ruby>書<rt>か</rt></ruby>きまちがいを <ruby>自分<rt>じぶん</rt></ruby>で たしかめる（<ruby>見<rt>み</rt></ruby>なおす）
+
+<ruby>書<rt>か</rt></ruby>きおわったら「<ruby>見<rt>み</rt></ruby>なおす」を おします。アプリが <ruby>本文<rt>ほんぶん</rt></ruby>を しらべて、もう<ruby>一度<rt>いちど</rt></ruby> <ruby>読<rt>よ</rt></ruby>んでほしい ところを 1つずつ <ruby>出<rt>だ</rt></ruby>します。<ruby>答<rt>こた</rt></ruby>えは <ruby>出<rt>だ</rt></ruby>しません。どう <ruby>直<rt>なお</rt></ruby>すかは、<ruby>自分<rt>じぶん</rt></ruby>で <ruby>考<rt>かんが</rt></ruby>えます。
+
+<ruby>見<rt>み</rt></ruby>なおしの <ruby>手順<rt>てじゅん</rt></ruby>:
+
+1. <ruby>題名<rt>だいめい</rt></ruby>の <ruby>下<rt>した</rt></ruby>の「<ruby>見<rt>み</rt></ruby>なおす」を おしてください。もう<ruby>一度<rt>いちど</rt></ruby> <ruby>読<rt>よ</rt></ruby>んでほしい ところに、<ruby>番号<rt>ばんごう</rt></ruby>が つきます。
+2. <ruby>直<rt>なお</rt></ruby>すときは、「ここを <ruby>直<rt>なお</rt></ruby>す」を おしてください。<ruby>本文<rt>ほんぶん</rt></ruby>の その <ruby>場所<rt>ばしょ</rt></ruby>に すすみます。
+3. <ruby>直<rt>なお</rt></ruby>さなくて よいときは、「これで いい」を おしてください。その <ruby>番号<rt>ばんごう</rt></ruby>が <ruby>消<rt>き</rt></ruby>えます。
+4. <ruby>右<rt>みぎ</rt></ruby>むきの しるしで、つぎの ところへ すすんでください。
+
+![見なおすを開いたところ](images/12-check.webp)
+
+<ruby>番号<rt>ばんごう</rt></ruby>は、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>の マスにも つきます。
+
+<ruby>下<rt>した</rt></ruby>の「<ruby>自分<rt>じぶん</rt></ruby>で たしかめよう」には、<ruby>出<rt>だ</rt></ruby>す <ruby>前<rt>まえ</rt></ruby>に たしかめる ことが ならんでいます。できた ものの <ruby>四角<rt>しかく</rt></ruby>を おして、しるしを つけてください。<ruby>中身<rt>なかみ</rt></ruby>は、<ruby>学年<rt>がくねん</rt></ruby>の らんに <ruby>入<rt>い</rt></ruby>れた <ruby>学年<rt>がくねん</rt></ruby>に あわせて かわります。
+
+【！】<ruby>覚<rt>おぼ</rt></ruby>えておくこと:
+
+- アプリが <ruby>気<rt>き</rt></ruby>づかない まちがいも あります。<ruby>何<rt>なに</rt></ruby>も <ruby>出<rt>で</rt></ruby>なくても、<ruby>声<rt>こえ</rt></ruby>に <ruby>出<rt>だ</rt></ruby>して <ruby>読<rt>よ</rt></ruby>み<ruby>返<rt>かえ</rt></ruby>してください
+- まちがいでは ない ところに つくことも あります。<ruby>読<rt>よ</rt></ruby>んで よければ「これで いい」を おします
+
+### <ruby>書<rt>か</rt></ruby>いた <ruby>文<rt>ぶん</rt></ruby>を <ruby>声<rt>こえ</rt></ruby>で きく（<ruby>読<rt>よ</rt></ruby>む）
+
+<ruby>自分<rt>じぶん</rt></ruby>の <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>耳<rt>みみ</rt></ruby>で きくと、おかしな ところに <ruby>気<rt>き</rt></ruby>づきやすく なります。
+
+「<ruby>読<rt>よ</rt></ruby>む」を おすと、はじめの <ruby>文<rt>ぶん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ます。<ruby>青<rt>あお</rt></ruby>い「<ruby>読<rt>よ</rt></ruby>む」を おすと <ruby>声<rt>こえ</rt></ruby>が <ruby>読<rt>よ</rt></ruby>みはじめ、おわると つぎの <ruby>文<rt>ぶん</rt></ruby>へ すすみます。<ruby>読<rt>よ</rt></ruby>んでいる <ruby>文<rt>ぶん</rt></ruby>は、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>でも <ruby>黄色<rt>きいろ</rt></ruby>に なります。「とめる」で <ruby>止<rt>と</rt></ruby>まります。「ゆっくり」を おすと、おそく <ruby>読<rt>よ</rt></ruby>みます。
+
+![読むを開いたところ](images/13-read.webp)
+
+<ruby>左右<rt>さゆう</rt></ruby>の しるしで、<ruby>前<rt>まえ</rt></ruby>の <ruby>文<rt>ぶん</rt></ruby>と つぎの <ruby>文<rt>ぶん</rt></ruby>に うつります。
+
+【！】<ruby>覚<rt>おぼ</rt></ruby>えておくこと:
+
+- <ruby>原稿用紙<rt>げんこうようし</rt></ruby>の マスを おすと、その <ruby>文<rt>ぶん</rt></ruby>から <ruby>読<rt>よ</rt></ruby>みます
+- <ruby>読<rt>よ</rt></ruby>む <ruby>声<rt>こえ</rt></ruby>が <ruby>入<rt>はい</rt></ruby>っていない <ruby>端末<rt>たんまつ</rt></ruby>では、<ruby>声<rt>こえ</rt></ruby>は <ruby>出<rt>で</rt></ruby>ません。<ruby>黄色<rt>きいろ</rt></ruby>の <ruby>文<rt>ぶん</rt></ruby>を、<ruby>自分<rt>じぶん</rt></ruby>で <ruby>声<rt>こえ</rt></ruby>に <ruby>出<rt>だ</rt></ruby>して <ruby>読<rt>よ</rt></ruby>んでください
+
+## <ruby>保存<rt>ほぞん</rt></ruby>する・<ruby>前<rt>まえ</rt></ruby>の <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>開<rt>ひら</rt></ruby>く・<ruby>新<rt>あたら</rt></ruby>しく <ruby>書<rt>か</rt></ruby>く
+
+<ruby>書<rt>か</rt></ruby>いた ものは、いつも <ruby>自動<rt>じどう</rt></ruby>で <ruby>保存<rt>ほぞん</rt></ruby>されます。<ruby>保存<rt>ほぞん</rt></ruby>の ボタンは ありません。<ruby>書<rt>か</rt></ruby>くと すぐに <ruby>端末<rt>たんまつ</rt></ruby>に <ruby>入<rt>はい</rt></ruby>り、らんの <ruby>下<rt>した</rt></ruby>に「ほぞんずみ」と <ruby>出<rt>で</rt></ruby>ます。アプリを <ruby>閉<rt>と</rt></ruby>じても、つぎに <ruby>開<rt>ひら</rt></ruby>いたときに つづきから <ruby>書<rt>か</rt></ruby>けます。
+
+![ほぞんずみと出ているところ](images/14-saved.webp)
+
+この しるしが <ruby>出<rt>で</rt></ruby>ていれば、<ruby>閉<rt>と</rt></ruby>じても だいじょうぶです。
+
+### <ruby>前<rt>まえ</rt></ruby>の <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>開<rt>ひら</rt></ruby>く・<ruby>新<rt>あたら</rt></ruby>しく <ruby>書<rt>か</rt></ruby>く・ごみ<ruby>箱<rt>ばこ</rt></ruby>に <ruby>入<rt>い</rt></ruby>れる
+
+いちばん <ruby>下<rt>した</rt></ruby>の「<ruby>作品<rt>さくひん</rt></ruby>」を おすと、この <ruby>端末<rt>たんまつ</rt></ruby>で <ruby>書<rt>か</rt></ruby>いた <ruby>作文<rt>さくぶん</rt></ruby>が ならびます。<ruby>開<rt>ひら</rt></ruby>きたい ものを おすと、つづきが <ruby>書<rt>か</rt></ruby>けます。<ruby>新<rt>あたら</rt></ruby>しく <ruby>書<rt>か</rt></ruby>くときは、<ruby>右下<rt>みぎした</rt></ruby>の「<ruby>新<rt>あたら</rt></ruby>しく <ruby>書<rt>か</rt></ruby>く」を おしてください。<ruby>書<rt>か</rt></ruby>きかけの <ruby>作文<rt>さくぶん</rt></ruby>も「<ruby>作品<rt>さくひん</rt></ruby>」に のこります。
+
+![わたしの作品の一覧](images/15-works.webp)
+
+<ruby>題名<rt>だいめい</rt></ruby>の <ruby>右<rt>みぎ</rt></ruby>に、「<ruby>下書<rt>したが</rt></ruby>き」「<ruby>提出<rt>ていしゅつ</rt></ruby>ずみ」などの ようすが <ruby>出<rt>で</rt></ruby>ます。
+
+<ruby>作文<rt>さくぶん</rt></ruby>が 6つ より <ruby>多<rt>おお</rt></ruby>くなると、<ruby>上<rt>うえ</rt></ruby>に さがす らんが <ruby>出<rt>で</rt></ruby>ます。<ruby>題名<rt>だいめい</rt></ruby>や、<ruby>中<rt>なか</rt></ruby>の <ruby>言葉<rt>ことば</rt></ruby>で さがせます。
+
+1つの <ruby>作文<rt>さくぶん</rt></ruby>に できることは、<ruby>右<rt>みぎ</rt></ruby>の はしの <ruby>点<rt>てん</rt></ruby>が 3つの しるしに <ruby>入<rt>はい</rt></ruby>っています。
+
+- 「コピーして <ruby>新<rt>あたら</rt></ruby>しく <ruby>書<rt>か</rt></ruby>く」… <ruby>同<rt>おな</rt></ruby>じ <ruby>中身<rt>なかみ</rt></ruby>の <ruby>新<rt>あたら</rt></ruby>しい <ruby>作文<rt>さくぶん</rt></ruby>を つくります。もとの <ruby>作文<rt>さくぶん</rt></ruby>は そのまま のこります
+- 「ファイルに する」… <ruby>作文<rt>さくぶん</rt></ruby>を ファイルに して <ruby>取<rt>と</rt></ruby>り<ruby>出<rt>だ</rt></ruby>します
+- 「ごみ<ruby>箱<rt>ばこ</rt></ruby>に <ruby>入<rt>い</rt></ruby>れる」… <ruby>一覧<rt>いちらん</rt></ruby>から はずします
+
+![作品のほかの操作を開いたところ](images/16-works-menu.webp)
+
+ごみ<ruby>箱<rt>ばこ</rt></ruby>に <ruby>入<rt>い</rt></ruby>れても、すぐには <ruby>消<rt>き</rt></ruby>えません。
+
+ごみ<ruby>箱<rt>ばこ</rt></ruby>の <ruby>作文<rt>さくぶん</rt></ruby>は、30<ruby>日<rt>にち</rt></ruby>の あいだ のこっています。もどすときは、「<ruby>作品<rt>さくひん</rt></ruby>」の <ruby>中<rt>なか</rt></ruby>の「ごみ<ruby>箱<rt>ばこ</rt></ruby>」を おして、もどしたい <ruby>作文<rt>さくぶん</rt></ruby>の「もどす」を おしてください。
+
+![ごみ箱を開いたところ](images/17-trash.webp)
+
+あと <ruby>何日<rt>なんにち</rt></ruby>で <ruby>消<rt>き</rt></ruby>えるかも <ruby>出<rt>で</rt></ruby>ます。
+
+【！！】<ruby>最重要注意事項<rt>さいじゅうようちゅういじこう</rt></ruby>:
+
+- 「ごみ<ruby>箱<rt>ばこ</rt></ruby>を からに する」を おすと、<ruby>中<rt>なか</rt></ruby>の <ruby>作文<rt>さくぶん</rt></ruby>は もう もどせません
+- 30<ruby>日<rt>にち</rt></ruby>を すぎた <ruby>作文<rt>さくぶん</rt></ruby>は、<ruby>自動<rt>じどう</rt></ruby>で <ruby>消<rt>き</rt></ruby>えます
+
+### まちがえて <ruby>消<rt>け</rt></ruby>した <ruby>文<rt>ぶん</rt></ruby>を もどす（<ruby>前<rt>まえ</rt></ruby>の<ruby>文<rt>ぶん</rt></ruby>に もどす）
+
+たくさん <ruby>消<rt>け</rt></ruby>して しまったときや、<ruby>前<rt>まえ</rt></ruby>の ほうが よかったと <ruby>思<rt>おも</rt></ruby>ったときは、<ruby>前<rt>まえ</rt></ruby>の <ruby>文<rt>ぶん</rt></ruby>に もどせます。アプリが、<ruby>書<rt>か</rt></ruby>いている あいだに ときどき <ruby>文<rt>ぶん</rt></ruby>を とっておきます。
+
+もどす <ruby>手順<rt>てじゅん</rt></ruby>:
+
+1. いちばん <ruby>下<rt>した</rt></ruby>の「ほかの <ruby>操作<rt>そうさ</rt></ruby>」を おして、「<ruby>前<rt>まえ</rt></ruby>の<ruby>文<rt>ぶん</rt></ruby>に もどす」を えらんでください。
+2. とってある <ruby>文<rt>ぶん</rt></ruby>が、<ruby>新<rt>あたら</rt></ruby>しい じゅんに ならびます。もどしたい ものを おしてください。
+
+![前の文にもどす画面](images/18-history.webp)
+
+いつの <ruby>文<rt>ぶん</rt></ruby>かと、<ruby>字数<rt>じすう</rt></ruby>と、おわりの ところが <ruby>出<rt>で</rt></ruby>ます。
+
+いまの <ruby>文<rt>ぶん</rt></ruby>も ここに のこるので、また もどせます。とってあるのは、1つの <ruby>作文<rt>さくぶん</rt></ruby>に つき 10こまでです。
 
 ## <ruby>先生<rt>せんせい</rt></ruby>と つないで、<ruby>作文<rt>さくぶん</rt></ruby>を <ruby>提出<rt>ていしゅつ</rt></ruby>する
 
-<ruby>作文<rt>さくぶん</rt></ruby>を 先生に <ruby>出<rt>だ</rt></ruby>すには、さきに 先生と つなぎます。<ruby>先<rt>さき</rt></ruby>に <ruby>書<rt>か</rt></ruby>きはじめてから つないでも かまいません。
+<ruby>作文<rt>さくぶん</rt></ruby>を <ruby>先生<rt>せんせい</rt></ruby>に <ruby>出<rt>だ</rt></ruby>すには、<ruby>先生<rt>せんせい</rt></ruby>と つなぎます。<ruby>先<rt>さき</rt></ruby>に <ruby>書<rt>か</rt></ruby>いて おいて、<ruby>出<rt>だ</rt></ruby>すときに つないでも かまいません。
 
-<ruby>大<rt>おお</rt></ruby>きな <ruby>流<rt>なが</rt></ruby>れ:
+### あいことばを <ruby>入<rt>い</rt></ruby>れて、<ruby>先生<rt>せんせい</rt></ruby>と つなぐ
 
-1. 「<ruby>先生<rt>せんせい</rt></ruby>と<ruby>接続<rt>せつぞく</rt></ruby>」を おして、あいことばを <ruby>入<rt>い</rt></ruby>れる。
-2. <ruby>画面<rt>がめん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>の しるしが「<ruby>先生<rt>せんせい</rt></ruby>と<ruby>同期済<rt>どうきずみ</rt></ruby>」に かわったのを たしかめる。
-3. 「<ruby>提出<rt>ていしゅつ</rt></ruby>」を おして、たしかめの <ruby>画面<rt>がめん</rt></ruby>で「はい、ていしゅつします」を おす。
+<ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>に <ruby>出<rt>で</rt></ruby>ている 10<ruby>文字<rt>もじ</rt></ruby>の あいことばを <ruby>入<rt>い</rt></ruby>れます。
 
-### あいことばを <ruby>入<rt>い</rt></ruby>れて <ruby>先生<rt>せんせい</rt></ruby>と つなぐ
+つなぐ <ruby>手順<rt>てじゅん</rt></ruby>:
 
-<ruby>画面<rt>がめん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>に ある「<ruby>先生<rt>せんせい</rt></ruby>と<ruby>接続<rt>せつぞく</rt></ruby>」（くさりの しるし）を おします。<ruby>入力<rt>にゅうりょく</rt></ruby>らんが <ruby>出<rt>で</rt></ruby>るので、先生の <ruby>画面<rt>がめん</rt></ruby>に <ruby>出<rt>で</rt></ruby>ている 10<ruby>文字<rt>もじ</rt></ruby>の あいことばを <ruby>打<rt>う</rt></ruby>って、「<ruby>接続<rt>せつぞく</rt></ruby>する」を おしてください。
+1. <ruby>画面<rt>がめん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>の「<ruby>先生<rt>せんせい</rt></ruby>と つなぐ」を おしてください。
+2. あいことばを <ruby>入<rt>い</rt></ruby>れてください。<ruby>小<rt>ちい</rt></ruby>さい <ruby>文字<rt>もじ</rt></ruby>でも、まん<ruby>中<rt>なか</rt></ruby>の「-」が なくても だいじょうぶです。ひらがなに なって しまうときは、キーボードの「<ruby>英数<rt>えいすう</rt></ruby>」や「ABC」を おしてください。
+3. 「つなぐ」を おしてください。
 
-<ruby>小<rt>ちい</rt></ruby>さい <ruby>文字<rt>もじ</rt></ruby>で <ruby>打<rt>う</rt></ruby>っても とおります。まん<ruby>中<rt>なか</rt></ruby>の「-」は <ruby>入<rt>い</rt></ruby>れても <ruby>入<rt>い</rt></ruby>れなくても かまいません。<ruby>見<rt>み</rt></ruby>まちがえやすい 0 と O、1 と I と L は <ruby>使<rt>つか</rt></ruby>っていないので、<ruby>黒板<rt>こくばん</rt></ruby>の <ruby>写<rt>うつ</rt></ruby>しでも まよいません。
+![あいことばを入れるところ](images/19-connect.webp)
 
-![あいことばを入れる画面](images/12-connect-modal.png)
+10<ruby>文字<rt>もじ</rt></ruby> そろうと、「つなぐ」が おせます。
 
-のこりの <ruby>字数<rt>じすう</rt></ruby>が <ruby>下<rt>した</rt></ruby>に <ruby>出<rt>で</rt></ruby>ます。
+つながると、<ruby>画面<rt>がめん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>の ボタンが <ruby>緑色<rt>みどりいろ</rt></ruby>の「つながっています」に かわります。
 
-### つながったか どうかを <ruby>画面<rt>がめん</rt></ruby>の しるしで たしかめる
+![つながっていますと出ているところ](images/20-connected.webp)
 
-<ruby>画面<rt>がめん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>に ある まるい しるしが、いまの <ruby>様子<rt>ようす</rt></ruby>を しめします。
-
-- オフライン … 先生と つながっていません
-- <ruby>接続中<rt>せつぞくちゅう</rt></ruby>... … いま つなごうと しています
-- <ruby>保存中<rt>ほぞんちゅう</rt></ruby>... … <ruby>端末<rt>たんまつ</rt></ruby>に <ruby>保存<rt>ほぞん</rt></ruby>して います
-- <ruby>保存<rt>ほぞん</rt></ruby>・<ruby>同期中<rt>どうきちゅう</rt></ruby>... … <ruby>保存<rt>ほぞん</rt></ruby>して、先生にも <ruby>送<rt>おく</rt></ruby>って います
-- <ruby>端末<rt>たんまつ</rt></ruby>に<ruby>保存済<rt>ほぞんずみ</rt></ruby> … <ruby>端末<rt>たんまつ</rt></ruby>には <ruby>入<rt>はい</rt></ruby>りました。まだ 先生とは つながっていません
-- <ruby>先生<rt>せんせい</rt></ruby>と<ruby>同期済<rt>どうきずみ</rt></ruby>（<ruby>緑色<rt>みどりいろ</rt></ruby>） … 先生と つながって います
-
-![先生と同期済とでている画面の上](images/13-synced.png)
-
-<ruby>緑色<rt>みどりいろ</rt></ruby>に なれば つながって います。
+<ruby>緑色<rt>みどりいろ</rt></ruby>に なれば、つながっています。
 
 【！】<ruby>覚<rt>おぼ</rt></ruby>えておくこと:
 
-- つながると「<ruby>先生<rt>せんせい</rt></ruby>と<ruby>接続<rt>せつぞく</rt></ruby>」の ボタンは <ruby>消<rt>き</rt></ruby>えます。それが つながった しるしです
-- つないだ とたんに、<ruby>前<rt>まえ</rt></ruby>に <ruby>提出<rt>ていしゅつ</rt></ruby>した ものの <ruby>新<rt>あたら</rt></ruby>しい <ruby>添削<rt>てんさく</rt></ruby>が あれば、<ruby>自動<rt>じどう</rt></ruby>で <ruby>返<rt>かえ</rt></ruby>ってきます
-- <ruby>先週<rt>せんしゅう</rt></ruby>の つづきでも、つなぐだけで いちばん <ruby>新<rt>あたら</rt></ruby>しい <ruby>赤<rt>あか</rt></ruby>ペンが とどきます
+- つないで いる あいだは、<ruby>書<rt>か</rt></ruby>いている とちゅうの <ruby>文<rt>ぶん</rt></ruby>も <ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>に とどきます
+- <ruby>先生<rt>せんせい</rt></ruby>が くばった リンクや <ruby>二次元<rt>にじげん</rt></ruby>コードで <ruby>開<rt>ひら</rt></ruby>いたときは、あいことばが もう <ruby>入<rt>はい</rt></ruby>っています。「つなぐ」を おすだけです
+- <ruby>先生<rt>せんせい</rt></ruby>が お<ruby>題<rt>だい</rt></ruby>を <ruby>配<rt>くば</rt></ruby>ると、<ruby>画面<rt>がめん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>に <ruby>黄色<rt>きいろ</rt></ruby>い <ruby>帯<rt>おび</rt></ruby>で <ruby>出<rt>で</rt></ruby>ます
 
-### <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>提出<rt>ていしゅつ</rt></ruby>して、<ruby>状態<rt>じょうたい</rt></ruby>の しるしを たしかめる
+### <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>提出<rt>ていしゅつ</rt></ruby>する・<ruby>提出<rt>ていしゅつ</rt></ruby>を <ruby>取<rt>と</rt></ruby>り<ruby>消<rt>け</rt></ruby>す
 
-<ruby>青<rt>あお</rt></ruby>い「<ruby>提出<rt>ていしゅつ</rt></ruby>」の ボタンを おします。たしかめの <ruby>画面<rt>がめん</rt></ruby>が <ruby>出<rt>で</rt></ruby>るので、よければ「はい、ていしゅつします」を おしてください。やめる ときは「キャンセル」です。
+<ruby>書<rt>か</rt></ruby>けたら、<ruby>先生<rt>せんせい</rt></ruby>に <ruby>送<rt>おく</rt></ruby>ります。<ruby>先生<rt>せんせい</rt></ruby>と つないでいないときは、とちゅうで あいことばを <ruby>入<rt>い</rt></ruby>れる <ruby>画面<rt>がめん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ます。つながると、そのまま <ruby>提出<rt>ていしゅつ</rt></ruby>されます。
 
-![提出のたしかめ](images/14-submit-confirm.png)
+<ruby>提出<rt>ていしゅつ</rt></ruby>の <ruby>手順<rt>てじゅん</rt></ruby>:
 
-<ruby>出<rt>だ</rt></ruby>すと <ruby>直<rt>なお</rt></ruby>せなくなる、と <ruby>書<rt>か</rt></ruby>いてあります。
+1. <ruby>右下<rt>みぎした</rt></ruby>の「<ruby>提出<rt>ていしゅつ</rt></ruby>する」を おしてください。
+2. たしかめの <ruby>画面<rt>がめん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ます。よければ「<ruby>提出<rt>ていしゅつ</rt></ruby>する」、やめるときは「まだ」を おしてください。
 
-【！】<ruby>覚<rt>おぼ</rt></ruby>えておくこと:
+![提出のたしかめ](images/21-submit-confirm.webp)
 
-- <ruby>名前<rt>なまえ</rt></ruby>が からのときは「なまえを かいてから ていしゅつ してください」と <ruby>出<rt>で</rt></ruby>て、<ruby>出<rt>だ</rt></ruby>せません
-- 先生と つながっていない ときも <ruby>出<rt>だ</rt></ruby>せません。とどいていないのに <ruby>出<rt>だ</rt></ruby>した ことに なるのを ふせぐ ためです
-- <ruby>提出<rt>ていしゅつ</rt></ruby>は <ruby>何度<rt>なんど</rt></ruby>でも できます。<ruby>直<rt>なお</rt></ruby>して また <ruby>出<rt>だ</rt></ruby>すのが ふつうの つかいかたです
+<ruby>直<rt>なお</rt></ruby>していない <ruby>赤<rt>あか</rt></ruby>ペンが あるときは、その <ruby>数<rt>かず</rt></ruby>も <ruby>出<rt>で</rt></ruby>ます。
 
-<ruby>出<rt>だ</rt></ruby>したあとは、<ruby>入力<rt>にゅうりょく</rt></ruby>らんが はい<ruby>色<rt>いろ</rt></ruby>に なって「<ruby>提出済<rt>ていしゅつずみ</rt></ruby>のため<ruby>編集不可<rt>へんしゅうふか</rt></ruby>」と <ruby>出<rt>で</rt></ruby>ます。先生が <ruby>見<rt>み</rt></ruby>ている <ruby>間<rt>あいだ</rt></ruby>に <ruby>文<rt>ぶん</rt></ruby>が かわらない ようにする ためです。
+「<ruby>先生<rt>せんせい</rt></ruby>に とどきました！」と <ruby>出<rt>で</rt></ruby>たら、<ruby>提出<rt>ていしゅつ</rt></ruby>は おわりです。<ruby>先生<rt>せんせい</rt></ruby>が <ruby>見<rt>み</rt></ruby>おわるまで、<ruby>書<rt>か</rt></ruby>きかえられません。
 
-<ruby>右上<rt>みぎうえ</rt></ruby>の しるしは、いまの <ruby>作文<rt>さくぶん</rt></ruby>が どの <ruby>状態<rt>じょうたい</rt></ruby>かを しめします。
+![先生にとどいたところ](images/22-submitted.webp)
 
-- <ruby>下書<rt>したが</rt></ruby>き（はい<ruby>色<rt>いろ</rt></ruby>）… まだ <ruby>出<rt>だ</rt></ruby>していません。<ruby>直<rt>なお</rt></ruby>せます
-- <ruby>提出済<rt>ていしゅつずみ</rt></ruby>（<ruby>青<rt>あお</rt></ruby>）… <ruby>出<rt>だ</rt></ruby>しました。先生の <ruby>返事<rt>へんじ</rt></ruby>まちです。<ruby>直<rt>なお</rt></ruby>せません
-- <ruby>再提出<rt>さいていしゅつ</rt></ruby>（オレンジ）… 先生が「<ruby>直<rt>なお</rt></ruby>してね」と <ruby>返<rt>かえ</rt></ruby>しました。<ruby>直<rt>なお</rt></ruby>せます
-- <ruby>完了<rt>かんりょう</rt></ruby>（<ruby>緑<rt>みどり</rt></ruby>）… 先生が おわりに しました。<ruby>直<rt>なお</rt></ruby>せません
+<ruby>右下<rt>みぎした</rt></ruby>の ボタンが「<ruby>提出<rt>ていしゅつ</rt></ruby>を <ruby>取<rt>と</rt></ruby>り<ruby>消<rt>け</rt></ruby>す」に かわります。
 
-![提出済で編集できなくなった画面](images/15-submitted.png)
-
-かぎの しるしが <ruby>直<rt>なお</rt></ruby>せない しるしです。
-
-## <ruby>先生<rt>せんせい</rt></ruby>から <ruby>返<rt>かえ</rt></ruby>ってきた <ruby>赤<rt>あか</rt></ruby>ペンを <ruby>読<rt>よ</rt></ruby>んで <ruby>直<rt>なお</rt></ruby>す
-
-先生が <ruby>赤<rt>あか</rt></ruby>ペンを <ruby>入<rt>い</rt></ruby>れて <ruby>返<rt>かえ</rt></ruby>すと、つながって いる <ruby>間<rt>あいだ</rt></ruby>は その <ruby>場<rt>ば</rt></ruby>で とどきます。つながって いない ときは、<ruby>次<rt>つぎ</rt></ruby>に つないだ ときに まとめて とどきます。
-
-### ベルの しるしで <ruby>返<rt>かえ</rt></ruby>ってきた ことを <ruby>知<rt>し</rt></ruby>る
-
-<ruby>返<rt>かえ</rt></ruby>ってきた <ruby>作文<rt>さくぶん</rt></ruby>が 1 つでも あると、<ruby>画面<rt>がめん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>に きいろい ベルの しるしが <ruby>出<rt>で</rt></ruby>ます。まだ <ruby>読<rt>よ</rt></ruby>んでいない ものが あると、<ruby>赤<rt>あか</rt></ruby>い まるに <ruby>数<rt>かず</rt></ruby>が つきます。<ruby>返<rt>かえ</rt></ruby>ってきた ものが 1 つも ないときは、ベルそのものが <ruby>出<rt>で</rt></ruby>ません。
-
-![ベルのしるしがついた画面の上](images/16-bell.png)
-
-<ruby>赤<rt>あか</rt></ruby>い まるの <ruby>数字<rt>すうじ</rt></ruby>が <ruby>読<rt>よ</rt></ruby>んでいない <ruby>数<rt>かず</rt></ruby>です。
-
-### <ruby>返<rt>かえ</rt></ruby>ってきた <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>開<rt>ひら</rt></ruby>く
-
-ベルを おすと「<ruby>先生<rt>せんせい</rt></ruby>からの<ruby>返却<rt>へんきゃく</rt></ruby>」の <ruby>一覧<rt>いちらん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ます。まだ <ruby>読<rt>よ</rt></ruby>んでいない ものには「New」が つきます。「<ruby>確認<rt>かくにん</rt></ruby>する」を おすと、その <ruby>作文<rt>さくぶん</rt></ruby>が <ruby>開<rt>ひら</rt></ruby>いて、「New」は <ruby>消<rt>き</rt></ruby>えます。
-
-<ruby>一覧<rt>いちらん</rt></ruby>の <ruby>左上<rt>ひだりうえ</rt></ruby>には、その <ruby>作文<rt>さくぶん</rt></ruby>が「<ruby>再提出<rt>さいていしゅつ</rt></ruby>」なのか「<ruby>完了<rt>かんりょう</rt></ruby>」なのかも <ruby>出<rt>で</rt></ruby>ます。「<ruby>再提出<rt>さいていしゅつ</rt></ruby>」なら、まだ <ruby>直<rt>なお</rt></ruby>して <ruby>出<rt>だ</rt></ruby>しなおす ばんです。
-
-![先生からの返却の一覧](images/17-returned-list.png)
-
-オレンジ<ruby>色<rt>いろ</rt></ruby>の ものが まだ <ruby>読<rt>よ</rt></ruby>んでいない ものです。
-
-### <ruby>赤<rt>あか</rt></ruby>い マスを おして コメントを <ruby>読<rt>よ</rt></ruby>み、<ruby>直<rt>なお</rt></ruby>したら <ruby>消<rt>け</rt></ruby>す
-
-<ruby>開<rt>ひら</rt></ruby>いた <ruby>作文<rt>さくぶん</rt></ruby>の <ruby>原稿用紙<rt>げんこうようし</rt></ruby>を <ruby>見<rt>み</rt></ruby>ると、<ruby>先生<rt>せんせい</rt></ruby>が なぞった ところが うすい <ruby>赤<rt>あか</rt></ruby>に なって、よこに <ruby>赤<rt>あか</rt></ruby>い <ruby>線<rt>せん</rt></ruby>が <ruby>入<rt>はい</rt></ruby>っています。そこが <ruby>直<rt>なお</rt></ruby>して ほしい ところです。
-
-![赤くなったマスのある原稿用紙](images/18-red-cells.png)
-
-<ruby>赤<rt>あか</rt></ruby>い ところが <ruby>先生<rt>せんせい</rt></ruby>の <ruby>指摘<rt>してき</rt></ruby>です。
-
-<ruby>赤<rt>あか</rt></ruby>い マスを おすと、<ruby>先生<rt>せんせい</rt></ruby>の コメントが <ruby>読<rt>よ</rt></ruby>めます。<ruby>読<rt>よ</rt></ruby>んだら、<ruby>右上<rt>みぎうえ</rt></ruby>の × か、<ruby>画面<rt>がめん</rt></ruby>の <ruby>外<rt>そと</rt></ruby>を おせば とじられます。
-
-![先生からのコメント](images/19-comment.png)
-
-<ruby>下<rt>した</rt></ruby>の <ruby>緑<rt>みどり</rt></ruby>の ボタンで <ruby>赤<rt>あか</rt></ruby>い <ruby>線<rt>せん</rt></ruby>を <ruby>消<rt>け</rt></ruby>せます。
-
-コメントの とおりに <ruby>本文<rt>ほんぶん</rt></ruby>を <ruby>直<rt>なお</rt></ruby>したら、もう <ruby>一度<rt>いちど</rt></ruby> その <ruby>赤<rt>あか</rt></ruby>い マスを おして、「<ruby>修正完了<rt>しゅうせいかんりょう</rt></ruby>（<ruby>赤線<rt>あかせん</rt></ruby>を<ruby>消<rt>け</rt></ruby>す）」を おしてください。<ruby>自分<rt>じぶん</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>から <ruby>赤<rt>あか</rt></ruby>い しるしが <ruby>消<rt>き</rt></ruby>え、どこが まだ <ruby>残<rt>のこ</rt></ruby>って いるかが はっきりします。
-
-<ruby>全部<rt>ぜんぶ</rt></ruby> <ruby>直<rt>なお</rt></ruby>し おわったら、もう <ruby>一度<rt>いちど</rt></ruby>「<ruby>提出<rt>ていしゅつ</rt></ruby>」を おして <ruby>出<rt>だ</rt></ruby>しなおします。
-
-![赤い線を消したあとの画面](images/20-resolved.png)
-
-<ruby>消<rt>け</rt></ruby>した ことが <ruby>下<rt>した</rt></ruby>の しらせで わかります。
+<ruby>出<rt>だ</rt></ruby>した あとで まちがいに <ruby>気<rt>き</rt></ruby>づいたときは、「<ruby>提出<rt>ていしゅつ</rt></ruby>を <ruby>取<rt>と</rt></ruby>り<ruby>消<rt>け</rt></ruby>す」を おしてください。また <ruby>書<rt>か</rt></ruby>けるように なります。<ruby>直<rt>なお</rt></ruby>してから、もう<ruby>一度<rt>いちど</rt></ruby> <ruby>提出<rt>ていしゅつ</rt></ruby>します。
 
 【！】<ruby>覚<rt>おぼ</rt></ruby>えておくこと:
 
-- <ruby>提出済<rt>ていしゅつずみ</rt></ruby>や <ruby>完了<rt>かんりょう</rt></ruby>の <ruby>間<rt>あいだ</rt></ruby>は、この ボタンが「<ruby>提出中<rt>ていしゅつちゅう</rt></ruby>のため<ruby>変更不可<rt>へんこうふか</rt></ruby>」に かわって おせません
-- <ruby>消<rt>け</rt></ruby>したのは <ruby>自分<rt>じぶん</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>の しるしだけです。<ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>では <ruby>緑色<rt>みどりいろ</rt></ruby>に かわって <ruby>残<rt>のこ</rt></ruby>ります
+- 「<ruby>先生<rt>せんせい</rt></ruby>から <ruby>返事<rt>へんじ</rt></ruby>が ありません」と <ruby>出<rt>で</rt></ruby>たときは、まだ とどいていません。<ruby>少<rt>すこ</rt></ruby>し まってから、もう<ruby>一度<rt>いちど</rt></ruby>「<ruby>提出<rt>ていしゅつ</rt></ruby>する」を おしてください
+- <ruby>提出<rt>ていしゅつ</rt></ruby>は <ruby>何度<rt>なんど</rt></ruby>でも できます
 
-### 「<ruby>完了<rt>かんりょう</rt></ruby>」に なった <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>書<rt>か</rt></ruby>き<ruby>直<rt>なお</rt></ruby>したい とき
+### つながりが <ruby>切<rt>き</rt></ruby>れたとき
 
-「<ruby>完了<rt>かんりょう</rt></ruby>」に なった <ruby>作文<rt>さくぶん</rt></ruby>は <ruby>直<rt>なお</rt></ruby>せません。それでも つづきを <ruby>書<rt>か</rt></ruby>きたい ときは、<ruby>下<rt>した</rt></ruby>に <ruby>出<rt>で</rt></ruby>ている <ruby>緑<rt>みどり</rt></ruby>の「コピーして<ruby>新<rt>あたら</rt></ruby>しく<ruby>書<rt>か</rt></ruby>く」を おしてください。おなじ <ruby>中身<rt>なかみ</rt></ruby>の <ruby>新<rt>あたら</rt></ruby>しい <ruby>下書<rt>したが</rt></ruby>きが できて、そこから <ruby>直<rt>なお</rt></ruby>せます。
+<ruby>端末<rt>たんまつ</rt></ruby>を <ruby>閉<rt>と</rt></ruby>じたり、<ruby>電波<rt>でんぱ</rt></ruby>が よわく なったり すると、つながりが <ruby>切<rt>き</rt></ruby>れることが あります。アプリが <ruby>自分<rt>じぶん</rt></ruby>で つなぎ<ruby>直<rt>なお</rt></ruby>すので、そのまま <ruby>書<rt>か</rt></ruby>いていて だいじょうぶです。
 
-もとの「<ruby>完了<rt>かんりょう</rt></ruby>」の <ruby>作文<rt>さくぶん</rt></ruby>は そのまま <ruby>残<rt>のこ</rt></ruby>ります。「<ruby>開<rt>ひら</rt></ruby>く」の <ruby>一覧<rt>いちらん</rt></ruby>から いつでも <ruby>読<rt>よ</rt></ruby>み<ruby>返<rt>かえ</rt></ruby>せます。
+![つなぎ直しているところ](images/23-again.webp)
 
-## <ruby>原稿用紙<rt>げんこうようし</rt></ruby>の マスの <ruby>数<rt>かず</rt></ruby>と <ruby>禁則処理<rt>きんそくしょり</rt></ruby>を かえる（<ruby>設定<rt>せってい</rt></ruby>）
+「つながっています」に もどるまで まちます。
 
-<ruby>用紙<rt>ようし</rt></ruby>の マスの <ruby>数<rt>かず</rt></ruby>は、<ruby>学年<rt>がくねん</rt></ruby>に あわせて かえられます。かえた <ruby>設定<rt>せってい</rt></ruby>は この <ruby>端末<rt>たんまつ</rt></ruby>に <ruby>残<rt>のこ</rt></ruby>り、<ruby>画面<rt>がめん</rt></ruby>にも <ruby>印刷<rt>いんさつ</rt></ruby>にも つかわれます。
+つながると、そのあいだに <ruby>書<rt>か</rt></ruby>いた <ruby>分<rt>ぶん</rt></ruby>も <ruby>先生<rt>せんせい</rt></ruby>に とどきます。「<ruby>先生<rt>せんせい</rt></ruby>が <ruby>部屋<rt>へや</rt></ruby>を とじました」と <ruby>出<rt>で</rt></ruby>たときは、<ruby>授業<rt>じゅぎょう</rt></ruby>の つながりが おわって います。<ruby>書<rt>か</rt></ruby>いた ものは <ruby>端末<rt>たんまつ</rt></ruby>に のこっています。
 
-### <ruby>設定<rt>せってい</rt></ruby>を <ruby>開<rt>ひら</rt></ruby>いて、<ruby>用紙<rt>ようし</rt></ruby>の マスの <ruby>数<rt>かず</rt></ruby>を えらぶ
+## <ruby>先生<rt>せんせい</rt></ruby>から <ruby>返<rt>かえ</rt></ruby>ってきた <ruby>赤<rt>あか</rt></ruby>ペンを <ruby>見<rt>み</rt></ruby>て <ruby>直<rt>なお</rt></ruby>す
 
-<ruby>画面<rt>がめん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>に ある <ruby>歯車<rt>はぐるま</rt></ruby>の しるしを おすと「<ruby>設定<rt>せってい</rt></ruby>」が <ruby>開<rt>ひら</rt></ruby>きます。えらべるのは <ruby>次<rt>つぎ</rt></ruby>の 2 つです。
+<ruby>先生<rt>せんせい</rt></ruby>が <ruby>返<rt>かえ</rt></ruby>した <ruby>作文<rt>さくぶん</rt></ruby>は、つながって いれば すぐに、つながって いなければ つぎに つないだときに とどきます。
 
-- 20<ruby>文字<rt>もじ</rt></ruby> × 20<ruby>行<rt>ぎょう</rt></ruby>（<ruby>高学年<rt>こうがくねん</rt></ruby>）… <ruby>最初<rt>さいしょ</rt></ruby>は こちらです
-- 15<ruby>文字<rt>もじ</rt></ruby> × 16<ruby>行<rt>ぎょう</rt></ruby>（<ruby>低学年<rt>ていがくねん</rt></ruby>）… マスが <ruby>大<rt>おお</rt></ruby>きく なります
+### <ruby>返<rt>かえ</rt></ruby>ってきた <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>開<rt>ひら</rt></ruby>いて、ひとことを <ruby>見<rt>み</rt></ruby>る
 
-えらんだら、いちばん <ruby>下<rt>した</rt></ruby>の「<ruby>保存<rt>ほぞん</rt></ruby>して<ruby>閉<rt>と</rt></ruby>じる」を おしてください。
+いま <ruby>開<rt>ひら</rt></ruby>いている <ruby>作文<rt>さくぶん</rt></ruby>が <ruby>返<rt>かえ</rt></ruby>ってくると、「<ruby>先生<rt>せんせい</rt></ruby>から <ruby>返<rt>かえ</rt></ruby>ってきました」と <ruby>出<rt>で</rt></ruby>て、<ruby>先生<rt>せんせい</rt></ruby>からの ひとことと スタンプが <ruby>開<rt>ひら</rt></ruby>きます。
 
-![設定の画面](images/21-settings.png)
+![先生から返ってきたところ](images/24-returned.webp)
 
-<ruby>上<rt>うえ</rt></ruby>が マスの <ruby>数<rt>かず</rt></ruby>、<ruby>下<rt>した</rt></ruby>が <ruby>禁則処理<rt>きんそくしょり</rt></ruby>です。
+<ruby>右<rt>みぎ</rt></ruby>むきの しるしを おすと、<ruby>赤<rt>あか</rt></ruby>ペンに すすみます。
 
-15<ruby>文字<rt>もじ</rt></ruby> × 16<ruby>行<rt>ぎょう</rt></ruby>を えらぶと、1 マスが <ruby>大<rt>おお</rt></ruby>きくなり、<ruby>字<rt>じ</rt></ruby>も <ruby>大<rt>おお</rt></ruby>きく なります。1 <ruby>年生<rt>ねんせい</rt></ruby>や 2 <ruby>年生<rt>ねんせい</rt></ruby>が <ruby>書<rt>か</rt></ruby>くときは こちらが <ruby>読<rt>よ</rt></ruby>みやすいです。1 ページは 16 <ruby>行<rt>ぎょう</rt></ruby>に かわります。
+ほかの <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>開<rt>ひら</rt></ruby>いているときは、<ruby>画面<rt>がめん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>の すずの しるしに <ruby>赤<rt>あか</rt></ruby>い <ruby>数字<rt>すうじ</rt></ruby>が つきます。すずを おして、「NEW」と ついた <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>開<rt>ひら</rt></ruby>いてください。1つだけなら、すぐに <ruby>開<rt>ひら</rt></ruby>きます。
 
-![15文字×16行の原稿用紙](images/22-lowgrade-paper.png)
+### <ruby>赤<rt>あか</rt></ruby>ペンを 1つずつ <ruby>見<rt>み</rt></ruby>て <ruby>直<rt>なお</rt></ruby>す
 
-マスが <ruby>大<rt>おお</rt></ruby>きく なりました。
+<ruby>赤<rt>あか</rt></ruby>ペンは 3しゅるい あります。<ruby>原稿用紙<rt>げんこうようし</rt></ruby>の <ruby>番号<rt>ばんごう</rt></ruby>と、<ruby>説明<rt>せつめい</rt></ruby>の <ruby>番号<rt>ばんごう</rt></ruby>は <ruby>同<rt>おな</rt></ruby>じです。
 
-### <ruby>禁則処理<rt>きんそくしょり</rt></ruby>の「<ruby>追<rt>お</rt></ruby>い<ruby>出<rt>だ</rt></ruby>し」と「ぶら<ruby>下<rt>さ</rt></ruby>がり」の ちがい
+- 「<ruby>直<rt>なお</rt></ruby>そう」… <ruby>書<rt>か</rt></ruby>きまちがいなど、<ruby>直<rt>なお</rt></ruby>してほしい ところ
+- 「<ruby>先生<rt>せんせい</rt></ruby>からの <ruby>問<rt>と</rt></ruby>いかけ」… <ruby>考<rt>かんが</rt></ruby>えて、<ruby>書<rt>か</rt></ruby>きたしてほしい ところ
+- 「ここが すてき！」… よく <ruby>書<rt>か</rt></ruby>けている ところ。<ruby>直<rt>なお</rt></ruby>さなくて かまいません
 
-<ruby>行<rt>ぎょう</rt></ruby>の <ruby>先頭<rt>せんとう</rt></ruby>に「、」や「。」が <ruby>来<rt>き</rt></ruby>そうな ときの やり<ruby>方<rt>かた</rt></ruby>を、2 つから えらべます。
+<ruby>直<rt>なお</rt></ruby>す <ruby>手順<rt>てじゅん</rt></ruby>:
 
-- <ruby>追<rt>お</rt></ruby>い<ruby>出<rt>だ</rt></ruby>し（<ruby>最初<rt>さいしょ</rt></ruby>は こちら）… <ruby>前<rt>まえ</rt></ruby>の <ruby>行<rt>ぎょう</rt></ruby>の いちばん <ruby>下<rt>した</rt></ruby>の <ruby>文字<rt>もじ</rt></ruby>を <ruby>次<rt>つぎ</rt></ruby>の <ruby>行<rt>ぎょう</rt></ruby>へ <ruby>送<rt>おく</rt></ruby>って そろえます。マス<ruby>目<rt>め</rt></ruby>が きれいに ならびます
-- ぶら<ruby>下<rt>さ</rt></ruby>がり … その <ruby>文字<rt>もじ</rt></ruby>を <ruby>行<rt>ぎょう</rt></ruby>の おわりの マスの <ruby>外<rt>そと</rt></ruby>に <ruby>小<rt>ちい</rt></ruby>さく <ruby>出<rt>だ</rt></ruby>します。<ruby>文<rt>ぶん</rt></ruby>の <ruby>切<rt>き</rt></ruby>れ<ruby>目<rt>め</rt></ruby>が <ruby>動<rt>うご</rt></ruby>かないので、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>の <ruby>書<rt>か</rt></ruby>き<ruby>方<rt>かた</rt></ruby>を <ruby>習<rt>なら</rt></ruby>う ときに むいています
+1. <ruby>先生<rt>せんせい</rt></ruby>の <ruby>言葉<rt>ことば</rt></ruby>を <ruby>読<rt>よ</rt></ruby>んで、「ここを <ruby>直<rt>なお</rt></ruby>す」を おしてください。
+2. <ruby>本文<rt>ほんぶん</rt></ruby>の その ところに <ruby>色<rt>いろ</rt></ruby>が つきます。<ruby>書<rt>か</rt></ruby>き<ruby>直<rt>なお</rt></ruby>してください。
+3. できたら「なおした」を おしてください。<ruby>問<rt>と</rt></ruby>いかけの ときは「<ruby>書<rt>か</rt></ruby>きたした」です。
 
-どちらを えらんでも、<ruby>文<rt>ぶん</rt></ruby>そのものは かわりません。<ruby>見<rt>み</rt></ruby>え<ruby>方<rt>かた</rt></ruby>だけが かわります。
+![赤ペンの説明と、2つのボタン](images/25-mark.webp)
+
+<ruby>赤<rt>あか</rt></ruby>い わくの 2つを つかいます。
+
+「ここを <ruby>直<rt>なお</rt></ruby>す」を おすと、<ruby>直<rt>なお</rt></ruby>す ところに <ruby>色<rt>いろ</rt></ruby>が つきます。そのまま <ruby>打<rt>う</rt></ruby>つと <ruby>書<rt>か</rt></ruby>きかわります。
+
+![直すところに色がついた本文](images/26-fix.webp)
+
+<ruby>本文<rt>ほんぶん</rt></ruby>の <ruby>色<rt>いろ</rt></ruby>が ついた ところを <ruby>直<rt>なお</rt></ruby>します。
+
+【！】<ruby>覚<rt>おぼ</rt></ruby>えておくこと:
+
+- <ruby>原稿用紙<rt>げんこうようし</rt></ruby>の <ruby>色<rt>いろ</rt></ruby>の ついた マスを おしても、その <ruby>赤<rt>あか</rt></ruby>ペンが <ruby>出<rt>で</rt></ruby>ます
+- まちがえて「なおした」を おしたときは、すぐに <ruby>出<rt>で</rt></ruby>る「もどす」を おしてください
+
+### <ruby>直<rt>なお</rt></ruby>して もう<ruby>一度<rt>いちど</rt></ruby> <ruby>提出<rt>ていしゅつ</rt></ruby>する・「<ruby>完了<rt>かんりょう</rt></ruby>」に なったとき
+
+<ruby>直<rt>なお</rt></ruby>し おわったら、<ruby>右下<rt>みぎした</rt></ruby>の「もう<ruby>一度<rt>いちど</rt></ruby> <ruby>提出<rt>ていしゅつ</rt></ruby>する」を おしてください。<ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>では、<ruby>前<rt>まえ</rt></ruby>と かわった ところに <ruby>色<rt>いろ</rt></ruby>が つきます。
+
+![もう一度提出するボタン](images/27-resubmit.webp)
+
+<ruby>赤<rt>あか</rt></ruby>ペンが のこっていても、<ruby>出<rt>だ</rt></ruby>すことは できます。
+
+「<ruby>完了<rt>かんりょう</rt></ruby>」に なった <ruby>作文<rt>さくぶん</rt></ruby>は、もう <ruby>書<rt>か</rt></ruby>きかえられません。つづきを <ruby>書<rt>か</rt></ruby>きたいときは、<ruby>右下<rt>みぎした</rt></ruby>の「コピーして <ruby>新<rt>あたら</rt></ruby>しく <ruby>書<rt>か</rt></ruby>く」を おしてください。<ruby>同<rt>おな</rt></ruby>じ <ruby>中身<rt>なかみ</rt></ruby>の <ruby>新<rt>あたら</rt></ruby>しい <ruby>作文<rt>さくぶん</rt></ruby>が でき、もとの <ruby>作文<rt>さくぶん</rt></ruby>も のこります。
+
+## <ruby>原稿用紙<rt>げんこうようし</rt></ruby>の マスの <ruby>数<rt>かず</rt></ruby>や <ruby>字<rt>じ</rt></ruby>の <ruby>大<rt>おお</rt></ruby>きさを かえる（<ruby>設定<rt>せってい</rt></ruby>）
+
+<ruby>画面<rt>がめん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>の「<ruby>設定<rt>せってい</rt></ruby>」で、<ruby>見<rt>み</rt></ruby>え<ruby>方<rt>かた</rt></ruby>を かえられます。えらぶと すぐに かわり、この <ruby>端末<rt>たんまつ</rt></ruby>に のこります。
+
+### <ruby>字<rt>じ</rt></ruby>の <ruby>大<rt>おお</rt></ruby>きさと、めあての <ruby>字数<rt>じすう</rt></ruby>を えらぶ
+
+「<ruby>書<rt>か</rt></ruby>くところの <ruby>字<rt>じ</rt></ruby>の<ruby>大<rt>おお</rt></ruby>きさ」は、「ふつう」「<ruby>大<rt>おお</rt></ruby>きい」「とても<ruby>大<rt>おお</rt></ruby>きい」から えらべます。<ruby>大<rt>おお</rt></ruby>きく なるのは <ruby>書<rt>か</rt></ruby>くところだけで、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>と <ruby>印刷<rt>いんさつ</rt></ruby>は かわりません。
+
+![設定の画面](images/28-settings.webp)
+
+えらんだら「とじる」を おします。
+
+「めあての <ruby>字数<rt>じすう</rt></ruby>」を えらぶと、らんの <ruby>下<rt>した</rt></ruby>に「めあてまで あと 100<ruby>字<rt>じ</rt></ruby>」のように <ruby>出<rt>で</rt></ruby>ます。めあてを こえると、<ruby>線<rt>せん</rt></ruby>が <ruby>緑色<rt>みどりいろ</rt></ruby>に なります。<ruby>先生<rt>せんせい</rt></ruby>が めあてを <ruby>配<rt>くば</rt></ruby>ったときは、<ruby>先生<rt>せんせい</rt></ruby>の めあてが <ruby>出<rt>で</rt></ruby>ます。
+
+### <ruby>用紙<rt>ようし</rt></ruby>の マスの <ruby>数<rt>かず</rt></ruby>と、「、」「。」の <ruby>書<rt>か</rt></ruby>き<ruby>方<rt>かた</rt></ruby>を えらぶ
+
+<ruby>原稿用紙<rt>げんこうようし</rt></ruby>は、2つの <ruby>大<rt>おお</rt></ruby>きさから えらべます。
+
+- 20<ruby>字<rt>じ</rt></ruby> × 20<ruby>行<rt>ぎょう</rt></ruby>（400<ruby>字<rt>じ</rt></ruby>）… 3<ruby>年生<rt>ねんせい</rt></ruby>から
+- 15<ruby>字<rt>じ</rt></ruby> × 16<ruby>行<rt>ぎょう</rt></ruby>（240<ruby>字<rt>じ</rt></ruby>）… 1・2<ruby>年生<rt>ねんせい</rt></ruby>に。マスが <ruby>大<rt>おお</rt></ruby>きく なります
+
+![15字×16行の原稿用紙](images/29-lowgrade.webp)
+
+マスも <ruby>字<rt>じ</rt></ruby>も <ruby>大<rt>おお</rt></ruby>きく なりました。
+
+<ruby>先生<rt>せんせい</rt></ruby>が <ruby>用紙<rt>ようし</rt></ruby>を <ruby>決<rt>き</rt></ruby>めて <ruby>配<rt>くば</rt></ruby>っているときは、えらべません。「いまは、<ruby>先生<rt>せんせい</rt></ruby>が えらんだ <ruby>用紙<rt>ようし</rt></ruby>を <ruby>使<rt>つか</rt></ruby>っています。」と <ruby>出<rt>で</rt></ruby>ます。
+
+「、」や「。」は、<ruby>行<rt>ぎょう</rt></ruby>の はじめには <ruby>書<rt>か</rt></ruby>きません。どこに <ruby>書<rt>か</rt></ruby>くかも、3つから えらべます。
+
+- <ruby>前<rt>まえ</rt></ruby>の<ruby>行<rt>ぎょう</rt></ruby>の いちばん<ruby>下<rt>した</rt></ruby>のマスに、いっしょに <ruby>書<rt>か</rt></ruby>く … <ruby>国語<rt>こくご</rt></ruby>の <ruby>教科書<rt>きょうかしょ</rt></ruby>と <ruby>同<rt>おな</rt></ruby>じ <ruby>書<rt>か</rt></ruby>き<ruby>方<rt>かた</rt></ruby>です。はじめは これです
+- <ruby>前<rt>まえ</rt></ruby>の<ruby>字<rt>じ</rt></ruby>と いっしょに、つぎの<ruby>行<rt>ぎょう</rt></ruby>へ <ruby>送<rt>おく</rt></ruby>る … <ruby>行<rt>ぎょう</rt></ruby>の おわりの <ruby>字<rt>じ</rt></ruby>も、つぎの <ruby>行<rt>ぎょう</rt></ruby>へ うつります
+- マスの<ruby>外<rt>そと</rt></ruby>に、<ruby>小<rt>ちい</rt></ruby>さく<ruby>出<rt>だ</rt></ruby>す … いちばん <ruby>下<rt>した</rt></ruby>の マスの <ruby>外<rt>そと</rt></ruby>に <ruby>出<rt>だ</rt></ruby>します
+
+どれを えらんでも、<ruby>書<rt>か</rt></ruby>いた <ruby>文<rt>ぶん</rt></ruby>は かわりません。かわるのは <ruby>見<rt>み</rt></ruby>え<ruby>方<rt>かた</rt></ruby>だけです。
 
 ## <ruby>作文<rt>さくぶん</rt></ruby>を <ruby>印刷<rt>いんさつ</rt></ruby>して <ruby>紙<rt>かみ</rt></ruby>に <ruby>出<rt>だ</rt></ruby>す
 
-<ruby>書<rt>か</rt></ruby>けた <ruby>作文<rt>さくぶん</rt></ruby>は、<ruby>本物<rt>ほんもの</rt></ruby>の <ruby>原稿用紙<rt>げんこうようし</rt></ruby>の かたちで <ruby>紙<rt>かみ</rt></ruby>に <ruby>刷<rt>す</rt></ruby>れます。<ruby>教室<rt>きょうしつ</rt></ruby>に はったり、おうちに <ruby>持<rt>も</rt></ruby>ち<ruby>帰<rt>かえ</rt></ruby>ったり する ときに つかいます。
+<ruby>書<rt>か</rt></ruby>けた <ruby>作文<rt>さくぶん</rt></ruby>は、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>の <ruby>形<rt>かたち</rt></ruby>で <ruby>紙<rt>かみ</rt></ruby>に <ruby>印刷<rt>いんさつ</rt></ruby>できます。<ruby>教室<rt>きょうしつ</rt></ruby>に はったり、<ruby>家<rt>いえ</rt></ruby>に <ruby>持<rt>も</rt></ruby>って <ruby>帰<rt>かえ</rt></ruby>ったり するときに つかいます。
 
 <ruby>印刷<rt>いんさつ</rt></ruby>の <ruby>手順<rt>てじゅん</rt></ruby>:
 
-1. <ruby>原稿用紙<rt>げんこうようし</rt></ruby>の <ruby>右上<rt>みぎうえ</rt></ruby>に ある <ruby>緑色<rt>みどりいろ</rt></ruby>の「<ruby>印刷<rt>いんさつ</rt></ruby>」を おしてください。ブラウザの <ruby>印刷<rt>いんさつ</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ます。
-2. <ruby>用紙<rt>ようし</rt></ruby>を「A4」に してください。
-3. <ruby>向<rt>む</rt></ruby>きを「<ruby>横<rt>よこ</rt></ruby>」に してください。
-4. <ruby>余白<rt>よはく</rt></ruby>を「なし」に してください。
-5. 「<ruby>背景<rt>はいけい</rt></ruby>の グラフィック」を <ruby>入<rt>い</rt></ruby>りに してください。これを わすれると、マス<ruby>目<rt>め</rt></ruby>の <ruby>線<rt>せん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ません。
-6. 「<ruby>印刷<rt>いんさつ</rt></ruby>」を おしてください。
+1. いちばん <ruby>下<rt>した</rt></ruby>の「ほかの <ruby>操作<rt>そうさ</rt></ruby>」を おして、「<ruby>印刷<rt>いんさつ</rt></ruby>する」を えらんでください。<ruby>原稿用紙<rt>げんこうようし</rt></ruby>の <ruby>左下<rt>ひだりした</rt></ruby>の プリンターの しるしでも できます。
+2. ブラウザの <ruby>印刷<rt>いんさつ</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ます。<ruby>用紙<rt>ようし</rt></ruby>が「A4」、<ruby>向<rt>む</rt></ruby>きが「<ruby>横<rt>よこ</rt></ruby>」に なっているか、たしかめてください。
+3. 「<ruby>印刷<rt>いんさつ</rt></ruby>」を おしてください。
 
-![刷り上がりの見本](images/23-print-preview.png)
+![刷り上がりの見本](images/30-print.webp)
 
-まん<ruby>中<rt>なか</rt></ruby>の <ruby>線<rt>せん</rt></ruby>に <ruby>題名<rt>だいめい</rt></ruby>と ページ<ruby>番号<rt>ばんごう</rt></ruby>が <ruby>入<rt>はい</rt></ruby>ります。
+A4の <ruby>紙<rt>かみ</rt></ruby> 1まいに、<ruby>原稿用紙<rt>げんこうようし</rt></ruby>が 1まい <ruby>入<rt>はい</rt></ruby>ります。
+
+まん<ruby>中<rt>なか</rt></ruby>の ほそい ところには、<ruby>題名<rt>だいめい</rt></ruby>と ページの <ruby>番号<rt>ばんごう</rt></ruby>が <ruby>入<rt>はい</rt></ruby>ります。
 
 【！】<ruby>覚<rt>おぼ</rt></ruby>えておくこと:
 
-- <ruby>紙<rt>かみ</rt></ruby> 1 <ruby>枚<rt>まい</rt></ruby>に、<ruby>見開<rt>みひら</rt></ruby>き 2 <ruby>面<rt>めん</rt></ruby>の <ruby>原稿用紙<rt>げんこうようし</rt></ruby>が ならびます
-- まん<ruby>中<rt>なか</rt></ruby>の <ruby>行<rt>ぎょう</rt></ruby>のあいだには、<ruby>題名<rt>だいめい</rt></ruby>の さいしょの 10 <ruby>文字<rt>もじ</rt></ruby>と ページ<ruby>番号<rt>ばんごう</rt></ruby>が <ruby>入<rt>はい</rt></ruby>ります
-- <ruby>画面<rt>がめん</rt></ruby>の <ruby>赤<rt>あか</rt></ruby>ペンや コメントは <ruby>刷<rt>す</rt></ruby>られません。<ruby>刷<rt>す</rt></ruby>られるのは <ruby>作文<rt>さくぶん</rt></ruby>そのものだけです
-- <ruby>設定<rt>せってい</rt></ruby>で えらんだ マスの <ruby>数<rt>かず</rt></ruby>が そのまま つかわれます
+- <ruby>端<rt>はし</rt></ruby>が <ruby>切<rt>き</rt></ruby>れたり 2まいに <ruby>分<rt>わ</rt></ruby>かれたり するときは、<ruby>印刷<rt>いんさつ</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>で <ruby>余白<rt>よはく</rt></ruby>を「なし」、<ruby>倍率<rt>ばいりつ</rt></ruby>を「100」に してください
+- この <ruby>画面<rt>がめん</rt></ruby>から <ruby>印刷<rt>いんさつ</rt></ruby>できるのは、<ruby>作文<rt>さくぶん</rt></ruby>だけです。<ruby>赤<rt>あか</rt></ruby>ペンも つけて <ruby>印刷<rt>いんさつ</rt></ruby>したいときは、<ruby>先生<rt>せんせい</rt></ruby>に たのんでください
+- マスの <ruby>数<rt>かず</rt></ruby>は、「<ruby>設定<rt>せってい</rt></ruby>」で えらんだ ものに なります
 
-## ホーム<ruby>画面<rt>がめん</rt></ruby>に <ruby>入<rt>い</rt></ruby>れて、ネットが なくても つかう
+## ホーム<ruby>画面<rt>がめん</rt></ruby>に <ruby>置<rt>お</rt></ruby>いて、ネットが なくても つかう
 
-この アプリは、ホーム<ruby>画面<rt>がめん</rt></ruby>に <ruby>置<rt>お</rt></ruby>いて ふつうの アプリのように <ruby>開<rt>ひら</rt></ruby>けます。<ruby>入<rt>い</rt></ruby>れると、アドレスの らんが <ruby>消<rt>き</rt></ruby>えて <ruby>画面<rt>がめん</rt></ruby>が <ruby>広<rt>ひろ</rt></ruby>く つかえ、<ruby>一度<rt>いちど</rt></ruby> <ruby>開<rt>ひら</rt></ruby>いたあとなら インターネットに つながっていなくても <ruby>立<rt>た</rt></ruby>ち<ruby>上<rt>あ</rt></ruby>がります。<ruby>入<rt>い</rt></ruby>れても、<ruby>作文<rt>さくぶん</rt></ruby>が どこかへ <ruby>送<rt>おく</rt></ruby>られる ことは ありません。
+この アプリは、ホーム<ruby>画面<rt>がめん</rt></ruby>に <ruby>置<rt>お</rt></ruby>くと、ふつうの アプリのように <ruby>開<rt>ひら</rt></ruby>けます。<ruby>置<rt>お</rt></ruby>かなくても、できることは <ruby>同<rt>おな</rt></ruby>じです。
 
-### 「<ruby>追加<rt>ついか</rt></ruby>」の ボタンで ホーム<ruby>画面<rt>がめん</rt></ruby>に <ruby>入<rt>い</rt></ruby>れる
+### ホーム<ruby>画面<rt>がめん</rt></ruby>に <ruby>入<rt>い</rt></ruby>れる
 
-Chromebook や Windows の パソコン（Chrome・Edge）では、<ruby>画面<rt>がめん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>に <ruby>緑色<rt>みどりいろ</rt></ruby>の「<ruby>追加<rt>ついか</rt></ruby>」の ボタンが <ruby>出<rt>で</rt></ruby>ます。おして、そのあとに <ruby>出<rt>で</rt></ruby>る「インストール」を おせば おわりです。
+Chromebook や パソコン、Android の スマートフォンでは、「<ruby>設定<rt>せってい</rt></ruby>」の <ruby>中<rt>なか</rt></ruby>に ある ボタンから <ruby>入<rt>い</rt></ruby>れます。
 
-すでに <ruby>入<rt>い</rt></ruby>れてある ときや、その ブラウザが <ruby>対応<rt>たいおう</rt></ruby>して いない ときは、この ボタンは <ruby>出<rt>で</rt></ruby>ません。アドレスの らんの <ruby>右<rt>みぎ</rt></ruby>はしに ある インストールの しるしからでも おなじ ことが できます。
+<ruby>入<rt>い</rt></ruby>れる <ruby>手順<rt>てじゅん</rt></ruby>:
 
-![追加のボタンが出ている画面の上](images/24-install-button.png)
+1. 「<ruby>設定<rt>せってい</rt></ruby>」を おして、いちばん <ruby>下<rt>した</rt></ruby>の「アプリとして <ruby>入<rt>い</rt></ruby>れる」を おしてください。
+2. ブラウザの <ruby>画面<rt>がめん</rt></ruby>が <ruby>出<rt>で</rt></ruby>たら、「インストール」を おしてください。
 
-<ruby>緑色<rt>みどりいろ</rt></ruby>の「<ruby>追加<rt>ついか</rt></ruby>」が その ボタンです。
+![設定の中の「アプリとして入れる」](images/31-install.webp)
 
-### iPad・iPhone（Safari）で <ruby>入<rt>い</rt></ruby>れる とき
+もう <ruby>入<rt>い</rt></ruby>れてある <ruby>端末<rt>たんまつ</rt></ruby>では、この ボタンは <ruby>出<rt>で</rt></ruby>ません。
 
-Safari には「インストール」の しくみが ないので、<ruby>自分<rt>じぶん</rt></ruby>で <ruby>入<rt>い</rt></ruby>れます。アプリの「<ruby>追加<rt>ついか</rt></ruby>」を おすと、<ruby>下<rt>した</rt></ruby>の <ruby>手順<rt>てじゅん</rt></ruby>が <ruby>画面<rt>がめん</rt></ruby>にも <ruby>出<rt>で</rt></ruby>ます。
+iPad と iPhone では、Safari から <ruby>入<rt>い</rt></ruby>れます。
 
-<ruby>追加<rt>ついか</rt></ruby>の <ruby>手順<rt>てじゅん</rt></ruby>:
+<ruby>入<rt>い</rt></ruby>れる <ruby>手順<rt>てじゅん</rt></ruby>（iPad・iPhone）:
 
 1. Safari で アプリを <ruby>開<rt>ひら</rt></ruby>いてください。
-2. <ruby>画面<rt>がめん</rt></ruby>の <ruby>下<rt>した</rt></ruby>（iPad では <ruby>上<rt>うえ</rt></ruby>）に ある <ruby>共有<rt>きょうゆう</rt></ruby>の しるし（<ruby>四角<rt>しかく</rt></ruby>から <ruby>上<rt>うえ</rt></ruby>むきの <ruby>矢印<rt>やじるし</rt></ruby>）を おしてください。
-3. メニューを <ruby>下<rt>した</rt></ruby>へ おくって「ホーム<ruby>画面<rt>がめん</rt></ruby>に<ruby>追加<rt>ついか</rt></ruby>」を えらんでください。
+2. <ruby>四角<rt>しかく</rt></ruby>から <ruby>上<rt>うえ</rt></ruby>むきの <ruby>矢印<rt>やじるし</rt></ruby>が <ruby>出<rt>で</rt></ruby>ている しるしを おしてください。<ruby>画面<rt>がめん</rt></ruby>の <ruby>下<rt>した</rt></ruby>（iPad では <ruby>上<rt>うえ</rt></ruby>）に あります。
+3. 「ホーム<ruby>画面<rt>がめん</rt></ruby>に<ruby>追加<rt>ついか</rt></ruby>」を えらんでください。
 4. <ruby>右上<rt>みぎうえ</rt></ruby>の「<ruby>追加<rt>ついか</rt></ruby>」を おしてください。
 
-【！】<ruby>覚<rt>おぼ</rt></ruby>えておくこと:
+### ネットに つながっていないとき・<ruby>新<rt>あたら</rt></ruby>しく なったとき
 
-- iPad の Chrome アプリの <ruby>中<rt>なか</rt></ruby>からは <ruby>追加<rt>ついか</rt></ruby>できません。Safari で <ruby>開<rt>ひら</rt></ruby>き<ruby>直<rt>なお</rt></ruby>してから やってください
-- <ruby>入<rt>い</rt></ruby>れなくても、ブラウザで <ruby>開<rt>ひら</rt></ruby>くだけで すべての <ruby>機能<rt>きのう</rt></ruby>が つかえます
-- <ruby>入<rt>い</rt></ruby>れておくと、iPad で しばらく つかわない ときに データが <ruby>消<rt>き</rt></ruby>えにくく なります
+<ruby>一度<rt>いちど</rt></ruby> <ruby>開<rt>ひら</rt></ruby>いた <ruby>端末<rt>たんまつ</rt></ruby>なら、インターネットに つながっていなくても アプリが <ruby>開<rt>ひら</rt></ruby>きます。<ruby>書<rt>か</rt></ruby>くことも、<ruby>見<rt>み</rt></ruby>なおすことも、<ruby>印刷<rt>いんさつ</rt></ruby>も できます。できないのは、<ruby>先生<rt>せんせい</rt></ruby>と つなぐことと、<ruby>提出<rt>ていしゅつ</rt></ruby>だけです。
 
-### <ruby>黒<rt>くろ</rt></ruby>い <ruby>帯<rt>おび</rt></ruby>が <ruby>出<rt>で</rt></ruby>たら「さいしんに する」を おす
+アプリが <ruby>新<rt>あたら</rt></ruby>しく なると、<ruby>画面<rt>がめん</rt></ruby>の <ruby>上<rt>うえ</rt></ruby>に <ruby>黒<rt>くろ</rt></ruby>い <ruby>帯<rt>おび</rt></ruby>が <ruby>出<rt>で</rt></ruby>ます。「さいしんに する」を おすと かわります。<ruby>書<rt>か</rt></ruby>いている <ruby>作文<rt>さくぶん</rt></ruby>は <ruby>消<rt>き</rt></ruby>えません。あとに したいときは、<ruby>右<rt>みぎ</rt></ruby>の はしの しるしで <ruby>閉<rt>と</rt></ruby>じられます。
 
-アプリが <ruby>新<rt>あたら</rt></ruby>しく なると、<ruby>画面<rt>がめん</rt></ruby>の <ruby>下<rt>した</rt></ruby>に <ruby>黒<rt>くろ</rt></ruby>い <ruby>帯<rt>おび</rt></ruby>で「あたらしい バージョンが あります」と <ruby>出<rt>で</rt></ruby>ます。「さいしんに する」を おすと、<ruby>新<rt>あたら</rt></ruby>しい ものに かわります。いま <ruby>書<rt>か</rt></ruby>いている <ruby>作文<rt>さくぶん</rt></ruby>は <ruby>自動<rt>じどう</rt></ruby>で <ruby>保存<rt>ほぞん</rt></ruby>されて いるので、おしても <ruby>消<rt>き</rt></ruby>えません。
+![新しいバージョンのお知らせ](images/32-update.webp)
 
-いま かえたくない ときは、<ruby>右<rt>みぎ</rt></ruby>はしの × で <ruby>閉<rt>と</rt></ruby>じられます。<ruby>次<rt>つぎ</rt></ruby>に <ruby>開<rt>ひら</rt></ruby>いた ときに また <ruby>出<rt>で</rt></ruby>ます。
+きりの よい ところで おせば だいじょうぶです。
 
-![あたらしいバージョンの帯](images/25-update-banner.png)
+## 部屋を開いて、児童とつなぐ（先生向け）
 
-<ruby>画面<rt>がめん</rt></ruby>の <ruby>下<rt>した</rt></ruby>に <ruby>出<rt>で</rt></ruby>ます。
+ここから「（先生向け）」とついた章は、先生用の画面の説明です。児童と作品をやりとりするときは、はじめに「部屋」を開きます。授業のはじめに1回開けば、その時間はそのまま使えます。
 
-## 通信ルームを開き、あいことばを児童に伝える（先生向け）
+### 部屋を開いて、あいことばを教室に映す
 
-ここから先の章は、先生だけが使う画面の説明です。児童のみなさんは、ここを読まなくてもかまいません。
+右上の「先生用」を押すと、先生用の画面に変わります。パスワードを決めてある端末では、先に入力の画面が出ます。
 
-児童から作文を受け取るには、先生の端末で「通信ルーム」を開きます。ルームは先生のタブが開いているあいだだけ動きます。
+はじめて開いたときは、下のような画面です。児童がいなくても試せるように、「おためし用の作品でためす」を用意してあります。見本の作文が3つ入り、赤ペンやAI添削を試せます。
 
-### 先生モードに入る
+![はじめて開いた先生用の画面](images/33-teacher-empty.webp)
 
-画面右上の「先生用」を押してください。パスワードを決めていなければ、そのまま先生モードに切り替わり、ヘッダーの下線が青から赤に変わります。パスワードを決めてある場合は、ログイン画面が出ます。
+上の「部屋を開く」からも、まん中のボタンからも開けます。
 
-左側が名簿、右側が選んだ児童の作文です。まだ誰も提出していないので、この時点では名簿は空で、右側には「リストから作品を選択してください」と出ます。
+部屋を開く手順:
 
-![先生モードに入った直後の画面](images/26-teacher-empty.png)
+1. 「部屋を開く」を押してください。
+2. 10文字のあいことばと二次元コードが、画面いっぱいに出ます。教室の大きな画面に映してください。
+3. 児童に「先生と つなぐ」を押して、あいことばを入れるように伝えてください。つながった人数が下に出ます。
+4. そろったら、右上の閉じるしるしを押してください。部屋は開いたままです。
 
-左上が「管理画面」に変わります。
+![あいことばを大きく映した画面](images/34-board.webp)
 
-### 通信ルームを開始して、あいことばを児童に伝える
+「リンクをコピー」を押すと、つなぐためのリンクがコピーされます。
 
-左パネルの「通信ルームを開始」を押してください。10文字のあいことばが大きく表示されるので、そのまま黒板や大型提示装置に書き写して、児童に伝えます。
+リンクをクラスルームなどに貼っておくと、児童はリンクを開いて「つなぐ」を押すだけで済みます。
 
-児童は自分の画面の「先生と接続」からこれを入力します。大文字と小文字はどちらでも通り、まん中の「-」も入れなくてかまいません。見まちがえやすい 0 と O、1 と I と L は最初から使っていないので、書き写しでつまずくことはありません。
+### あいことばをもう一度出す・部屋を閉じる
 
-![表示されたあいことば](images/27-room-code.png)
+部屋を開いているあいだは、画面の上にあいことばと、つながっている人数が出ています。ここを押すと、次のことができます。
 
-児童の画面の「先生と接続」から入力してもらいます。
+- 「大きく映す」… あいことばの画面をもう一度出します。遅れてきた児童がいるときに使います
+- 「つなぐためのリンクをコピー」… リンクをコピーします
+- 「クラスへ配る（お題・めあて・用紙）」… 次の節で説明します
+- 「部屋を閉じる」… 児童とのつながりが切れます。届いた作品は、この端末に残ります
 
-ルームが動いているあいだ、「リアルタイム授業」の右に「◯人 接続中」と出ます。ここが増えないときは、児童があいことばを入れられていないか、学校のネットワークが通信をさえぎっている可能性があります。
+![あいことばを押すと出るメニュー](images/35-room-menu.webp)
 
-![3人接続中と出ているところ](images/28-connected.png)
-
-つながっている児童の人数です。
-
-【！】覚えておいていただきたいこと:
-
-- あいことばは10文字なので、他の教室と重なることはまず起きません。万一重なった場合は自動で取り直します
-- 通信ルームは、先生が児童モードに切り替えても続きます。ページを再読み込みすると切れるので、授業中はタブを閉じたり更新したりしないでください
-- 授業が終わってページを閉じれば、そのあいことばは使われなくなります。次の授業では新しいあいことばになります
-- 「通信サーバーに接続できませんでした」と出たときは、インターネット接続を確かめて、もう一度押してください
-
-## 名簿から児童の作文をさがす（先生向け）
-
-左パネルが名簿です。提出された作文がここに並び、選ぶと右側に原稿用紙が出ます。
-
-### 名簿に並ぶのは「提出済」になってから
-
-名簿に並ぶのは、児童が「提出」を押した作文だけです。書いている途中の下書きは並びません。並び順は、更新のあたらしいものが上です。
-
-それぞれの行には、児童の名前、状態の色（青が提出済、オレンジが再提出、緑が完了）、題名が出ます。前回の添削のときから本文が変わっている作文には、青い差分のしるしが付きます。
-
-![3人ぶんが並んだ名簿](images/29-roster.png)
-
-行を押すと、右側にその作文が出ます。
+右の人数は、いまつながっている児童の数です。
 
 【！】覚えておいていただきたいこと:
 
-- 名簿に出ないだけで、児童が接続しているあいだの本文は先生の端末にも届いて保存されています。「書いている途中は先生には見えない」と児童に説明すると、事実と違います
-- 受け取ったデータを消したいときは、先生用設定の「全データを消去する」を使ってください
-- 児童が接続していないあいだの下書きは、先生の端末には届きません
+- 途中で切れた児童の端末は、自分でつなぎ直します。先生がすることはありません
+- 同じタブで開き直したときは、前と同じあいことばのまま続きます。タブを閉じると、次に開いたときのあいことばは変わります
+- 「児童の画面へ」に切りかえても、部屋は開いたままです
 
-### キーワード・状態・日付でしぼり込む
+### お題・めあて・用紙を、クラス全員に配る
 
-名簿の上に、しぼり込みのための欄が3つあります。
+書くことや目標の字数、原稿用紙のマスの数を、つながっている児童の画面にそろえて出せます。
 
-- キーワード … 名前・題名・本文から探します
-- 状態 … 「完了以外」が最初の値です。「すべて表示」「提出済」「再提出」「完了」に切り替えられます
-- 日付（2つの欄） … 更新日の範囲でしぼります。先生が添削や状態変更をした日時も反映されます
+配る手順:
 
-右はしの × を押すと、しぼり込みをすべて解除して最初の状態に戻せます。
+1. 画面の上のあいことばを押して、「クラスへ配る（お題・めあて・用紙）」を選んでください。
+2. お題やお知らせを入れてください（200字まで）。めあての字数も選べます。
+3. マスの数をそろえたいときは、「用紙を、みんな同じにする」に印を入れて、用紙を選んでください。
+4. 右下の「◯人に配る」を押してください。児童の画面にすぐ出ます。
 
-![しぼり込みの欄](images/30-filter.png)
+![クラスへ配る画面](images/36-class.webp)
 
-上からキーワード、状態、日付の範囲です。
+配らなくても、児童は作文を書けます。
 
-### 画面のせまい端末では、名簿と作文が切り替わる
+配ると、児童の画面の上にはこう出ます。
 
-タブレットを縦にして使うときなど、画面がせまい端末では、名簿と作文が同時には出ません。名簿で児童を押すと作文の画面に切り替わり、左上の「＜」を押すと名簿に戻ります。
+![児童の画面に出たお題](images/37-theme.webp)
 
-![せまい画面で作文を開いたところ](images/31-mobile-teacher.png)
-
-左上の「＜」で名簿に戻ります。
-
-## 原稿用紙をなぞって赤ペンを入れる（先生向け）
-
-添削は、原稿用紙の上を直接なぞって行います。マウスでもタブレットの指でもできます。付けた赤ペンは、接続している児童の画面にはその場で届きます。
-
-### 直したい文字をドラッグして選ぶ
-
-名簿から児童を選ぶと、右側に原稿用紙が出ます。画面の左上に「文字をドラッグして添削」と案内が出ていれば、なぞれる状態です。
-
-直したい文字の上でマウスの左ボタンを押したまま動かすか、タブレットなら指でなぞってください。選んでいるあいだ、そのマスは黄色くなります。
-
-![なぞっているあいだのマス](images/32-drag.png)
-
-黄色いところが、いま選んでいる範囲です。
+黄色い帯が、配ったお題です。
 
 【！】覚えておいていただきたいこと:
 
-- タブレットでは、横方向のスワイプはページ送り、縦方向のドラッグが添削の範囲選択になります
-- 1文字だけを指定したいときも、その文字の上で軽くドラッグしてください
-- 原稿用紙を横に送ると、あとのページにも同じようになぞれます
+- あとからつないだ児童にも、同じものが届きます
+- 用紙を配っているあいだ、児童は自分の設定では用紙を変えられません
+- 配ったものは、次に部屋を開いたときも残っています。終わったら「配るのをやめる」を押してください
 
-### コメントを書いて「追加する」を押す
+## 届いた作品を、一覧からさがす（先生向け）
 
-指を離す（またはマウスのボタンを離す）と、コメントを書く画面が開きます。修正の指示やアドバイスを入れて「追加する」を押してください。何も書かないと「追加する」は押せません。
+先生用の画面の左に、児童から届いた作品が並びます。1つ押すと、まん中の原稿用紙にその作品が出ます。
 
-やめたいときは、右上の × か、画面の外を押せば閉じます。
+### 作品の一覧を、ようすごとに見る
 
-![添削コメントの追加](images/33-comment-modal.png)
+一覧の上には5つのボタンがあり、数字はその作品の数です。
 
-書き終えたら赤い「追加する」を押します。
+- 「提出」… 提出されて、まだ返していない作品
+- 「再提出」… 赤ペンを入れて返した作品。児童が直しているところです
+- 「完了」… 完了にした作品
+- 「書いている」… つながっている児童が、いま書いている途中の作品
+- 「すべて」… 全部
 
-### 付いた赤ペンの見え方と、児童への届き方
+![作品の一覧](images/38-roster.webp)
 
-追加すると、なぞった範囲がうすい赤の背景と赤い縦線で表示され、「添削を保存しました」と小さく出ます。接続中の児童には、その場で同じものが届きます。接続していない児童には、次につないだときに自動で返却されます。
+赤いわくの中が、5つのボタンです。
 
-児童が「修正完了」にした添削は、先生の画面では緑色に変わります。児童の画面からは消えているので、色が変わったところは「もう直した」という意味になります。
+名前の左の緑の点は、いまつながっている児童です。返したあとで児童が文を直した作品には、「書き直し」と出ます。
 
-![赤ペンが入った原稿用紙](images/34-corrected.png)
+「書いている」を開くと、提出を待たずに手の止まっている児童に気づけます。書いている途中の作品にも、赤ペンを入れられます。
 
-うすい赤とたての赤い線が添削したところです。
+### 名前・題名・学級・日付でさがす
+
+一覧の上のらんに言葉を入れると、名前・学級・題名・本文のどれかにその言葉がある作品だけが残ります。
+
+右のじょうごのしるしを押すと、ならべ方と、しぼりこみが出ます。
+
+- ならべ方 … 新しい順、古い順、学級・名前の順、字数の多い順
+- 学級 … 届いた作品にある学級から選びます
+- この日から・この日まで … 最後に変わった日でしぼります
+
+![ならべ方としぼりこみ](images/39-filter.webp)
+
+じょうごのしるしで開き、もう一度押すと閉じます。
+
+しぼりこんでいるあいだは、じょうごのしるしが赤くなります。「作品が見つからない」ときは、「しぼりこみをやめる」を押してください。
+
+### スマートフォンなど、せまい画面で見る
+
+せまい画面では、一覧と作品が1つずつ出ます。作品を開いたあとは、左上の「＜」で一覧に戻れます。作品の上のボタンで、「原稿用紙」「くらべる」「返す・赤ペン」を切りかえてください。
+
+![スマートフォンの画面。左が一覧、右が作品](images/40-teacher-mobile.webp)
+
+できることは、広い画面と同じです。
+
+## 原稿用紙に赤ペンを入れる（先生向け）
+
+一覧から作品を選ぶと、原稿用紙の字に直接、赤ペンを入れられます。赤ペンには「なおす」「問いかけ」「よいところ」の3種類があります。
+
+### 字をなぞって、コメントを入れる
+
+コメントをつけたい字をなぞって、種類と言葉を選びます。
+
+赤ペンを入れる手順:
+
+1. 原稿用紙の字を、マウスか指でなぞってください。1字だけなら、その字を押すだけです。
+2. 右に入力のらんが出ます。「なおす」「問いかけ」「よいところ」から選んでください。
+3. コメントを書いてください。下の「いつもの言葉から選ぶ」を押して、選ぶこともできます。
+4. 「入れる」を押してください。
+
+![字をなぞって、入力のらんが出たところ](images/41-editor.webp)
+
+黄色いところが、いま選んでいる字です。
+
+選んだ範囲がずれたときは、コメントのらんの上の矢印で、はじめとおわりを1字ずつ動かせます。「一文ぜんぶ」を押すと、その文の全部を選びます。
+
+自分で書いたコメントは、「いつもの言葉」に加えておけます。次からは押すだけで入ります。
+
+入れた赤ペンには番号がつき、右に並びます。直すところは赤い線、問いかけは青い点線、よいところは波線で、色が見分けにくくても区別できます。
+
+![赤ペンを3つ入れたところ](images/42-marks.webp)
+
+右の一覧を押すと、原稿用紙のその場所に移ります。
 
 【！】覚えておいていただきたいこと:
 
-- まちがえて付けたときは、赤くなっているマスを1回押してください。コメントが開くので、「削除する」を押すと消えます。接続中の児童の画面からも、その場で消えます
-- 児童が本文を書き直しても、添削の位置は文字のずれに合わせて自動で追いかけます
-- 添削は何個でも付けられます。1つの作文の中で、離れた場所にいくつも置けます
+- つながっている児童の画面には、入れた赤ペンがすぐ出ます。返すのを待たなくてもかまいません
+- 指で紙を横に送りたいときは、横に動かしてください。たてに動かすと、字を選びます
+- 紙の大きさは、左下の虫めがねのしるしで変えられます。指で使う端末では、2本の指で動かすと、大きくした紙を上下にも送れます
+- 同じ言葉に2つのコメントを入れると、番号が「1・2」のように並びます。そこを押すたびに、次のコメントに替わります
+- 書いている途中でほかの作品に移ると、「書きかけの赤ペンを閉じました」と出ます。すぐに「もどす」を押すと、続きを書けます
 
-## AI添削で下ごしらえをする（先生向け）
+### 赤ペンを直す・消す
 
-先生の端末の中で動く小さな AI が、誤字脱字の指摘と、児童の考えを引き出す問いかけの案を作ります。料金も、登録も、回数の上限もありません。作文を外へ送ることもありません。あくまで下ごしらえで、そのあと先生が手を入れることを前提にしています。使わなくても、このアプリのほかの機能はすべて使えます。
+右の一覧の鉛筆のしるしを押すと、入力のらんがもう一度出ます。言葉を変えて「直す」を押してください。消すときは、左下のごみ箱のしるしを押します。消したすぐあとなら、「もどす」で元に戻せます。
 
-### はじめの1回だけ、AIを準備する
+児童が文を書き直しても、赤ペンは同じ言葉の場所についていきます。児童が「なおした」を押した赤ペンは、番号が緑に変わります。
 
-はじめて「AI添削」を押すと、「AI添削の準備」の画面が出ます。「AI を準備する」を押すと、AI の部品（約76MB）を取りこみます。取りこみは1台につき1回だけで、次からはネットにつながっていなくても使えます。
+## AI添削に手伝ってもらう（先生向け）
 
-部品が大きいので、Wi-Fi のある場所で、授業の前に済ませておくことをおすすめします。先生用設定からも準備できます（このあとの「先生用設定」の章にあります）。途中で切れたときは、もう一度押すと続きから始まります。
+AI が作文を読んで、直すところと問いかけの案を出します。児童に届けるかどうかは、先生が1つずつ決めます。使わなくても、ほかの機能はすべて使えます。
 
-![AI添削の準備の画面](images/35-ai-prepare.png)
+この AI は、先生の端末の中だけで動きます。作文を外へ送ることはありません。申しこみも、料金も、回数の上限もありません。
 
-「AI を準備する」を押すと、進みぐあいが出ます。
+### AI を準備する（はじめの1回だけ）
 
-### AIに読ませて、つける提案を選ぶ
+使う端末ごとに、はじめに1回だけ準備が要ります。AI の部品（約76MB）を取りこむので、Wi-Fi などにつながっているときに済ませてください。
 
-読ませ方は2つあります。
+準備の手順:
 
-- 1人分 … 作文を選んだ状態で、画面右上の「AI添削」を押します。キーボードの A でも同じです
-- まとめて … 名簿でチェックを入れてから、一括操作のつえのしるしを押します。Shift + A でも同じです。実行前に確認の画面が出ます
+1. 作品を開いて、上の「AI添削」を押してください。はじめてのときは、準備の画面が出ます。
+2. 「AI を準備する」を押してください。
+3. 終わるまで待ってください。終わると、そのままその作品を読みはじめます。
 
-読んでいるあいだは進みぐあいが出ます。途中で画面が消えないようにしてあるので、そのまま置いておいてかまいません。やめたいときは「やめる」を押してください。
+![AI添削のボタン](images/43-ai-button.webp)
 
-読み終わると「AIの提案をたしかめる」の画面が出ます。つけるものに印を入れて、いちばん下の「◯件をつける」を押すと、赤ペンになります。コメントは、この画面でそのまま書き直せます。問いかけの下にある「べつの問いかけにする」を押すと、同じ場面のほかの問いに替わります。押すたびに次の問いになり、ひと回りすると元にもどります。
+作品を選んでいるときに、上に出ています。
+
+![AI添削の準備の画面](images/44-ai-prepare.webp)
+
+途中でやめても、次は続きから取りこめます。
+
+先生用の「設定」からも準備できます。一度準備すれば、インターネットにつながっていなくても使えます。
+
+### 作文を読ませて、つける提案を選ぶ
+
+AI添削を押すと「AI が読んでいます」と出ます。400字の作文で、端末によって数秒から数十秒かかります。終わると提案が並びます。
+
+提案を選ぶ手順:
+
+1. 提案を1つずつ読んでください。黄色いところが、その提案の場所です。
+2. つけるものだけに、左の印を入れてください。AI に自信のないものは、はじめは印が入っていません。
+3. 言葉を直したいときは、らんの中を書きかえてください。問いかけは「べつの問いかけにする」で、別の言葉に替えられます。
+4. 「◯件をつける」を押してください。ここではじめて赤ペンになります。
+
+![AIの提案をたしかめる画面](images/45-ai-review.webp)
+
+この例の3つ目は、もとのままで正しい文です。
 
 提案には4つの種類があります。
 
-- なおす … 書きまちがいの指摘です
-- きまり … 段落の始めの一マスや、かぎかっこの閉じ忘れなどです
-- 問いかけ … もっとくわしく書きたくなるように、たずねる言葉です
-- 読み直す … おかしいと感じたけれど、直し方までは決めきれなかったところです
-
-自信が高いものには、はじめから印が入っています。「読み直す」には入っていません。要らないものは印を外してください。
-
-まとめて読ませたときは、この画面が1人ずつ順に出ます。途中で閉じると、まだ見ていない人の提案は消えます（閉じる前に確認が出ます）。貼り付いたものは、先生が手で付けた添削とまったく同じように扱えます。
-
-![AIの提案をたしかめる画面](images/46-ai-review.png)
-
-左の四角に印の入ったものだけが、赤ペンになります。
+- 「なおす」… 書きまちがいと、直した形
+- 「きまり」… 段落の始めの1マスや、かぎかっこの閉じ忘れなど、書き方のきまり
+- 「問いかけ」… 気持ちや様子をくわしくする質問
+- 「読み直す」… おかしいかもしれないところ。直した形は出しません
 
 【！】覚えておいていただきたいこと:
 
-- 「つける」を押すまで、児童には何も届きません。押すと、接続中の児童にはその場で届きます
-- AI はまちがえることがあります。見のがしもあります。提案が0件でも「まちがいが無い」という意味ではありません
-- 児童の名前は AI に渡していません
-- つらい出来事（病気、別れ、いじめなど）を書いたところには、AI は問いかけを出しません。先生の言葉で受けとめてください。言葉から見分けているので、見落とすこともあります
-- 端末の古いブラウザでは使えないことがあります。そのときは「このブラウザでは AI を動かせません」と出ます
+- AI はまちがえることがあります。上の例のように、正しいところを直そうとすることも、まちがいを見のがすこともあります。必ず先生が読んでから、つけてください
+- 小さな AI なので、作文のよさをほめることや、点をつけることはできません。「よいところ」は、先生の言葉で入れてください
+- つらい出来事（病気、別れ、いじめなど）を書いたところには、AI は問いかけを出さないようにしています。見落とすこともあるので、先生の言葉で受けとめてください
+- 児童の名前は AI に渡しません。渡すのは、題名・学級・本文だけです
 
-## 直したところを差分で見て、再提出・完了にする（先生向け）
+## 作品を返す・くらべる・大きく映す（先生向け）
 
-添削したあとは、児童に返します。返し方は「再提出」と「完了」の2つで、どちらも接続中の児童の画面にすぐ反映されます。
+赤ペンを入れ終えたら、児童に返します。返したあとで直ってきた作品は、どこが変わったかを見くらべられます。
 
-### 作文の上にならぶボタン
+### ひとことをつけて、「再提出」か「完了」で返す
 
-作文を選ぶと、その上に操作のボタンが横に並びます。左から順に、次のものです。
+返し方は2つです。直してほしいときは「再提出で返す」、これでよいときは「完了にする」を押します。
 
-- 「原稿」「差分」… 表示の切り替えです。キーボードの V でも切り替わります
-- 下向きの矢印 … いま開いている作文を、添削込みのファイルとして書き出します
-- 「AI添削」… この作文だけを AI に添削させます
-- 「再提出」… 児童にもう一度書かせます。キーボードの R でも同じです
-- 「完了」… これで完成にします。キーボードの C でも同じです
+返す手順:
 
-![作文の上にならぶボタン](images/36-status-buttons.png)
+1. 右下の「ひとこと」に、作品全体への言葉を書いてください。右のふきだしのしるしで、例からも選べます。
+2. スタンプをおすときは、4つの中から選んでください。もう一度押すと外れます。
+3. 「再提出で返す」か「完了にする」を押してください。
 
-いちばん右の緑が「完了」です。
+![ひとこと・スタンプ・返すボタン](images/46-give.webp)
 
-### 差分ビューで、児童が書き足したところを見る
+ひとことも、スタンプも、なくても返せます。
 
-「差分」に切り替えると、前回添削した時点からどこが変わったかが色で分かります。青い背景が書き足した(または書き換えた)ところ、赤い取り消し線が消したところです。
+つながっている児童には、すぐに届きます。つながっていない児童には、次につながったときに届きます。児童の端末に届くと「（児童に届いています）」と出ます。
 
-児童が本文を直していた作文は、選んだときに自動で差分ビューで開きます。どこを直したのかを探さなくてよいようにするためです。
+まちがえて「完了」にしたときは、「再提出で返す」を押せば、児童がまた書けるようになります。
 
-![差分ビュー](images/37-diff.png)
+### 書き直したところを、前の文とくらべる
 
-青が書き足し、赤い取り消し線が削除です。
+返した作品が直って再び提出されると、「くらべる」が開きます。青いところは児童が書き足した言葉、赤い線のところは消した言葉です。
 
-### 「再提出」で返す、「完了」で終わりにする
+![前の文とくらべた画面](images/47-diff.webp)
 
-「再提出」を押すと、その作文は児童の画面でふたたび編集できるようになり、名簿ではオレンジ色に変わります。「完了」を押すと、児童の画面では編集できなくなり、名簿では緑色に変わります。
+上の「原稿用紙」で、いつもの見え方に戻ります。
 
-どちらを押しても、接続していない児童には次につないだときに届きます。押しまちがえたときは、もう一方を押せば戻せます。
+赤ペンが残っている作品なら、右の一覧で「なおした」になっているかもいっしょに見られます。もう一度赤ペンを入れて返すことも、「完了」にすることもできます。
+
+### 作品を、教室の大きな画面に映す・印刷する
+
+作品の右上の、点が3つ並んだしるしを押すと、その作品にできることが出ます。
+
+- 「印刷（作文だけ）」… 原稿用紙だけを印刷します
+- 「印刷（赤ペンとコメントもつける）」… 番号のついた赤ペンと、コメントのページも印刷します
+- 「大きく映す（名前なし）」… 教室の画面いっぱいに出します
+- 「児童に渡すファイルにする」… つながらないときに、赤ペンをファイルで渡せます
+- 「文をコピーする」… 題名と本文をコピーします
+- 「一覧から消す」… この端末から消します。児童の端末にある作品は消えません
+
+![作品の、ほかの操作](images/48-work-menu.webp)
+
+印刷のしかたは、「作文を 印刷して 紙に 出す」の章と同じです。
+
+「大きく映す」では、はじめは名前が出ません。みんなで読み合うときに、だれの作文かを伏せたまま映せます。出したいときは、上の「名前」を押してください。「赤ペン」を押すと、赤ペンも出ます。
+
+![名前を伏せて大きく映した画面](images/49-show.webp)
+
+左の矢印で、一覧の次の作品に進みます。
+
+## まとめて返す・印刷する・文集を作る（先生向け）
+
+一覧の左の四角に印を入れると、選んだ作品をまとめて扱えます。学級ぜんぶを一度に印刷したいときに使います。
+
+### 作品をまとめて選んで、返す・AI に読ませる
+
+まとめて扱う手順:
+
+1. 一覧の左の四角に印を入れてください。全部なら、下の「ぜんぶ選ぶ」です。
+2. 下に、選んだ数と「AI添削」、点が3つ並んだしるしが出ます。
+3. 点のしるしを押して、することを選んでください。
+
+![まとめて選んだところ](images/50-bulk.webp)
+
+「ぜんぶ選ぶ」は、いま一覧に出ている作品だけを選びます。
+
+![まとめてできることの一覧](images/51-bulk-menu.webp)
+
+返すときや消すときは、件数をたしかめる画面が出ます。
+
+「AI添削」を押すと、選んだ作品を AI が順番に読みます。2人目からは残り時間の目安が出ます。終わるまで、この画面を開いたままにしておいてください。終わると、提案を1人ずつたしかめられます。
 
 【！】覚えておいていただきたいこと:
 
-- 「完了」にしたあとでも「再提出」を押せば、児童はまた書けるようになります
-- 児童が「完了」の作文を書き直したいときは、児童の画面で「コピーして新しく書く」を使ってもらってください
-- 状態を変えると、名簿の並び順（更新のあたらしい順）も変わります
+- 先に学級などでしぼりこんでから「ぜんぶ選ぶ」を押すと、その学級だけを選べます
+- 1人分がうまく読めなくても、残りの人は続けて読みます。読めなかった人の名前は、最後に出ます
 
-## チェックを入れて、まとめてAI添削・完了・印刷する（先生向け）
+### 文集にして印刷する（もくじつき）
 
-40人分を1人ずつ操作すると時間がかかります。名簿のチェックボックスで選んでおけば、まとめて処理できます。
+選んだ作品を、もくじと通しのページ番号をつけて印刷できます。順番は、一覧に並んでいる順です。名前の順にしたいときは、先に「ならべ方」で「学級・名前の順」を選んでください。
 
-### 一括操作のならびと、対象の選び方
+印刷の手順:
 
-名簿の上に「一括操作:」の行があります。左はしの四角が「表示中の作品をすべて選択」で、右に3つのしるしが並びます。
+1. 一覧で、文集に入れる作品に印を入れてください。
+2. 点が3つ並んだしるしを押して、「文集にして印刷（もくじつき）」を選んでください。
+3. ブラウザの印刷の画面で、用紙を「A4」、向きを「横」にして印刷してください。
 
-- つえのしるし … まとめてAI添削します（Shift + A）
-- 緑のチェック … まとめて「完了」にします
-- プリンタ … まとめて印刷します（Shift + P）
+![文集のもくじ](images/52-book.webp)
 
-1人ずつ選びたいときは、名簿の各行の左にある四角を押してください。チェックを1つも入れていないと、3つのしるしは押せません。
+もくじのあとに、作品が1つずつ新しいページから始まります。
 
-![一括操作のならび](images/38-bulk-icons.png)
+赤ペンも印刷したいときは、「印刷（赤ペンとコメントもつける）」を選びます。原稿用紙の次のページに、番号順にコメントが並びます。
 
-左はしの四角で、表示中をまとめて選べます。
+![赤ペンとコメントをつけて印刷したもの](images/53-print-marks.webp)
 
-### まとめて「完了」にする
-
-チェックを入れてから緑のチェックのしるしを押すと、「選択した ◯ 件を「完了」にしますか？」と確認が出ます。「完了にする」を押すと、選んだ作文がすべて完了になり、接続中の児童の画面にもすぐ反映されます。
-
-処理が終わるとチェックは外れます。まちがえたときは、1人ずつ選んで「再提出」に戻してください。
-
-![一括完了の確認](images/39-bulk-complete.png)
-
-件数を確かめてから押してください。
+左が原稿用紙、右がコメントのページです。
 
 【！】覚えておいていただきたいこと:
 
-- しぼり込みをしてから「表示中の作品をすべて選択」を押すと、しぼり込んだぶんだけを選べます
-- まとめてのAI添削も、実行前に件数の確認が出ます
-- まとめての印刷には確認がありません。押すとすぐブラウザの印刷画面になります
-- 印刷の用紙の設定（A4・横・余白なし・背景のグラフィックあり）は、1人分のときと同じです
+- 作品の数が多いと、印刷の画面が出るまで少し時間がかかります
+- 紙にする前に、印刷の画面の見本で枚数をたしかめてください
+- 「PDFに保存」を選べば、紙を使わずに残せます
 
-## キーボードショートカットで手早く回す（先生向け）
+## キーボードで手早く進める（先生向け）
 
-先生モードでは、入力欄にカーソルが無いときにキーボードだけで操作できます。40人分を順に見ていくときは、こちらのほうが速く回せます。
+先生用の画面は、キーボードだけでも操作できます。学級の全員分を順番に見るときに、手の動きが少なくて済みます。
 
-いつでも ? キーを押せば、次の一覧が画面に出ます。もう一度 ? を押すか、Esc キーで閉じられます。
+字を打つらんにカーソルがないときに使えます。?（Shift + /）を押すと、一覧が画面に出ます。
 
-- ↑ / ↓ … 名簿の中で、前の児童・次の児童に移ります
-- V … 表示を「原稿」と「差分」で切り替えます
-- S … 表示中の作品をまとめて選ぶ、または選択を解除します
-- A … いま開いている作文をAI添削します
-- Shift + A … チェックを入れた作品をまとめてAI添削します
-- P … いま開いている作文を印刷します
-- Shift + P … チェックを入れた作品をまとめて印刷します
-- C … いま開いている作文を「完了」にします
-- R … いま開いている作文を「再提出」にします
-- ? … このショートカット一覧を出す、または閉じます
-- Esc … 開いているダイアログを閉じます
+- ↑・↓ … 前の作品・次の作品
+- V … 「原稿用紙」と「くらべる」を切りかえる
+- S … 全部選ぶ・やめる
+- A … AI添削
+- Shift + A … 選んだ作品をまとめて AI添削
+- P … 印刷
+- Shift + P … 選んだ作品をまとめて印刷
+- C … 完了にする
+- R … 再提出で返す
+- Ctrl + Enter … 書いている赤ペンを入れる
+- Esc … 開いている画面を閉じる
 
-![ショートカット一覧](images/40-shortcuts.png)
+![キーボードでの操作の一覧](images/54-shortcuts.webp)
 
-? キーでいつでも出せます。
+? で、いつでも出せます。
 
-ダイアログを開いているあいだは、背後の作文が動かないよう、これらのキーは効きません。閉じてから押してください。
+【！】覚えておいていただきたいこと:
 
-## 先生用設定 ― パスワード・AIの準備・データの消去（先生向け）
+- C と R は、たしかめの画面を出さずにすぐ返します。押しまちがえたときは、もう一方を押せば変えられます
+- 設定などの画面を開いているあいだは、効きません
 
-先生モードで歯車を押すと「先生用設定」が開きます。この画面は児童モードでは出ません。用紙のマス目や禁則処理はここにはないので、変えたいときは児童モードに戻ってから歯車を押してください。
+## 先生用の設定とパスワード（先生向け）
 
-### 【重要】児童に配る前にパスワードを決める
+先生用の画面の「設定」では、パスワード、AI の準備、用紙、作品のデータを扱います。
 
-最初の状態では、パスワードなしで誰でも先生モードに入れます。児童が使う端末に配る前に、必ずパスワードを決めてください。決めると、次からは「先生用」を押したときにログイン画面が出ます。
+### 【重要】児童が使う前に、パスワードを決めましょう
 
-パスワードそのものは端末に残しません（元に戻せない形にして保存します）。そのため設定画面には現在のパスワードが表示されず、「変えるときだけ入力する」欄になっています。忘れたときは「パスワードをなくす」で一度消してから決め直してください。
+はじめは、だれでも「先生用」の画面を開けます。児童と同じ端末を使うときや、先生の端末を児童がさわるかもしれないときは、パスワードを決めてください。
 
-![先生用ログイン](images/41-teacher-login.png)
+決める手順:
 
-パスワードを決めると、この画面が出ます。
+1. 先生用の画面で「設定」を押してください。
+2. 「新しいパスワード」のらんに入れて、「決める」を押してください。
 
-### AI添削の準備をしておく
+![先生用の設定](images/55-teacher-settings.webp)
 
-「AI を準備する」を押すと、AI添削に使う部品（約76MB）を取りこみます。1台につき1回だけです。済むと「準備ずみです」と出ます。
+「まだ決めていません」が「決めてあります」に変わります。
 
-端末を手放すときや、空きを増やしたいときは「この端末から消す」を押してください。AI添削が使えなくなるだけで、作文や赤ペンは消えません。もう一度使いたくなったら、また準備すれば使えます。
+次からは、「先生用」を押したときにパスワードを聞かれます。
 
-![先生用設定の画面](images/42-teacher-settings.png)
+![パスワードを入れる画面](images/56-login.webp)
 
-上からパスワード、AI添削の準備、データの管理です。
+まちがえると「パスワードがちがいます」と出ます。
 
-### 【！！】この端末の提出データをすべて消す
+【！】覚えておいていただきたいこと:
 
-「全データを消去する」を押すと、この端末に届いている児童の提出データがすべて消えます。確認の画面が出ますが、消したあとに元へ戻すことはできません。学年の終わりや、端末を別の学級へ渡すときにお使いください。
+- 端末を児童に渡すときや席を離れるときは、「児童の画面へ」を押してください。次に開くときに、パスワードを聞かれます
+- 入れた文字は、どこにも保存していません。忘れたときに調べることはできないので、控えておいてください
+- パスワードは、その端末だけのものです。使う端末ごとに決めてください
 
-消える前に、残しておきたい作文は印刷するか、ファイルとして書き出しておいてください。
+### 作品のデータと、いつもの言葉をととのえる
 
-![全データ消去の確認](images/43-clear-data.png)
+設定の下のほうにある「作品のデータ」では、届いた作品をまとめて扱えます。控えのとり方は、次の章にあります。
 
-この操作は元に戻せません。
+![作品のデータ](images/57-data.webp)
+
+入る量には限りがあり、いま使っている割合が出ています。
+
+「ぜんぶ消す」は、この端末に届いた作品と赤ペンを全部消します。学年の終わりや、端末をほかの学級に渡すときに使ってください。
+
+自分で加えた「いつもの言葉」があると、その一覧も出ます。ごみ箱のしるしで消せます。
 
 【！！】最重要注意事項:
 
-- 消えるのは先生の名簿のデータだけです。同じ端末の児童モードで書いた作文、用紙の設定、先生モードのパスワードは残ります
-- 名簿に出ていない、児童が提出前に送ってきた下書きも、あわせて消えます
-- 児童の端末にある作文は消えません。消えるのは、この端末に届いたぶんだけです
+- 「ぜんぶ消す」は、元に戻せません。先に「控えをファイルにとる」を押して、控えをとってください
+- 消えるのは、この端末に届いた作品だけです。児童の端末にある作品は消えません
 
-## <ruby>通信<rt>つうしん</rt></ruby>が つかえない ときに、ファイルで <ruby>作文<rt>さくぶん</rt></ruby>を やりとりする
+## ファイルで <ruby>作文<rt>さくぶん</rt></ruby>を わたす・とっておく
 
-<ruby>学校<rt>がっこう</rt></ruby>の ネットワークの ぐあいで 先生と つながらない ときでも、<ruby>作文<rt>さくぶん</rt></ruby>を ファイルに して わたせます。<ruby>読<rt>よ</rt></ruby>みこめるのは、この アプリが <ruby>書<rt>か</rt></ruby>き<ruby>出<rt>だ</rt></ruby>した ファイルだけです。
+<ruby>先生<rt>せんせい</rt></ruby>と つながらないときも、<ruby>作文<rt>さくぶん</rt></ruby>を ファイルに すれば わたせます。<ruby>大事<rt>だいじ</rt></ruby>な <ruby>作文<rt>さくぶん</rt></ruby>を とっておきたいときにも つかいます。
 
-### <ruby>作文<rt>さくぶん</rt></ruby>を ファイルに <ruby>書<rt>か</rt></ruby>き<ruby>出<rt>だ</rt></ruby>す・もらった ファイルを <ruby>開<rt>ひら</rt></ruby>く
+### <ruby>作文<rt>さくぶん</rt></ruby>を ファイルに する・ファイルを <ruby>開<rt>ひら</rt></ruby>く
 
-ボタンの まん<ruby>中<rt>なか</rt></ruby>に ある <ruby>下<rt>した</rt></ruby>むきの <ruby>矢印<rt>やじるし</rt></ruby>を おすと、いま <ruby>開<rt>ひら</rt></ruby>いている <ruby>作文<rt>さくぶん</rt></ruby>が 1 つの ファイルに なって <ruby>端末<rt>たんまつ</rt></ruby>に <ruby>保存<rt>ほぞん</rt></ruby>されます。ファイルの <ruby>名前<rt>なまえ</rt></ruby>は「<ruby>名前<rt>なまえ</rt></ruby>_<ruby>題名<rt>だいめい</rt></ruby>.json」の かたちに なります。
+ファイルに する <ruby>手順<rt>てじゅん</rt></ruby>:
 
-<ruby>別<rt>べつ</rt></ruby>の <ruby>端末<rt>たんまつ</rt></ruby>で つづきを <ruby>書<rt>か</rt></ruby>きたい ときや、<ruby>大事<rt>だいじ</rt></ruby>な <ruby>作文<rt>さくぶん</rt></ruby>の ひかえを <ruby>取<rt>と</rt></ruby>って おきたい ときに つかいます。
+1. いちばん <ruby>下<rt>した</rt></ruby>の「ほかの <ruby>操作<rt>そうさ</rt></ruby>」を おして、「ファイルに する」を えらんでください。
+2. 「<ruby>名前<rt>なまえ</rt></ruby>_<ruby>題名<rt>だいめい</rt></ruby>.json」という <ruby>名前<rt>なまえ</rt></ruby>の ファイルが、ダウンロードの フォルダーに できます。
+3. <ruby>先生<rt>せんせい</rt></ruby>の <ruby>言<rt>い</rt></ruby>う ところに、ファイルを <ruby>出<rt>だ</rt></ruby>してください。
 
-「<ruby>開<rt>ひら</rt></ruby>く」を おして、<ruby>一覧<rt>いちらん</rt></ruby>の いちばん <ruby>下<rt>した</rt></ruby>に ある「ファイルから<ruby>読<rt>よ</rt></ruby>み<ruby>込<rt>こ</rt></ruby>む」を おします。ファイルを えらぶと、その <ruby>作文<rt>さくぶん</rt></ruby>が <ruby>開<rt>ひら</rt></ruby>いて、この <ruby>端末<rt>たんまつ</rt></ruby>にも <ruby>保存<rt>ほぞん</rt></ruby>されます。
+ファイルを <ruby>開<rt>ひら</rt></ruby>く <ruby>手順<rt>てじゅん</rt></ruby>:
 
-<ruby>先生<rt>せんせい</rt></ruby>から もらった <ruby>添削<rt>てんさく</rt></ruby>ずみの ファイルも、おなじ やり<ruby>方<rt>かた</rt></ruby>で <ruby>開<rt>ひら</rt></ruby>けます。<ruby>赤<rt>あか</rt></ruby>い マスも いっしょに <ruby>入<rt>はい</rt></ruby>って きます。
+1. いちばん <ruby>下<rt>した</rt></ruby>の「<ruby>作品<rt>さくひん</rt></ruby>」を おしてください。
+2. <ruby>左下<rt>ひだりした</rt></ruby>の「ファイルを <ruby>開<rt>ひら</rt></ruby>く」を おして、ファイルを えらんでください。
 
-![ファイルから読み込むボタン](images/44-load-from-file.png)
-
-<ruby>一覧<rt>いちらん</rt></ruby>の いちばん <ruby>下<rt>した</rt></ruby>に あります。
+<ruby>先生<rt>せんせい</rt></ruby>が <ruby>赤<rt>あか</rt></ruby>ペンを <ruby>入<rt>い</rt></ruby>れた ファイルを <ruby>開<rt>ひら</rt></ruby>くと、<ruby>赤<rt>あか</rt></ruby>ペンも <ruby>出<rt>で</rt></ruby>ます。<ruby>自分<rt>じぶん</rt></ruby>の <ruby>端末<rt>たんまつ</rt></ruby>に <ruby>同<rt>おな</rt></ruby>じ <ruby>作文<rt>さくぶん</rt></ruby>が あるときは、いまの <ruby>文<rt>ぶん</rt></ruby>は そのままで、<ruby>赤<rt>あか</rt></ruby>ペンだけが <ruby>入<rt>はい</rt></ruby>ります。
 
 【！】<ruby>覚<rt>おぼ</rt></ruby>えておくこと:
 
-- かたちの ちがう ファイルを えらぶと「ファイルの よみこみに しっぱい しました」と <ruby>出<rt>で</rt></ruby>ます
-- <ruby>読<rt>よ</rt></ruby>みこんだ <ruby>作文<rt>さくぶん</rt></ruby>は、いつもの「<ruby>開<rt>ひら</rt></ruby>く」の <ruby>一覧<rt>いちらん</rt></ruby>にも ならぶように なります
+- <ruby>開<rt>ひら</rt></ruby>けるのは、この アプリで つくった ファイルだけです
+- ファイルの <ruby>中<rt>なか</rt></ruby>には、<ruby>名前<rt>なまえ</rt></ruby>と <ruby>作文<rt>さくぶん</rt></ruby>が <ruby>入<rt>はい</rt></ruby>っています。<ruby>友<rt>とも</rt></ruby>だちに <ruby>送<rt>おく</rt></ruby>ったり、だれでも <ruby>見<rt>み</rt></ruby>られる ところに <ruby>置<rt>お</rt></ruby>いたり しないでください
 
-ファイルの <ruby>中<rt>なか</rt></ruby>には、<ruby>題名<rt>だいめい</rt></ruby>・<ruby>学年<rt>がくねん</rt></ruby>・クラス・<ruby>名前<rt>なまえ</rt></ruby>・<ruby>本文<rt>ほんぶん</rt></ruby>と、<ruby>先生<rt>せんせい</rt></ruby>の <ruby>赤<rt>あか</rt></ruby>ペンが <ruby>入<rt>はい</rt></ruby>って います。<ruby>写真<rt>しゃしん</rt></ruby>や <ruby>音<rt>おと</rt></ruby>は <ruby>入<rt>はい</rt></ruby>りません。
+### 児童のファイルを読みこむ・赤ペンをファイルで渡す（先生向け）
 
-### 添削したものをファイルで児童に渡す（先生向け）
+先生用の「設定」の下にある「控え・児童のファイルを読みこむ」を押して、児童のファイルを選んでください。何人分でも一度に選べます。読みこんだ作品は、一覧の「提出」に並びます。
 
-先生モードで作文を選び、上に並ぶ下向きの矢印を押すと、添削込みのファイルとして書き出せます。ファイルの名前は「名前_添削済.json」になります。
-
-このファイルを共有フォルダなどで児童に渡し、児童の画面の「開く」から「ファイルから読み込む」で取りこんでもらえば、通信が使えない環境でも添削を届けられます。
-
-学級の端末を入れ替えるときや、年度の終わりに作文を残しておきたいときにも同じ手が使えます。1人分ずつの書き出しになるので、まとめて残したいときは印刷のほうが早いこともあります。
+赤ペンを入れたら、作品の右上の点が3つ並んだしるしから「児童に渡すファイルにする」を選びます。「名前_題名_赤ペン.json」というファイルができるので、児童に渡して「ファイルを 開く」で読みこませてください。
 
 【！】覚えておいていただきたいこと:
 
-- 児童が読みこんだファイルは、その端末の「開く」の一覧にも並びます
-- 読みこんでも、先生の名簿には自動では届きません。届けるには、児童が接続してから「提出」を押す必要があります
-- ファイルの中身は文字だけなので、共有フォルダやメールでそのまま渡せます
+- ファイルにする前に「再提出で返す」か「完了にする」を押しておくと、児童の画面でも、返ってきた作品として開きます
+- ファイルには、児童の名前と作文がそのまま入っています。置き場所は、学校のきまりに合わせてください
 
-## <ruby>作文<rt>さくぶん</rt></ruby>が どこに <ruby>保存<rt>ほぞん</rt></ruby>されるか、いつ <ruby>消<rt>き</rt></ruby>えてしまうか
+### 作品の控えをとる・もどす（先生向け）
 
-この アプリは、<ruby>書<rt>か</rt></ruby>いた ものを インターネットの <ruby>先<rt>さき</rt></ruby>へ <ruby>送<rt>おく</rt></ruby>りません。どこに <ruby>入<rt>はい</rt></ruby>っているのかを <ruby>知<rt>し</rt></ruby>っておくと、こまった ときに あわてずに すみます。
+届いた作品は、先生の端末のブラウザの中だけにあります。端末の入れかえや故障に備えて、学期の終わりなどに控えをとってください。
 
-### データは この <ruby>端末<rt>たんまつ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>だけに ある
+控えをとる手順:
 
-<ruby>作文<rt>さくぶん</rt></ruby>も、<ruby>用紙<rt>ようし</rt></ruby>の <ruby>設定<rt>せってい</rt></ruby>も、いま <ruby>開<rt>ひら</rt></ruby>いている ブラウザの <ruby>中<rt>なか</rt></ruby>に <ruby>保存<rt>ほぞん</rt></ruby>されます。<ruby>学校<rt>がっこう</rt></ruby>の サーバーにも、どこかの <ruby>会社<rt>かいしゃ</rt></ruby>の サーバーにも <ruby>送<rt>おく</rt></ruby>られません。
+1. 先生用の画面で「設定」を押してください。
+2. 下の「控えをファイルにとる」を押してください。「原稿用紙Pro_控え_日付.json」というファイルができます。
 
-<ruby>先生<rt>せんせい</rt></ruby>に <ruby>提出<rt>ていしゅつ</rt></ruby>した ときだけ、<ruby>先生<rt>せんせい</rt></ruby>の <ruby>端末<rt>たんまつ</rt></ruby>へ ちょくせつ <ruby>送<rt>おく</rt></ruby>られます。そこでも、<ruby>先生<rt>せんせい</rt></ruby>の ブラウザの <ruby>中<rt>なか</rt></ruby>に とどまります。
+戻すときは、同じところの「控え・児童のファイルを読みこむ」で、そのファイルを選びます。別の端末に移すときも同じです。いまある作品は消えません。同じ作品があるときは、新しいほうが残ります。
 
-### <ruby>消<rt>き</rt></ruby>えてしまうのは こんな とき
+## <ruby>書<rt>か</rt></ruby>いた ものが <ruby>保存<rt>ほぞん</rt></ruby>される ところと、<ruby>消<rt>き</rt></ruby>えてしまう とき
 
-<ruby>下<rt>した</rt></ruby>の どれかを すると、<ruby>書<rt>か</rt></ruby>いた ものが <ruby>読<rt>よ</rt></ruby>めなく なります。<ruby>大事<rt>だいじ</rt></ruby>な <ruby>作文<rt>さくぶん</rt></ruby>は、<ruby>先<rt>さき</rt></ruby>に <ruby>印刷<rt>いんさつ</rt></ruby>するか、ファイルに して のこして ください。
+<ruby>書<rt>か</rt></ruby>いた <ruby>作文<rt>さくぶん</rt></ruby>は、<ruby>自分<rt>じぶん</rt></ruby>の <ruby>端末<rt>たんまつ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>に あります。どこに あるかを <ruby>知<rt>し</rt></ruby>っておくと、<ruby>消<rt>き</rt></ruby>えて こまることが へります。
 
-- ブラウザの「<ruby>閲覧履歴<rt>えつらんりれき</rt></ruby>・サイトデータの <ruby>削除<rt>さくじょ</rt></ruby>」を した とき
-- <ruby>別<rt>べつ</rt></ruby>の <ruby>端末<rt>たんまつ</rt></ruby>や、<ruby>別<rt>べつ</rt></ruby>の ブラウザ、シークレット ウィンドウで <ruby>開<rt>ひら</rt></ruby>いた とき
-- <ruby>端末<rt>たんまつ</rt></ruby>を さいしょの <ruby>状態<rt>じょうたい</rt></ruby>に もどした とき
-- <ruby>同<rt>おな</rt></ruby>じ <ruby>端末<rt>たんまつ</rt></ruby>で、ほかの <ruby>人<rt>ひと</rt></ruby>の アカウントに <ruby>切<rt>き</rt></ruby>りかえた とき
+### <ruby>書<rt>か</rt></ruby>いた ものは、この <ruby>端末<rt>たんまつ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>だけに ある
 
-「この<ruby>端末<rt>たんまつ</rt></ruby>に<ruby>保存<rt>ほぞん</rt></ruby>できませんでした」と <ruby>出<rt>で</rt></ruby>た ときは、<ruby>保存<rt>ほぞん</rt></ruby>できる <ruby>場所<rt>ばしょ</rt></ruby>が いっぱいか、シークレット ウィンドウで <ruby>開<rt>ひら</rt></ruby>いて います。いらない データを <ruby>消<rt>け</rt></ruby>すか、ふつうの ウィンドウで <ruby>開<rt>ひら</rt></ruby>き<ruby>直<rt>なお</rt></ruby>して ください。
+<ruby>作文<rt>さくぶん</rt></ruby>も <ruby>設定<rt>せってい</rt></ruby>も、いま つかっている ブラウザの <ruby>中<rt>なか</rt></ruby>に <ruby>保存<rt>ほぞん</rt></ruby>されます。インターネットの どこかに あずける ことは ありません。<ruby>先生<rt>せんせい</rt></ruby>と つないだときだけ、<ruby>先生<rt>せんせい</rt></ruby>の <ruby>端末<rt>たんまつ</rt></ruby>に <ruby>送<rt>おく</rt></ruby>られます。
 
-### 端末に何が保存されるか（先生向け）
+つぎの ときは、<ruby>作文<rt>さくぶん</rt></ruby>が <ruby>見<rt>み</rt></ruby>えなく なったり <ruby>消<rt>き</rt></ruby>えたり します。
 
-ブラウザの localStorage に保存されるのは、次のものです。いずれも外部には送信されません。
+- ほかの <ruby>端末<rt>たんまつ</rt></ruby>や、ほかの ブラウザで <ruby>開<rt>ひら</rt></ruby>いたとき。もとの <ruby>端末<rt>たんまつ</rt></ruby>で <ruby>開<rt>ひら</rt></ruby>けば、のこっています
+- ブラウザの「<ruby>閲覧履歴<rt>えつらんりれき</rt></ruby>データの <ruby>削除<rt>さくじょ</rt></ruby>」で、サイトの データまで <ruby>消<rt>け</rt></ruby>したとき
+- シークレット ウィンドウで <ruby>書<rt>か</rt></ruby>いて、<ruby>閉<rt>と</rt></ruby>じたとき
+- <ruby>端末<rt>たんまつ</rt></ruby>を はじめの じょうたいに もどしたとき
 
-- 先生が受け取った提出データ（名簿の中身）
-- 児童が保存した作品と、書きかけの自動保存
-- 児童の端末を見分けるための番号（再接続したときに自動で返却するために使います）
-- 用紙のマス目と禁則処理の設定
-- 返却通知の既読状態
-- 先生モードのパスワード（そのままの文字ではなく、元に戻せない形にしたものだけ）
+【！！】<ruby>最重要注意事項<rt>さいじゅうようちゅういじこう</rt></ruby>:
 
-このほかに、AI添削の準備をした端末には AI の部品（約76MB）が残ります。部品の中に、作文や名前は入っていません。先生用設定の「この端末から消す」で消せます。
+- <ruby>消<rt>き</rt></ruby>えた <ruby>作文<rt>さくぶん</rt></ruby>は、もどせません。<ruby>大事<rt>だいじ</rt></ruby>な <ruby>作文<rt>さくぶん</rt></ruby>は、<ruby>提出<rt>ていしゅつ</rt></ruby>するか、ファイルに するか、<ruby>印刷<rt>いんさつ</rt></ruby>して のこしてください
+
+### 端末に残るものと、外とのやりとり（先生向け）
+
+ブラウザの中（localStorage）に残るのは、次のものです。
+
+- 児童の端末 … 書いた作品、前の文、用紙などの設定、端末を見分けるための番号
+- 先生の端末 … 届いた作品と赤ペン、加えたいつもの言葉、最後に配ったお題、パスワード（元に戻せない形にしたもの）
+- AI を準備した端末 … AI の部品（約76MB）。作文や名前は入っていません
+
+外とやりとりするのは、アプリを開くとき、AI の部品を取りこむとき、先生と児童の端末をつなぐときだけです。つなぐときは、おたがいの端末を引き合わせるために、外のサーバー（PeerJS）を使います。作文は暗号にして端末どうしでやりとりし、そのサーバーには残りません。
 
 ## うまく いかない とき
 
-こまった ときは、まず この <ruby>章<rt>しょう</rt></ruby>で <ruby>同<rt>おな</rt></ruby>じ <ruby>症状<rt>しょうじょう</rt></ruby>を さがして ください。<ruby>画面<rt>がめん</rt></ruby>に <ruby>出<rt>で</rt></ruby>ている <ruby>言葉<rt>ことば</rt></ruby>を そのまま さがすと <ruby>見<rt>み</rt></ruby>つかります。
+こまったときは、<ruby>画面<rt>がめん</rt></ruby>に <ruby>出<rt>で</rt></ruby>ている <ruby>言葉<rt>ことば</rt></ruby>を この <ruby>章<rt>しょう</rt></ruby>で さがしてください。<ruby>書<rt>か</rt></ruby>いた ものは <ruby>端末<rt>たんまつ</rt></ruby>に のこっているので、あわてなくて だいじょうぶです。
 
-### <ruby>先生<rt>せんせい</rt></ruby>と つながらない とき
+### <ruby>先生<rt>せんせい</rt></ruby>と つながらないとき・<ruby>提出<rt>ていしゅつ</rt></ruby>できないとき
 
-<ruby>下<rt>した</rt></ruby>のような しらせが <ruby>出<rt>で</rt></ruby>た ときは、<ruby>次<rt>つぎ</rt></ruby>のように して ください。
+<ruby>画面<rt>がめん</rt></ruby>に <ruby>出<rt>で</rt></ruby>ている <ruby>言葉<rt>ことば</rt></ruby>で、することが かわります。
 
-- 「せんせいが みつかりません」… あいことばの <ruby>打<rt>う</rt></ruby>ちまちがえか、<ruby>先生<rt>せんせい</rt></ruby>が まだ <ruby>通信<rt>つうしん</rt></ruby>ルームを <ruby>始<rt>はじ</rt></ruby>めて いません。<ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>の あいことばを もう <ruby>一度<rt>いちど</rt></ruby> たしかめて ください
-- 「せつぞくエラーが はっせい しました」… <ruby>学校<rt>がっこう</rt></ruby>の ネットワークが この <ruby>通信<rt>つうしん</rt></ruby>を とめて いる ことが あります。<ruby>先生<rt>せんせい</rt></ruby>に <ruby>知<rt>し</rt></ruby>らせて ください
-- <ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>で「<ruby>通信<rt>つうしん</rt></ruby>サーバーに<ruby>接続<rt>せつぞく</rt></ruby>できませんでした」… インターネットに つながって いるかを たしかめて、もう <ruby>一度<rt>いちど</rt></ruby>「<ruby>通信<rt>つうしん</rt></ruby>ルームを<ruby>開始<rt>かいし</rt></ruby>」を おして ください
+- 「<ruby>先生<rt>せんせい</rt></ruby>の<ruby>画面<rt>がめん</rt></ruby>が <ruby>見<rt>み</rt></ruby>つかりません」… あいことばが ちがうか、<ruby>先生<rt>せんせい</rt></ruby>が まだ <ruby>部屋<rt>へや</rt></ruby>を <ruby>開<rt>ひら</rt></ruby>いていません。<ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>を <ruby>見<rt>み</rt></ruby>て、もう<ruby>一度<rt>いちど</rt></ruby> <ruby>入<rt>い</rt></ruby>れてください
+- 「<ruby>返事<rt>へんじ</rt></ruby>が ありません」… <ruby>学校<rt>がっこう</rt></ruby>の ネットワークが とめているのかも しれません。<ruby>先生<rt>せんせい</rt></ruby>に <ruby>知<rt>し</rt></ruby>らせてください
+- 「インターネットに つながっていないようです」… Wi-Fiに つながっているか たしかめてください
+- 「<ruby>先生<rt>せんせい</rt></ruby>との つながりが <ruby>切<rt>き</rt></ruby>れました」… もう<ruby>一度<rt>いちど</rt></ruby>「<ruby>先生<rt>せんせい</rt></ruby>と つなぐ」を おして、あいことばを <ruby>入<rt>い</rt></ruby>れてください
+- 「<ruby>名前<rt>なまえ</rt></ruby>を <ruby>書<rt>か</rt></ruby>いてから <ruby>提出<rt>ていしゅつ</rt></ruby>しよう」… <ruby>名前<rt>なまえ</rt></ruby>の らんに <ruby>名前<rt>なまえ</rt></ruby>を <ruby>入<rt>い</rt></ruby>れてください
+- 「<ruby>先生<rt>せんせい</rt></ruby>から <ruby>返事<rt>へんじ</rt></ruby>が ありません」… まだ とどいていません。<ruby>少<rt>すこ</rt></ruby>し まってから、もう<ruby>一度<rt>いちど</rt></ruby>「<ruby>提出<rt>ていしゅつ</rt></ruby>する」を おしてください
 
-![せんせいが みつかりませんの知らせ](images/45-error-not-found.png)
+![先生の画面が見つからないときの知らせ](images/58-error.webp)
 
-<ruby>画面<rt>がめん</rt></ruby>の <ruby>下<rt>した</rt></ruby>に <ruby>赤<rt>あか</rt></ruby>い <ruby>帯<rt>おび</rt></ruby>で <ruby>出<rt>で</rt></ruby>ます。
+<ruby>赤<rt>あか</rt></ruby>い わくの <ruby>中<rt>なか</rt></ruby>に、することが <ruby>書<rt>か</rt></ruby>いてあります。
 
-### <ruby>提出<rt>ていしゅつ</rt></ruby>できない とき・<ruby>直<rt>なお</rt></ruby>せない とき
+どうしても つながらないときは、「ファイルに する」を つかって、<ruby>先生<rt>せんせい</rt></ruby>に ファイルで わたしてください。
 
-- 「なまえを かいてから ていしゅつ してください」… <ruby>名前<rt>なまえ</rt></ruby>の らんが からです。<ruby>入<rt>い</rt></ruby>れてから もう <ruby>一度<rt>いちど</rt></ruby> おして ください
-- 「せんせいと せつぞく されていないため ていしゅつ できません」… <ruby>先<rt>さき</rt></ruby>に「<ruby>先生<rt>せんせい</rt></ruby>と<ruby>接続<rt>せつぞく</rt></ruby>」から つないで ください
-- 「<ruby>提出済<rt>ていしゅつずみ</rt></ruby>のため<ruby>編集不可<rt>へんしゅうふか</rt></ruby>」… <ruby>先生<rt>せんせい</rt></ruby>が <ruby>見<rt>み</rt></ruby>ている ところです。「<ruby>再提出<rt>さいていしゅつ</rt></ruby>」に して もらうと また <ruby>書<rt>か</rt></ruby>けます
-- <ruby>書<rt>か</rt></ruby>いて いるのに <ruby>先生<rt>せんせい</rt></ruby>の <ruby>名簿<rt>めいぼ</rt></ruby>に <ruby>出<rt>で</rt></ruby>てこない… そういう つくりです。<ruby>名簿<rt>めいぼ</rt></ruby>に ならぶのは「<ruby>提出<rt>ていしゅつ</rt></ruby>」を おしてからです
-- <ruby>添削<rt>てんさく</rt></ruby>した のに <ruby>児童<rt>じどう</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>に <ruby>出<rt>で</rt></ruby>ない… その <ruby>児童<rt>じどう</rt></ruby>が <ruby>切<rt>き</rt></ruby>れて います。<ruby>次<rt>つぎ</rt></ruby>に つないだ ときに <ruby>自動<rt>じどう</rt></ruby>で とどきます
+### <ruby>書<rt>か</rt></ruby>く <ruby>画面<rt>がめん</rt></ruby>や <ruby>印刷<rt>いんさつ</rt></ruby>が おかしいとき
 
-### <ruby>画面<rt>がめん</rt></ruby>や <ruby>印刷<rt>いんさつ</rt></ruby>が おもった とおりに ならない とき
+- <ruby>書<rt>か</rt></ruby>けない … <ruby>提出<rt>ていしゅつ</rt></ruby>した あとは <ruby>書<rt>か</rt></ruby>けません。「<ruby>提出<rt>ていしゅつ</rt></ruby>を <ruby>取<rt>と</rt></ruby>り<ruby>消<rt>け</rt></ruby>す」を おすと、また <ruby>書<rt>か</rt></ruby>けます。「<ruby>完了<rt>かんりょう</rt></ruby>」の <ruby>作文<rt>さくぶん</rt></ruby>は「コピーして <ruby>新<rt>あたら</rt></ruby>しく <ruby>書<rt>か</rt></ruby>く」で つづきを <ruby>書<rt>か</rt></ruby>きます
+- <ruby>前<rt>まえ</rt></ruby>の <ruby>作文<rt>さくぶん</rt></ruby>が <ruby>見<rt>み</rt></ruby>つからない … 「<ruby>作品<rt>さくひん</rt></ruby>」の <ruby>中<rt>なか</rt></ruby>と、「ごみ<ruby>箱<rt>ばこ</rt></ruby>」を <ruby>見<rt>み</rt></ruby>てください。ほかの <ruby>端末<rt>たんまつ</rt></ruby>で <ruby>書<rt>か</rt></ruby>いた ものは <ruby>出<rt>で</rt></ruby>てきません
+- <ruby>声<rt>こえ</rt></ruby>が <ruby>出<rt>で</rt></ruby>ない … <ruby>端末<rt>たんまつ</rt></ruby>の <ruby>音<rt>おと</rt></ruby>の <ruby>大<rt>おお</rt></ruby>きさを たしかめてください。「<ruby>読<rt>よ</rt></ruby>み<ruby>上<rt>あ</rt></ruby>げの<ruby>声<rt>こえ</rt></ruby>が <ruby>入<rt>はい</rt></ruby>っていません」と <ruby>出<rt>で</rt></ruby>る <ruby>端末<rt>たんまつ</rt></ruby>では、つかえません
+- <ruby>用紙<rt>ようし</rt></ruby>の マスの <ruby>数<rt>かず</rt></ruby>を かえられない … <ruby>先生<rt>せんせい</rt></ruby>が <ruby>用紙<rt>ようし</rt></ruby>を <ruby>配<rt>くば</rt></ruby>っています
+- <ruby>印刷<rt>いんさつ</rt></ruby>で <ruby>線<rt>せん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ない、2まいに <ruby>分<rt>わ</rt></ruby>かれる … <ruby>印刷<rt>いんさつ</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>で、<ruby>用紙<rt>ようし</rt></ruby>を「A4」、<ruby>向<rt>む</rt></ruby>きを「<ruby>横<rt>よこ</rt></ruby>」、<ruby>余白<rt>よはく</rt></ruby>を「なし」、<ruby>倍率<rt>ばいりつ</rt></ruby>を「100」に してください
+- 「この<ruby>端末<rt>たんまつ</rt></ruby>に しまえませんでした」… <ruby>保存<rt>ほぞん</rt></ruby>する ところが いっぱいです。いらない <ruby>作文<rt>さくぶん</rt></ruby>を ごみ<ruby>箱<rt>ばこ</rt></ruby>に <ruby>入<rt>い</rt></ruby>れて、「ごみ<ruby>箱<rt>ばこ</rt></ruby>を からに する」を おしてください
+- <ruby>直<rt>なお</rt></ruby>した はずの ところが <ruby>古<rt>ふる</rt></ruby>い ままに <ruby>見<rt>み</rt></ruby>える … <ruby>黒<rt>くろ</rt></ruby>い <ruby>帯<rt>おび</rt></ruby>の「さいしんに する」を おすか、アプリを <ruby>閉<rt>と</rt></ruby>じて <ruby>開<rt>ひら</rt></ruby>き<ruby>直<rt>なお</rt></ruby>してください
 
-- <ruby>印刷<rt>いんさつ</rt></ruby>すると <ruby>線<rt>せん</rt></ruby>が <ruby>出<rt>で</rt></ruby>ない、2 <ruby>枚<rt>まい</rt></ruby>に <ruby>分<rt>わ</rt></ruby>かれる… ブラウザの <ruby>設定<rt>せってい</rt></ruby>を A4・<ruby>横<rt>よこ</rt></ruby>・<ruby>余白<rt>よはく</rt></ruby>なし・<ruby>背景<rt>はいけい</rt></ruby>の グラフィックあり に して ください
-- <ruby>用紙<rt>ようし</rt></ruby>の マスの <ruby>数<rt>かず</rt></ruby>を かえたい のに <ruby>設定<rt>せってい</rt></ruby>に ない… <ruby>先生<rt>せんせい</rt></ruby>モードの <ruby>歯車<rt>はぐるま</rt></ruby>は「<ruby>先生用<rt>せんせいよう</rt></ruby><ruby>設定<rt>せってい</rt></ruby>」です。<ruby>児童<rt>じどう</rt></ruby>モードに もどってから <ruby>歯車<rt>はぐるま</rt></ruby>を おして ください
-- 「<ruby>追加<rt>ついか</rt></ruby>」の ボタンが <ruby>出<rt>で</rt></ruby>てこない… すでに <ruby>入<rt>い</rt></ruby>れて あるか、その ブラウザが <ruby>対応<rt>たいおう</rt></ruby>して いません。iPad の Safari では いつでも <ruby>出<rt>で</rt></ruby>ます
-- <ruby>直<rt>なお</rt></ruby>した はずなのに <ruby>古<rt>ふる</rt></ruby>い <ruby>画面<rt>がめん</rt></ruby>が <ruby>出<rt>で</rt></ruby>る… <ruby>黒<rt>くろ</rt></ruby>い <ruby>帯<rt>おび</rt></ruby>の「さいしんに する」を おすか、アプリを <ruby>一度<rt>いちど</rt></ruby> <ruby>閉<rt>と</rt></ruby>じて <ruby>開<rt>ひら</rt></ruby>き<ruby>直<rt>なお</rt></ruby>して ください
-- <ruby>先生<rt>せんせい</rt></ruby>の <ruby>画面<rt>がめん</rt></ruby>で AI <ruby>添削<rt>てんさく</rt></ruby>の <ruby>提案<rt>ていあん</rt></ruby>が <ruby>少<rt>すく</rt></ruby>ない… <ruby>端末<rt>たんまつ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>で <ruby>動<rt>うご</rt></ruby>く <ruby>小<rt>ちい</rt></ruby>さな AI なので、<ruby>見<rt>み</rt></ruby>のがす ことが あります。<ruby>手<rt>て</rt></ruby>で おぎなって ください
-- <ruby>前<rt>まえ</rt></ruby>に <ruby>書<rt>か</rt></ruby>いた <ruby>作文<rt>さくぶん</rt></ruby>が <ruby>消<rt>き</rt></ruby>えた… <ruby>別<rt>べつ</rt></ruby>の <ruby>端末<rt>たんまつ</rt></ruby>や <ruby>別<rt>べつ</rt></ruby>の ブラウザで <ruby>開<rt>ひら</rt></ruby>いて いないか たしかめて ください
+### 先生用の画面で困ったとき（先生向け）
 
-### それでも なおらない ときは
+- 「部屋を開けませんでした」と出る … インターネットにつながっているかをたしかめて、もう一度「部屋を開く」を押してください。ほかのページは開くのに部屋だけ開けないときは、学校のネットワークが止めていることがあります。情報の担当の先生に相談してください
+- 児童が「つながっています」になっているのに、作品が出てこない … 一覧の「書いている」か「すべて」を見てください。「提出」に出るのは、児童が「提出する」を押してからです
+- 返したのに児童に届かない … 児童の端末がつながっていません。次につながったときに、自動で届きます
+- AI添削が動かない … 「このブラウザでは AI を動かせません」と出たら、Chrome・Edge・Safari を新しくするか、シークレットではないふつうのウィンドウで開き直してください
+- AI が途中で止まる … ほかのタブやアプリを閉じて、もう一度押してください。動かなくても、赤ペンは手で入れられます
+- パスワードを忘れた … もとのパスワードを調べることはできません。ブラウザでこのサイトのデータを消すとパスワードもなくなりますが、この端末にある作品も全部消えます。控えがあるときだけにしてください
 
-まず、この アプリを <ruby>教<rt>おし</rt></ruby>えてくれた <ruby>先生<rt>せんせい</rt></ruby>や、<ruby>学校<rt>がっこう</rt></ruby>の <ruby>情報<rt>じょうほう</rt></ruby>の <ruby>係<rt>かかり</rt></ruby>の <ruby>先生<rt>せんせい</rt></ruby>に きいて ください。<ruby>同<rt>おな</rt></ruby>じ <ruby>端末<rt>たんまつ</rt></ruby>と <ruby>同<rt>おな</rt></ruby>じ ネットワークを <ruby>知<rt>し</rt></ruby>っている <ruby>人<rt>ひと</rt></ruby>が、いちばん <ruby>早<rt>はや</rt></ruby>く <ruby>解決<rt>かいけつ</rt></ruby>できます。
+### それでも なおらないときは
 
-それでも <ruby>分<rt>わ</rt></ruby>からない ときは、この ページの いちばん <ruby>下<rt>した</rt></ruby>に ある <ruby>問<rt>と</rt></ruby>い<ruby>合<rt>あ</rt></ruby>わせ<ruby>先<rt>さき</rt></ruby>から <ruby>知<rt>し</rt></ruby>らせて ください。その ときは、どの <ruby>端末<rt>たんまつ</rt></ruby>で、どの ボタンを おしたら、<ruby>画面<rt>がめん</rt></ruby>に <ruby>何<rt>なに</rt></ruby>と <ruby>出<rt>で</rt></ruby>たかを つけて もらえると <ruby>助<rt>たす</rt></ruby>かります。
+まず、この アプリを <ruby>教<rt>おし</rt></ruby>えてくれた <ruby>先生<rt>せんせい</rt></ruby>か、<ruby>学校<rt>がっこう</rt></ruby>の <ruby>情報<rt>じょうほう</rt></ruby>の <ruby>担当<rt>たんとう</rt></ruby>の <ruby>先生<rt>せんせい</rt></ruby>に <ruby>聞<rt>き</rt></ruby>いてください。<ruby>同<rt>おな</rt></ruby>じ <ruby>端末<rt>たんまつ</rt></ruby>と <ruby>同<rt>おな</rt></ruby>じ ネットワークを <ruby>知<rt>し</rt></ruby>っている <ruby>人<rt>ひと</rt></ruby>が、いちばん <ruby>早<rt>はや</rt></ruby>く なおせます。
+
+それでも わからないときは、この ページの いちばん <ruby>下<rt>した</rt></ruby>に ある <ruby>問<rt>と</rt></ruby>い<ruby>合<rt>あ</rt></ruby>わせ<ruby>先<rt>さき</rt></ruby>から <ruby>知<rt>し</rt></ruby>らせてください。どの <ruby>端末<rt>たんまつ</rt></ruby>で、どの ボタンを おしたら、<ruby>何<rt>なん</rt></ruby>と <ruby>出<rt>で</rt></ruby>たかを <ruby>書<rt>か</rt></ruby>いてもらえると <ruby>助<rt>たす</rt></ruby>かります。

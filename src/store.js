@@ -111,6 +111,8 @@ export const safeParse = (raw, fallback) => {
 //                  位置は baseText の中の位置。いまの本文に合わせるのは text.js の marksOf
 //   returnedText  … 前に返したときの本文。baseText と同じなら持たない（同じ文を 2 つしまわない）
 //   teacherAt     … 先生が最後にさわった時刻。児童の端末が、新しい赤ペンを持っているかを、これで比べる
+//   updatedTimestamp … 児童が文を書いた時刻（前の版では、先生が赤ペンを入れた時刻のこともある）
+//   clientId      … 書いた端末の番号      sourceId … 先生の一覧で番号をつけ直した作品の、もとの番号（sync.js の claim）
 export const normalizeDraft = (raw) => {
     const d = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
     const str = (v) => (typeof v === 'string' ? v : '');
@@ -131,7 +133,7 @@ export const normalizeDraft = (raw) => {
     if (memo && (memo.a || memo.b || memo.c)) out.memo = memo; else delete out.memo;
     if (d.paper && typeof d.paper === 'object') out.paper = paperOf(d.paper); else delete out.paper;
     for (const k of ['deletedAt', 'returnedAt', 'teacherAt', 'gotAt', 'updatedTimestamp']) if (typeof out[k] !== 'number') delete out[k];
-    if (typeof out.returnedText !== 'string') delete out.returnedText;
+    for (const k of ['returnedText', 'clientId', 'sourceId']) if (typeof out[k] !== 'string') delete out[k];
     return out;
 };
 
@@ -178,7 +180,6 @@ export const normalizeClassInfo = (raw) => {
 /* ---- 端末への出し入れ。保存領域がいっぱいのときや、プライベートウィンドウでは、しまえないことがある ---- */
 export const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } };
 export const load = (key, fallback) => { try { return safeParse(localStorage.getItem(key), fallback); } catch (e) { return fallback; } };
-export const loadDrafts = (key) => { const raw = load(key, []); return Array.isArray(raw) ? raw.map(normalizeDraft) : []; };
 /** このタブだけで覚えておくもの（value が null なら忘れる） */
 export const tabSet = (key, value) => { try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value); } catch (e) { /* 使えない環境では、開き直すと忘れるだけ */ } };
 export const tabGet = (key) => { try { return sessionStorage.getItem(key); } catch (e) { return null; } };

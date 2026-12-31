@@ -6,6 +6,7 @@
 //   画面を持たないもの（tests/ から確かめられる）
 //     store.js   端末にしまうものの形      room.js     あいことば
 //     text.js    原稿用紙の組み方          sync.js     先生と児童の食いちがいの合わせ方
+//     shelf.js   作品の一覧のしまい方（2 つのタブで開いていても、消えないように）
 //     check.js   自分で見なおす手がかり    words.js    ことばの引き出し
 //     samples.js おためし用の作品          peer.js     つなぐ・つなぎ直す
 //   画面
@@ -34,7 +35,7 @@ function App() {
         try { id = localStorage.getItem(CLIENT_ID_KEY); if (!id) { id = uuid(); localStorage.setItem(CLIENT_ID_KEY, id); } } catch (e) { id = id || uuid(); }
         return id;
     });
-    const toastId = useRef(0), printTarget = useRef({}), printing = useRef(false), modeNow = useRef(mode); modeNow.current = mode;
+    const toastId = useRef(0), printTarget = useRef({}), printing = useRef(false), asked = useRef(false), modeNow = useRef(mode); modeNow.current = mode;
 
     const toast = useCallback((message, type = 'success', act) => setToast({ id: ++toastId.current, message, type, act }), []);
     useEffect(() => { save(SETTINGS_KEY, settings); }, [settings]);
@@ -70,15 +71,20 @@ function App() {
         ReactDOM.flushSync(() => setJob(next));
         // 書体は、使う字のぶんだけあとから届く。そろう前に印刷すると、紙だけ別の書体になる
         const text = next.drafts.map(d => d.title + d.class + d.name + d.content).join('').slice(0, 20000);
+        asked.current = true;
         try { await Promise.race([Promise.all([document.fonts.load('16px "Shippori Mincho"', text), document.fonts.load('16px "Zen Maru Gothic"', text)]), new Promise(r => setTimeout(r, 3000))]); } catch (e) { /* 控えの書体で印刷する */ }
         window.print();
         setTimeout(() => { printing.current = false; }, 500);
     }, []);
     useEffect(() => {
-        // メニューや Ctrl + P から印刷したとき
-        const on = () => { if (printing.current) return; const make = printTarget.current[modeNow.current]; ReactDOM.flushSync(() => setJob(make ? make() : null)); };
+        // メニューや Ctrl + P から印刷したときは、いま開いている作品を刷る。
+        // iPad の Safari は、print() からもどったあとで印刷の用意（beforeprint）を始めることがある。
+        // こちらで用意した紙を、そこで作り直さないように、つぎに画面をさわるまで覚えておく
+        const on = () => { if (asked.current) return; const make = printTarget.current[modeNow.current]; ReactDOM.flushSync(() => setJob(make ? make() : null)); };
+        const touched = () => { if (!printing.current) asked.current = false; }, TOUCH = ['pointerdown', 'pointermove', 'keydown'];
         window.addEventListener('beforeprint', on);
-        return () => window.removeEventListener('beforeprint', on);
+        for (const e of TOUCH) window.addEventListener(e, touched, true);
+        return () => { window.removeEventListener('beforeprint', on); for (const e of TOUCH) window.removeEventListener(e, touched, true); };
     }, []);
 
     const shared = { settings, setSettings, toast, print, printTarget };

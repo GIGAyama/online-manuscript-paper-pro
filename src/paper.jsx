@@ -1,20 +1,20 @@
 /* paper.jsx — 原稿用紙そのもの（画面・くらべる表示・印刷）。升目の形と色は tools/extra.css。 */
-const SEP = '\u0001', SUB = '\u0002';
+const SEP = '\u0001', SUB = '\u0002', OUT = '\u0003';
 const NONE = [];
 
 /* 1 行（20 マス）。字も印も、文字列にして受けとる。変わらない行は描き直さないので、長い作文でも打つのが重くならない。
-     text  … マスの字を SEP でつないだもの（同じマスに入る「。」は、SUB のあと）。20 マスより多いぶんは、マスの外に出す
+     text  … マスの字を SEP でつないだもの（同じマスに小さく入れる「。」は SUB のあと、マスの外に出す字は OUT のあと）
      flags … マスごとのクラス名と、赤ペンの番号（'m m-fix|3'）を , でつないだもの */
 const PaperLine = memo(({ l, text, flags, chars }) => {
     const c = text ? text.split(SEP) : NONE, f = flags ? flags.split(',') : NONE;
     const cells = [];
     for (let r = 0; r < chars; r++) {
-        const [ch, tail] = (c[r] || '').split(SUB), [cls, no] = (f[r] || '').split('|');
+        const [body, out] = (c[r] || '').split(OUT), [ch, tail] = body.split(SUB), [cls, no] = (f[r] || '').split('|');
         cells.push(
             <div key={r} className={cls ? `gc ${cls}` : 'gc'} data-p={`${l}:${r}`}>
                 {ch && <span className={ch.length > 1 && /[、。！？」』）]/.test(ch) ? 'two' : undefined}>{ch}</span>}
                 {tail && <span className="tail">{tail}</span>}
-                {r === chars - 1 && c.length > chars && <span className="out">{c.slice(chars).join('')}</span>}
+                {out && <span className="out">{out}</span>}
                 {no && <b className="mno">{no}</b>}
             </div>
         );
@@ -22,25 +22,24 @@ const PaperLine = memo(({ l, text, flags, chars }) => {
     return <div className="gl">{cells}</div>;
 });
 
-const lineText = (line) => line.map(x => upright(x.c) + (x.tail ? SUB + x.tail : '')).join(SEP).replace(/\u0001+$/, '');
+const lineText = (line) => line.map(x => upright(x.c) + (x.tail ? (x.out ? OUT : SUB) + x.tail : '')).join(SEP).replace(/\u0001+$/, '');
 /** 行ごとの flags。marks … text.js の marksOf の結果。pick … えらんでいる範囲 [a, z)。on … 開いている赤ペンの id。
- *  番号は、その赤ペンが見えている、はじめのマスにつける（ほかの赤ペンと重なって、始まりがかくれることがある） */
+ *  番号は、その赤ペンの色が見えている、はじめのマスにつける。ほかの赤ペンにかくれて見えないものも、はじめのマスに番号だけは出す（同じ言葉に 2 つつけたときなど） */
 const flagsOf = (lines, marks, pick, on, showDone) => {
     if (!marks.length && !pick) return NONE;
-    const seen = new Set();
+    const tops = new Map(), nos = new Map(), left = new Map(marks.filter(m => showDone || m.status !== 'resolved').map(m => [m.id, m]));
+    const label = (cell, m) => { nos.set(cell, [...(nos.get(cell) || NONE), m.no]); left.delete(m.id); };
+    for (const line of lines) for (const x of line) {
+        const m = x.idx === null ? null : correctionAt(marks, x, showDone, on);
+        if (m) { tops.set(x, m); if (left.has(m.id)) label(x, m); }
+    }
+    for (const m of Array.from(left.values())) for (const x of tops.keys()) if (m.start < endOf(x) && m.end > x.idx && m.end > m.start) { label(x, m); break; }
     return lines.map(line => {
-        let any = false;
         const out = line.map(x => {
-            if (x.idx === null) return '';
-            const m = marks.length ? correctionAt(marks, x.idx, showDone) : null;
-            const picked = pick && x.idx >= pick[0] && x.idx < pick[1];
-            if (!m && !picked) return '';
-            any = true;
-            const first = m && !seen.has(m.id);
-            if (first) seen.add(m.id);
-            return `${m ? `m m-${m.status === 'resolved' ? 'done' : m.kind}${m.id === on ? ' m-on' : ''}` : ''}${picked ? ' m-pick' : ''}${first ? `|${m.no || ''}` : ''}`;
+            const m = tops.get(x), picked = pick && x.idx !== null && x.idx < pick[1] && endOf(x) > pick[0];
+            return `${m ? `m m-${m.status === 'resolved' ? 'done' : m.kind}${m.id === on ? ' m-on' : ''}` : ''}${picked ? ' m-pick' : ''}${nos.has(x) ? `|${nos.get(x).sort((a, b) => a - b).join('・')}` : ''}`;
         });
-        return any ? out.join(',') : '';
+        return out.some(Boolean) ? out.join(',') : '';
     });
 };
 
@@ -109,39 +108,56 @@ const GenkoPaper = ({ draft, settings, marks = NONE, on = null, pick = null, car
     };
     const inText = (h) => h && h.cell && h.cell.idx !== null;
 
-    /* 先生が、なぞってえらぶ。指でもできるように Pointer Events を使う。よこの指の動きは、紙を送るのに使う（touch-action: pan-x） */
+    /* 先生が、なぞってえらぶ。指でもできるように Pointer Events を使う。
+       字の上では、よこの指の動きだけを、紙を送るのに使う（touch-action: pan-x）。大きくして下がはみ出しているときは、2 本の指か、字の無いマスで、上下に動かせる */
+    const fingers = useRef(new Map()), pan = useRef(null);
     const down = (e) => {
         if (!onPick || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        if (e.pointerType === 'touch') {
+            fingers.current.set(e.pointerId, e.clientY);
+            if (fingers.current.size > 1) { drop(); pan.current = { top: box.current.scrollTop, moved: 0 }; return; }
+        }
         const h = hit(e);
         if (!inText(h)) return;
         try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* 用紙の外へ出ても追えないだけ */ }
         dragRef.current = [h.cell, h.cell]; setDrag(dragRef.current);
     };
     const move = (e) => {
+        const f = fingers.current;
+        if (pan.current && f.has(e.pointerId)) {
+            pan.current.moved += (e.clientY - f.get(e.pointerId)) / f.size; f.set(e.pointerId, e.clientY);
+            box.current.scrollTop = pan.current.top - pan.current.moved;
+            return;
+        }
         if (!dragRef.current) return;
         const h = hit(e);
         if (inText(h) && h.cell !== dragRef.current[1]) { dragRef.current = [dragRef.current[0], h.cell]; setDrag(dragRef.current); }
     };
-    const up = () => {
+    const drop = () => { dragRef.current = null; setDrag(null); };
+    const lift = (e) => { fingers.current.delete(e.pointerId); if (!fingers.current.size) pan.current = null; };
+    /** おしたマスの赤ペン。いくつも重なっているときは、おすたびに、つぎのものへ進む */
+    const markOn = (cell) => { const all = marksAt(marks, cell, showDone); return all[(all.findIndex(m => m.id === on) + 1) % all.length] || null; };
+    const up = (e) => {
         const d = dragRef.current;
+        lift(e);
         if (!d) return;
-        dragRef.current = null; setDrag(null);
-        const m = d[0] === d[1] && correctionAt(marks, d[0].idx, showDone);
+        drop();
+        const m = d[0] === d[1] && markOn(d[0]);
         if (m && onMark) { onMark(m); return; }
         const [a, z] = d[0].idx <= d[1].idx ? d : [d[1], d[0]];
-        onPick(a.idx, z.idx + z.c.length + (z.tail ? z.tail.length : 0));
+        onPick(a.idx, endOf(z));
     };
-    const cancel = () => { dragRef.current = null; setDrag(null); };
+    const cancel = (e) => { lift(e); drop(); };
     const click = (e) => {
         if (onPick) return;
         const h = hit(e);
         if (!h) return;
-        const m = inText(h) && correctionAt(marks, h.cell.idx, showDone);
+        const m = inText(h) && markOn(h.cell);
         if (m && onMark) onMark(m);
         else if (onTap) onTap(h.l < layout.head ? 'title' : placeOf(layout, h.l, h.r, draft.content.length));
     };
 
-    const range = drag ? [Math.min(drag[0].idx, drag[1].idx), Math.max(drag[0].idx + drag[0].c.length, drag[1].idx + drag[1].c.length)] : pick;
+    const range = drag ? [Math.min(drag[0].idx, drag[1].idx), Math.max(endOf(drag[0]), endOf(drag[1]))] : pick;
     const flags = useMemo(() => flagsOf(layout.lines, marks, range, on, showDone), [layout, marks, range && range[0], range && range[1], on, showDone]);
     const pages = Math.max(1, Math.ceil(Math.max(layout.used, layout.head, spot && caret !== null ? spot.line + 1 : 0) / per));
     const caretAt = caret !== null && look === null ? spot : caret !== null ? cellOf(layout, caret, chars) : null;
@@ -181,13 +197,7 @@ const PaperPane = ({ children, tools, className = '', ...paper }) => {
 
 /** 前に返したときの文と、いまの文をくらべる */
 const DiffViewer = ({ before, now }) => {
-    const parts = useMemo(() => {
-        try {
-            const dmp = new window.diff_match_patch(), d = dmp.diff_main(before, now);
-            dmp.diff_cleanupSemantic(d);
-            return d;
-        } catch (e) { return [[0, now]]; }
-    }, [before, now]);
+    const parts = useMemo(() => { try { return diffTexts(before, now); } catch (e) { return [[0, now]]; } }, [before, now]);
     const box = useRef(null);
     return (
         <div className="absolute inset-0 flex flex-col bg-white">
@@ -230,7 +240,7 @@ const PaperChoice = ({ value, onChange, plain }) => {
                 {[[20, '20字 × 20行（400字）', '3年生から'], [15, '15字 × 16行（240字）', '1・2年生に']].map(([n, text, who]) => (
                     <label key={n} className={look(value.charsPerLine === n)}>
                         <input type="radio" name={`${name}c`} checked={value.charsPerLine === n} onChange={() => onChange({ charsPerLine: n })} className="w-5 h-5 accent-blue-700 shrink-0" />
-                        <span>{text}<span className="ml-2 text-sm font-normal text-slate-600">{who}</span></span>
+                        <span>{text}<span className="ml-2 text-sm font-normal text-slate-600 whitespace-nowrap">{who}</span></span>
                     </label>
                 ))}
             </fieldset>
@@ -270,7 +280,7 @@ const PrintWork = ({ draft, settings, opt, first = 1 }) => {
                 <div key={p} className="print-page font-genko">
                     <div className="print-grid">
                         <PrintHalf from={p * per + per / 2} lines={lines} chars={chars} flags={flags} />
-                        <div className="print-mid"><div><i></i><span className="font-bold">{upright((draft.title || '無題').slice(0, 14))}</span>{p > 0 && who && <span className="text-sm">{upright(who)}</span>}<span>{upright(String(first + p))}</span></div></div>
+                        <div className="print-mid"><div><i></i><span className="font-bold">{upright(splitChars(draft.title || '無題').slice(0, 14).join(''))}</span>{p > 0 && who && <span className="text-sm">{upright(who)}</span>}<span>{upright(String(first + p))}</span></div></div>
                         <PrintHalf from={p * per} lines={lines} chars={chars} flags={flags} />
                     </div>
                 </div>
@@ -290,6 +300,7 @@ const PrintWork = ({ draft, settings, opt, first = 1 }) => {
         </>
     );
 };
+const INDEX_ROWS = 22;       // もくじの 1 枚に入る作品の数
 /** job: { drafts, settings, opt } */
 const PrintArea = memo(({ job }) => {
     if (!job) return null;
@@ -297,14 +308,14 @@ const PrintArea = memo(({ job }) => {
     if (opt.index) drafts.reduce((at, d) => { first.push(at); return at + pagesOf(layoutOf(d, paper(d), opt), paper(d)); }, 1);
     return (
         <div className="print-only">
-            {opt.index && (
-                <div className="print-page">
+            {opt.index && Array.from({ length: Math.ceil(drafts.length / INDEX_ROWS) }, (_, p) => (
+                <div key={p} className="print-page">
                     <div className="print-index">
-                        <p style={{ fontSize: '22pt', marginLeft: '8mm' }}>もくじ</p>
-                        {drafts.map((d, i) => <p key={d.id}><span>{upright(d.title || '無題')}</span><i></i>{!opt.hideName && <span>{d.name}</span>}<span>{upright(String(first[i]))}</span></p>)}
+                        <h2>もくじ</h2>
+                        {drafts.slice(p * INDEX_ROWS, (p + 1) * INDEX_ROWS).map((d, i) => <p key={d.id}><span className="t">{upright(d.title || '無題')}</span><i></i>{!opt.hideName && <span>{d.name}</span>}<span>{upright(String(first[p * INDEX_ROWS + i]))}</span></p>)}
                     </div>
                 </div>
-            )}
+            ))}
             {drafts.map((d, i) => <PrintWork key={d.id} draft={d} settings={paper(d)} opt={opt} first={first[i]} />)}
         </div>
     );

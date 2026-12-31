@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import './setup.mjs';
 import { normalizeDraft } from '../src/store.js';
 import { marksOf, parseCorrectionData } from '../src/text.js';
-import { fromTeacher, fromStudent, editMarks, giveBack, lastSeenText, mergeLists } from '../src/sync.js';
+import { fromTeacher, fromStudent, fromFile, editMarks, giveBack, lastSeenText, mergeLists, joinCopies, sameWork, claim, forStudent, withReturnTime, withTeacherTime, teacherTime } from '../src/sync.js';
 
 const T = 'がっこうえ行きました。楽しかったです。';
 const work = (o) => normalizeDraft({ id: 'w', title: '題', class: '3年1組', name: 'さくら', content: T, status: 'submitted', updatedTimestamp: 100, ...o });
@@ -25,6 +25,18 @@ test('先生が赤ペンを入れたあとに、児童の端末から古い写�
   const mine = pen(work({ note: 'よく書けました', stamp: 'star' }), [item('a', 4, 5)]);
   const got = fromStudent(mine, work({ content: T + '終わり。', correction: '' }));
   assert.equal(got.content, T + '終わり。'); assert.deepEqual(items(got).map((x) => x.id), ['a']); assert.equal(got.note, 'よく書けました'); assert.equal(got.stamp, 'star');
+});
+
+test('先生が消した「ひとこと」とスタンプは、児童の端末から古い写しが届いても、もどらない', () => {
+  const mine = work({ note: '', stamp: '', teacherAt: 300 });
+  const got = fromStudent(mine, work({ content: T + '終わり。', note: '前のひとこと', stamp: 'star', teacherAt: 200 }));
+  assert.equal(got.content, T + '終わり。'); assert.equal(got.note, ''); assert.equal(got.stamp, '');
+});
+
+test('先生が別の端末で入れた赤ペンとひとことは、児童の写しから受けとれる', () => {
+  const mine = { ...pen(work({ note: '古い' }), [item('a', 4, 5)]), teacherAt: 100 };
+  const got = fromStudent(mine, { ...pen(work({ note: '新しい' }), [item('b', 0, 2)]), teacherAt: 200 });
+  assert.deepEqual(items(got).map((x) => x.id), ['b']); assert.equal(got.note, '新しい');
 });
 
 test('もう見た返却がもう一度届いても、「提出ずみ」から「再提出」へもどらない', () => {
@@ -66,8 +78,61 @@ test('返したあとで児童が書きかえたら、前に返した文とく�
   assert.equal(lastSeenText(work()), '');
 });
 
-test('控えを読みこむと、新しいほうが残る', () => {
-  const a = work({ id: 'a', content: '手もと', updatedTimestamp: 200 }), b = work({ id: 'b', content: '手もと', updatedTimestamp: 100 });
-  const r = mergeLists([a, b], [work({ id: 'a', content: '控え', updatedTimestamp: 100 }), work({ id: 'b', content: '控え', updatedTimestamp: 100, teacherAt: 300 }), work({ id: 'c' })]);
-  assert.deepEqual(r.list.map((d) => [d.id, d.content]), [['a', '手もと'], ['b', '控え'], ['c', T]]); assert.equal(r.added, 1); assert.equal(r.renewed, 1);
+test('控えを読みこむと、文も赤ペンも、それぞれ新しいほうが残る', () => {
+  const a = work({ id: 'a', content: '手もと', updatedTimestamp: 200, note: '手もと', teacherAt: 210 }), b = work({ id: 'b', content: '手もと', updatedTimestamp: 200, teacherAt: 210 }), c = work({ id: 'c', content: '手もと', updatedTimestamp: 100, note: '手もと', teacherAt: 300 });
+  const r = mergeLists([a, b, c], [work({ id: 'a', content: '控え', updatedTimestamp: 100, note: '控え', teacherAt: 150 }), work({ id: 'b', content: '控え', updatedTimestamp: 100, note: '控え', teacherAt: 400 }), work({ id: 'c', content: '控え', updatedTimestamp: 200, note: '控え', teacherAt: 150 }), work({ id: 'd' })]);
+  assert.deepEqual(r.list.map((d) => [d.id, d.content, d.note]), [['a', '手もと', '手もと'], ['b', '手もと', '控え'], ['c', '控え', '手もと'], ['d', T, '']]);
+  assert.equal(r.added, 1); assert.equal(r.renewed, 2); assert.equal(r.list[0], a);
+});
+
+test('家で書き直したファイルを持ってきたら、その文になる。学校で返された赤ペンは残る', () => {
+  // 学校で提出（100）→ 家へ持ち帰って書き直す（150）→ その間に、学校の端末に返却（200）が届いていた
+  const back = giveBack(pen(work({ updatedTimestamp: 100 }), [item('a', 4, 5)]), 'rework', marksOf(pen(work(), [item('a', 4, 5)])));
+  const school = fromTeacher(work({ updatedTimestamp: 100 }), { ...back, returnedAt: 200, teacherAt: 200 });
+  assert.equal(school.updatedTimestamp, 100);                      // 書いた時刻は、返されても動かない
+  const home = work({ content: 'がっこうへ行きました。とても楽しかったです。', status: 'draft', updatedTimestamp: 150 }), got = joinCopies(school, home);
+  assert.equal(got.content, home.content); assert.equal(got.status, 'rework'); assert.equal(got.returnedAt, 200); assert.equal(items(got).length, 1);
+  // 先生からもらった赤ペンのファイル（文は前のまま）を開いても、書き直した文は消えない
+  const more = joinCopies(got, { ...back, note: 'もう少し', returnedAt: 300, teacherAt: 300 });
+  assert.equal(more.content, home.content); assert.equal(more.note, 'もう少し');
+  assert.equal(joinCopies(more, home), more);                      // 新しいものが無ければ、そのまま
+});
+
+test('先生が前のファイルを開いても、あとから届いた提出は消えない', () => {
+  const now = work({ content: '新しい文', updatedTimestamp: 200 });
+  assert.equal(fromFile(now, work({ content: '前の文', updatedTimestamp: 100, status: 'draft' })), now);
+  // 同じファイルを 2 回開いても、完了にした作品が「提出」にもどらない
+  const done = giveBack(now, 'completed', []);
+  assert.equal(fromFile(done, work({ content: '新しい文', updatedTimestamp: 200 })), done);
+  // 新しいファイルは、提出として受けとる。書いている途中のものが先に届いていても、同じ
+  assert.deepEqual([undefined, work({ status: 'draft', updatedTimestamp: 100 }), work({ status: 'draft', updatedTimestamp: 200 })].map((m) => { const r = fromFile(m, work({ content: '新しい文', updatedTimestamp: 200, status: 'draft' })); return [r.status, r.content]; }), Array(3).fill(['submitted', '新しい文']));
+  // 返した作品のファイルは、書き直してあれば提出。先生が自分で書き出したものなら、返したまま
+  assert.equal(fromFile(done, { ...done, content: '直した文', status: 'rework', returnedAt: 300, updatedTimestamp: 400 }).status, 'submitted');
+  assert.equal(fromFile(undefined, { ...done, status: 'rework', returnedAt: 300, updatedTimestamp: 200 }).status, 'rework');
+});
+
+test('先生が同じファイルをクラスに配っても、ちがう子の作品が、たがいに消し合わない', () => {
+  let list = [];
+  const send = (x) => { const d = claim(list, work({ status: 'draft', ...x })), mine = list.find((y) => y.id === d.id), next = fromStudent(mine, d); list = mine ? list.map((y) => (y === mine ? next : y)) : [...list, next]; return next; };
+  send({ clientId: 'c1', name: 'さくら', content: 'さくらの文' }); const b = send({ clientId: 'c2', name: 'はると', content: 'はるとの文' });
+  send({ clientId: 'c1', name: 'さくら', content: 'さくらの文。つづき' }); send({ clientId: 'c2', name: 'はると', content: 'はるとの文。つづき' });
+  assert.deepEqual(list.map((d) => [d.name, d.content]), [['さくら', 'さくらの文。つづき'], ['はると', 'はるとの文。つづき']]);
+  assert.notEqual(b.id, 'w'); assert.equal(forStudent(b).id, 'w'); assert.equal('sourceId' in forStudent(b), false); assert.deepEqual(forStudent(list[0]), list[0]);
+  // 同じ子が、べつの端末から出したときは、同じ作品
+  send({ clientId: 'c9', name: 'さ くら', content: '家の端末から' }); assert.equal(list.length, 2); assert.equal(list[0].content, '家の端末から');
+  // 名前をまだ書いていない 2 人も、まざらない
+  list = []; send({ clientId: 'c1', name: '', content: 'あ' }); send({ clientId: 'c2', name: '', content: 'い' }); assert.equal(list.length, 2);
+  // ファイルで出したもの（端末の番号が無いこともある）は、名前で見分ける
+  list = [work({ name: 'さくら' })]; assert.equal(claim(list, work({ name: 'さくら' })).id, 'w'); assert.notEqual(claim(list, work({ name: 'はると' })).id, 'w');
+});
+
+test('前の版で返した作品にも、返した時刻がつく（無いと、つぎにつないだときに届かない）', () => {
+  assert.equal(withReturnTime(work({ status: 'rework', updatedTimestamp: 100 })).returnedAt, 100); assert.equal(withReturnTime(work()).returnedAt, undefined);
+  assert.equal(teacherTime(withTeacherTime(work({ correction: JSON.stringify({ baseText: T, items: [item('a', 4, 5)] }) }))), 100);
+  assert.equal(teacherTime(withTeacherTime(work())), 0); assert.equal(teacherTime(withTeacherTime(work({ status: 'completed', returnedAt: 70 }))), 70);
+});
+
+test('書いた時刻だけがちがうものは、同じ作品とみなす（開き直しただけで、書き直したことにならないように）', () => {
+  assert.equal(sameWork(work(), work({ updatedTimestamp: 999, updatedAt: 'きのう', clientId: 'x' })), true);
+  for (const x of [{ content: 'ちがう' }, { title: 'ちがう' }, { memo: { a: 'は' } }, { status: 'draft' }, { checks: ['a'] }, { stamp: 'star' }]) assert.equal(sameWork(work(), work(x)), false);
 });

@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import './setup.mjs';
 import { RoomHost, RoomGuest } from '../src/peer.js';
 
-/** 代わりの PeerJS。net.up = false で、仲だちのサーバーが落ちたことになる */
+/** 代わりの PeerJS。net.up = false で、仲だちのサーバーが落ちたことになる（net.mute も true なら、エラーさえ返ってこない）
+ *  ⚠️ 知らせる順番は、本物（1.5.2）に合わせてある：だめだったとき、先に error を知らせて、そのあとで destroy する。
+ *     ここが逆だと、「まだ一度も開けていない」の見分けがこわれていても、この検査は通ってしまう */
 const network = () => {
   const net = { up: true, ids: new Map(), all: new Set(), n: 0, cut() { net.up = false; for (const p of net.all) p.offline(); } };
   class Hub { constructor() { this.h = {}; } on(e, f) { (this.h[e] = this.h[e] || []).push(f); return this; } emit(e, ...a) { for (const f of this.h[e] || []) f(...a); } }
@@ -15,18 +17,19 @@ const network = () => {
     close() { if (!this.open) return; this.open = false; const o = this.other; setTimeout(() => { if (o.open) { o.open = false; o.emit('close'); } }, 5); this.emit('close'); }
   }
   net.Peer = class extends Hub {
-    constructor(id) { super(); this.id = id || 'guest-' + ++net.n; this.open = false; this.disconnected = false; this.destroyed = false; this.conns = []; net.all.add(this); this.enter(true); }
-    enter(first) {
+    constructor(id) { super(); net.n++; this.id = id || 'guest-' + net.n; this.last = null; this.open = false; this.disconnected = false; this.destroyed = false; this.conns = []; net.all.add(this); this.enter(); }
+    enter() {
       setTimeout(() => {
-        if (this.destroyed) return;
-        const fail = (type) => { if (first) this.destroy(); this.emit('error', { type }); if (!first) { this.disconnected = true; this.emit('disconnected'); } };
-        if (!net.up) return fail('network');
-        if (net.ids.has(this.id) && net.ids.get(this.id) !== this) return fail('unavailable-id');
-        net.ids.set(this.id, this); this.open = true; this.disconnected = false; this.emit('open', this.id);
+        if (this.destroyed || this.disconnected) return;
+        if (!net.up) { if (!net.mute) this.abort('network'); return; }
+        if (net.ids.has(this.id) && net.ids.get(this.id) !== this) { this.abort('unavailable-id'); return; }
+        net.ids.set(this.id, this); this.open = true; this.emit('open', this.id);
       }, 10);
     }
-    reconnect() { this.enter(false); }
-    offline() { if (this.destroyed || this.disconnected) return; if (net.ids.get(this.id) === this) net.ids.delete(this.id); this.disconnected = true; this.open = false; this.emit('disconnected'); }
+    abort(type) { this.emit('error', { type }); if (this.last) this.disconnect(); else this.destroy(); }
+    disconnect() { if (this.disconnected) return; if (net.ids.get(this.id) === this && !net.stale) net.ids.delete(this.id); this.last = this.id; this.id = null; this.disconnected = true; this.open = false; this.emit('disconnected', this.last); }
+    reconnect() { this.disconnected = false; this.id = this.last; this.enter(); }
+    offline() { if (this.destroyed || this.disconnected) return; this.emit('error', { type: 'network' }); this.disconnect(); }
     connect(id, o) {
       if (this.disconnected || this.destroyed) return undefined;
       const a = new Conn(id, o.metadata), b = new Conn(this.id, o.metadata); a.other = b; b.other = a; this.conns.push(a);
@@ -34,7 +37,7 @@ const network = () => {
         t.conns.push(b); t.emit('connection', b); a.open = b.open = true; b.emit('open'); a.emit('open'); }, 10);
       return a;
     }
-    destroy() { if (this.destroyed) return; this.destroyed = true; this.open = false; net.all.delete(this); if (net.ids.get(this.id) === this && !net.stale) net.ids.delete(this.id); for (const c of this.conns) c.close(); }
+    destroy() { if (this.destroyed) return; this.disconnect(); for (const c of this.conns) c.close(); this.destroyed = true; net.all.delete(this); this.emit('close'); }
   };
   return net;
 };
@@ -59,6 +62,24 @@ test('あいことばをまちがえたら、わけを知らせて止まる（�
   const { net, guest, log, wait, last } = scene(t); const g = guest(); g.join('ABCDEFGHJK'); wait(300);
   assert.equal(last(log.state).state, 'off'); assert.equal(last(log.state).why, 'nobody');
   const n = net.n; wait(60000); assert.equal(net.n, n);
+});
+
+test('仲だちのサーバーに届かないときは、わけを 1 回だけ知らせて、ためし続ける。届いたら、部屋が開く', (t) => {
+  const { net, host, log, wait, last } = scene(t); net.up = false; host.open(); const code = host.code; wait(200);
+  assert.deepEqual([last(log.room).state, last(log.room).why], ['opening', '']); wait(60000);
+  assert.deepEqual(log.room.filter((x) => x.why), [{ state: 'opening', code, why: 'net', changed: false }]);
+  net.up = true; wait(45000); assert.deepEqual([last(log.room).state, last(log.room).why, last(log.room).code], ['open', '', code]);
+  assert.equal([...net.all].length, 1);       // ためしたぶんは、残さない
+});
+
+test('通信が止められて、エラーさえ返ってこないときも、12 秒でわけを知らせる', (t) => {
+  const { net, host, log, wait, last } = scene(t); net.up = false; net.mute = true; host.open(); wait(11000); assert.equal(last(log.room).why, ''); wait(2000); assert.deepEqual([last(log.room).state, last(log.room).why], ['opening', 'net']);
+  host.close(); wait(100); assert.equal(last(log.room).state, 'off'); wait(60000); assert.equal(last(log.room).state, 'off');
+});
+
+test('前のあいことばが、ずっと使えないときは、新しいあいことばで開いて、変わったことを知らせる', (t) => {
+  const { net, host, log, wait, last } = scene(t); net.ids.set('genko-pro-ABCDEFGHJK', {}); host.open('ABCDEFGHJK'); wait(20000); assert.equal(host.code, 'ABCDEFGHJK'); assert.equal(last(log.room).why, '');
+  wait(20000); assert.equal(last(log.room).state, 'open'); assert.equal(last(log.room).changed, true); assert.notEqual(host.code, 'ABCDEFGHJK');
 });
 
 test('先生がページを開き直しても、同じあいことばで、児童は自分でもどってくる', (t) => {
@@ -92,6 +113,15 @@ test('同じ児童が 2 つの線でつながっても、1 人として数える
   assert.deepEqual(last(log.guests), [{ key: 'same', v: 2 }]);
 });
 
+test('同じ児童が 2 つのタブを開いても、取り合いにならない。見ているほうのタブが、つながる', (t) => {
+  const { net, host, guest, log, wait, last } = scene(t); host.open(); wait(100);
+  const a = guest('same'); a.join(host.code); wait(200); const b = guest('same'); b.join(host.code); wait(1000);
+  assert.deepEqual([a.state, b.state], ['off', 'on']); assert.deepEqual(log.state.filter((x) => x.why), [{ state: 'off', code: host.code, why: 'moved' }]);
+  const n = net.n; wait(120000); assert.equal(net.n, n); assert.equal(b.state, 'on');           // 前のタブは、勝手にはつなぎ直さない
+  a.nudge(); wait(1000); assert.deepEqual([a.state, b.state], ['on', 'off']); assert.equal(last(log.guests).length, 1);       // 前のタブを見に来た
+  b.leave(); b.nudge(); wait(1000); assert.deepEqual([a.state, b.state], ['on', 'off']);           // 「やめる」をおしたら、もどらない
+});
+
 test('前の版の児童（名札が無い）は、あいさつの中の名前で覚える', (t) => {
   const { net, host, log, wait, last } = scene(t); host.open(); wait(100);
   const p = new net.Peer(); wait(50); const c = p.connect('genko-pro-' + host.code, {}); wait(50); c.send({ type: 'sync_request', clientId: 'old-1', draftsInfo: {} }); wait(50);
@@ -99,8 +129,15 @@ test('前の版の児童（名札が無い）は、あいさつの中の名前�
 });
 
 test('提出には、前の版の先生が返すときに使う番号（peerId）をつける', (t) => {
-  let seen; const { host, guest, wait } = scene(t, { onMessage: (m) => { if (m.type === 'submission') seen = m.data; } }); host.open(); wait(100); const g = guest(); g.join(host.code); wait(200);
-  g.send({ type: 'submission', data: { id: 'w' } }); wait(50); assert.deepEqual(seen, { id: 'w', peerId: g.peer.id });
+  let seen; const { net, host, guest, wait } = scene(t, { onMessage: (m) => { if (m.type === 'submission') seen = m.data; } }); host.open(); wait(100); const g = guest(); g.join(host.code); wait(200);
+  const me = g.peer.id; g.send({ type: 'submission', data: { id: 'w' } }); wait(50); assert.deepEqual(seen, { id: 'w', peerId: me });
+  // 仲だちのサーバーとだけ切れると、PeerJS の id は空になる。そのあとの提出にも、番号はつける
+  net.cut(); wait(50); assert.equal(g.peer.id, null); g.send({ type: 'submission', data: { id: 'w' } }); wait(50); assert.equal(seen.peerId, me);
+});
+
+test('前の版の先生の端末には、返された時刻を渡さない（つぎの返却が、もう見たものに見えてしまう）', (t) => {
+  let seen; const { host, guest, wait } = scene(t, { hello: () => null, onMessage: (m) => { if (m.type === 'submission') seen = m.data; } }); host.open(); wait(100); const g = guest(); g.join(host.code); wait(200);
+  const data = { id: 'w', content: '文', returnedAt: 5, teacherAt: 6, returnedText: '前' }; g.send({ type: 'submission', data }); wait(50); assert.deepEqual(seen, { id: 'w', content: '文', peerId: g.id }); assert.equal(data.returnedAt, 5);
 });
 
 test('こわれたものが届いても、落ちない', (t) => {

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dice } from './setup.mjs';
-import { parseGenkoPaper, cellOf, placeOf, marksOf, sentencesOf, splitChars, countChars, upright, sheetsOf, correctionAt } from '../src/text.js';
+import { parseGenkoPaper, cellOf, placeOf, marksOf, sentencesOf, splitChars, countChars, upright, sheetsOf, correctionAt, marksAt, diffTexts, endOf } from '../src/text.js';
 
 const set = (charsPerLine, kinsokuMode) => ({ charsPerLine, kinsokuMode });
 const show = (line) => line.map((x) => (x.c || '□') + (x.tail || '')).join('');
@@ -34,12 +34,12 @@ test('どんな文でも、字がぬけない・ふえない・順番が変わ�
     const cells = lines.slice(head).flat().filter((x) => x.idx !== null);
     assert.equal(cells.map((x) => x.c + (x.tail || '')).join(''), text.replace(/\n/g, ''), JSON.stringify([text, s]));
     for (const x of cells) assert.equal(text.slice(x.idx, x.idx + x.c.length), x.c, JSON.stringify([text, s]));
-    for (const l of lines) assert.ok(l.length === s.charsPerLine || (s.kinsokuMode === 'burasagari' && l.length > s.charsPerLine), JSON.stringify([text, s]));
+    for (const l of lines) assert.equal(l.length, s.charsPerLine, JSON.stringify([text, s]));
     // 字のあるマスをおせば、その字のところが選ばれる。逆に、本文の位置からもマスが分かる
     lines.forEach((l, i) => l.forEach((x, row) => {
-      if (i < head || x.idx === null || row >= s.charsPerLine) return;
+      if (i < head || x.idx === null) return;
       assert.equal(placeOf(layout, i, row, text.length), x.idx);
-      assert.deepEqual(cellOf(layout, x.idx, s.charsPerLine), { line: i, row });
+      for (let at = x.idx; at < endOf(x); at++) assert.deepEqual(cellOf(layout, at, s.charsPerLine), { line: i, row });
     }));
     for (let at = 0; at <= text.length; at++) { const c = cellOf(layout, at, s.charsPerLine); assert.ok(c.row >= 0 && c.row < s.charsPerLine && c.line >= head, JSON.stringify([text, s, at])); }
   }
@@ -75,11 +75,63 @@ test('児童が書き足しても消しても、赤ペンは同じ言葉につ�
 });
 
 test('こわれた赤ペンのデータでも、落ちない', () => {
-  for (const correction of ['', null, undefined, '{', '[]', '{"items":3}', 'null', '"\\"[]\\""', '{"items":[{"id":"x"}]}']) assert.ok(Array.isArray(marksOf({ content: 'あ', correction })), String(correction));
+  for (const correction of ['', null, undefined, '{', '[]', '{"items":3}', 'null', '"\\"[]\\""', '{"items":[{"id":"x"}]}', '{"items":[null,null]}', '{"baseText":5,"items":[3,"x",{"id":"y","start":"0","end":null}]}']) assert.ok(marksOf({ content: 'あ', correction }).every((m) => m && m.no > 0), String(correction));
 });
 
 test('赤ペンが重なるところは、いちばんせまいものを選ぶ。すんだものは、児童には出さない', () => {
-  const list = [{ id: 'wide', start: 0, end: 10 }, { id: 'one', start: 3, end: 4, status: 'resolved' }];
-  assert.equal(correctionAt(list, 3, true).id, 'one');
-  assert.equal(correctionAt(list, 3, false).id, 'wide');
+  const list = [{ id: 'wide', start: 0, end: 10 }, { id: 'one', start: 3, end: 4, status: 'resolved' }], at = { c: 'あ', idx: 3 };
+  assert.equal(correctionAt(list, at, true).id, 'one');
+  assert.equal(correctionAt(list, at, false).id, 'wide');
+  assert.deepEqual(marksAt(list, at, true).map((m) => m.id), ['one', 'wide']);
+  assert.equal(correctionAt(list, { c: '', idx: null }, true), null);
+});
+
+test('同じところに 2 つの赤ペンがあるときは、開いているほうを見せる', () => {
+  const list = [{ id: 'a', start: 2, end: 5 }, { id: 'b', start: 2, end: 5 }, { id: 'wide', start: 0, end: 9 }], at = { c: 'あ', idx: 3 };
+  assert.equal(correctionAt(list, at, true, null).id, 'a');
+  assert.equal(correctionAt(list, at, true, 'b').id, 'b');
+  assert.equal(correctionAt(list, at, true, 'wide').id, 'a');
+});
+
+test('1 マスに「。」と「」」が入っていても、どちらの字への赤ペンも見える', () => {
+  const t = '「行こう。」と言った。', cells = parseGenkoPaper('', '', '', t, set(20, 'school')).lines[1], pair = cells.find((x) => x.c === '。」');
+  for (const w of ['。', '」']) assert.equal(correctionAt([mark(w, t, w)], pair, true).id, w);
+  assert.equal(correctionAt([mark('と', t, 'と')], pair, true), null);
+  // 言葉ごと消されて、はばの無くなった赤ペンは、どのマスにも出さない
+  assert.equal(correctionAt([{ id: 'x', start: pair.idx + 1, end: pair.idx + 1 }], pair, true), null);
+  // マスの外に出した「。」への赤ペンは、いちばん下のマスで見える
+  const u = 'あ'.repeat(20) + '。い', last = parseGenkoPaper('', '', '', u, set(20, 'burasagari')).lines[1][19];
+  assert.deepEqual([last.c, last.tail, last.out], ['あ', '。', true]);
+  assert.equal(correctionAt([mark('。', u, '。')], last, true).id, '。');
+});
+
+test('赤ペンのついた文のうしろに書き足しても、赤ペンは広がらない', () => {
+  const base = '海へ行きました。とても楽しかったです。', correction = JSON.stringify({ baseText: base, items: [mark('all', base, 'とても楽しかったです。'), mark('w', base, '海')] });
+  const words = (content) => marksOf({ content, correction }).map((m) => content.slice(m.start, m.end));
+  assert.deepEqual(words(base + 'また行きたいです。'), ['海', 'とても楽しかったです。']);
+  assert.deepEqual(words(base.replace('海へ', '海のうえへ')), ['海', 'とても楽しかったです。']);
+  // 言葉そのものを書きかえたときは、書きかえた言葉につく
+  assert.deepEqual(words(base.replace('海', '山')), ['山', 'とても楽しかったです。']);
+});
+
+test('長い名前も、消えない。1 行に入らなければ、2 行に分ける', () => {
+  const top = (klass, name, n) => { const { lines, head } = parseGenkoPaper('題', klass, name, '本文', set(n, 'school')); return lines.slice(1, head).map((l) => show(l)); };
+  assert.deepEqual(top('1ねん1くみ', 'ささき りゅうのすけ', 15), ['□'.repeat(8) + '1ねん1くみ□', '□'.repeat(4) + 'ささき りゅうのすけ□']);
+  assert.deepEqual(top('3年1組', '日本 一', 15), ['□'.repeat(5) + '3年1組 日本 一□']);
+  for (const n of [15, 20]) for (const name of ['あ'.repeat(13), 'い'.repeat(19), 'う'.repeat(41)]) assert.equal(top('6年1組', name, n).join('').replace(/□/g, '').replace(/ /g, ''), '6年1組' + name);
+});
+
+test('マスの外に出す字は、2 つまで', () => {
+  const { lines } = parseGenkoPaper('', '', '', 'わ'.repeat(20) + 'ー'.repeat(30), set(20, 'burasagari'));
+  assert.equal(lines[1][19].tail, 'ーー');
+  assert.equal(lines[2][0].c, 'ー');
+});
+
+test('くらべるときに、絵文字や「𠮟」を半分に切らない', () => {
+  for (const [a, b] of [['楽しい😀です', '楽しい😁です'], ['𠮟る', '𠮷る'], ['👨‍👩‍👧と行く', '👨‍👩‍👦と行く'], ['あ', '😀あ'], ['', '😀'], ['同じ', '同じ']]) {
+    const d = diffTexts(a, b);
+    assert.equal(d.filter((x) => x[0] !== 1).map((x) => x[1]).join(''), a);
+    assert.equal(d.filter((x) => x[0] !== -1).map((x) => x[1]).join(''), b);
+    for (const [, t] of d) assert.ok(t.isWellFormed ? t.isWellFormed() : !/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(t), JSON.stringify([a, b, d]));
+  }
 });

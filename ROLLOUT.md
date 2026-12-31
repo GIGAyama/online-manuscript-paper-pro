@@ -2,7 +2,7 @@
 
 | リポジトリ | 型 | P0 | P1(表示/PWA) | P2 | P3 | ゲート | 備考 |
 |---|---|:--:|:--:|:--:|:--:|:--:|---|
-| online-manuscript-paper-pro | A | ✅ | ✅ | ✅ | ✅ | ✅ | 第3群。manifest の id 衝突を解消。§H1/H2 は別案件 |
+| online-manuscript-paper-pro | A | ✅ | ✅ | ✅ | ✅ | ✅ | 第3群。manifest の id 衝突を解消。§H1/H2 は 2026-12-31 に解消 |
 
 ## このリポジトリで分かったこと（他リポジトリへ展開するときの注意）
 
@@ -33,4 +33,4 @@
 ## 未決（人間が決めること）
 
 - `online-manuscript-paper` / `-lite` / `-pro` / `Online-Publisher-pro` の4系統の整理方針
-- ブラウザ内 Babel 変換をやめるか（AUDIT.md §H1）。やめれば CSP も書ける（§H2）
+- （済）ブラウザ内 Babel 変換をやめ、CSP を入れた（AUDIT.md §H1・§H2）

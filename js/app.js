@@ -97,7 +97,7 @@ const normalizeDraft = raw => {
   if (memo && (memo.a || memo.b || memo.c)) out.memo = memo;else delete out.memo;
   if (d.paper && typeof d.paper === 'object') out.paper = paperOf(d.paper);else delete out.paper;
   for (const k of ['deletedAt', 'returnedAt', 'teacherAt', 'gotAt', 'updatedTimestamp']) if (typeof out[k] !== 'number') delete out[k];
-  if (typeof out.returnedText !== 'string') delete out.returnedText;
+  for (const k of ['returnedText', 'clientId', 'sourceId']) if (typeof out[k] !== 'string') delete out[k];
   return out;
 };
 const createEmptyDraft = () => normalizeDraft({
@@ -158,10 +158,6 @@ const load = (key, fallback) => {
     return fallback;
   }
 };
-const loadDrafts = key => {
-  const raw = load(key, []);
-  return Array.isArray(raw) ? raw.map(normalizeDraft) : [];
-};
 const tabSet = (key, value) => {
   try {
     if (value === null) sessionStorage.removeItem(key);else sessionStorage.setItem(key, value);
@@ -190,7 +186,7 @@ const generateRoomCode = () => {
   for (let i = 0; i < ROOM_CODE_LENGTH; i++) code += ROOM_CODE_ALPHABET[bytes[i] % n];
   return code;
 };
-const normalizeRoomCode = raw => String(raw || '').toUpperCase().split('').filter(ch => ROOM_CODE_ALPHABET.indexOf(ch) >= 0).join('').slice(0, ROOM_CODE_LENGTH);
+const normalizeRoomCode = raw => String(raw || '').normalize('NFKC').toUpperCase().split('').filter(ch => ROOM_CODE_ALPHABET.indexOf(ch) >= 0).join('').slice(0, ROOM_CODE_LENGTH);
 const formatRoomCode = code => {
   const c = normalizeRoomCode(code);
   return c.length > 5 ? `${c.slice(0, 5)}-${c.slice(5)}` : c;
@@ -209,20 +205,39 @@ const parseCorrectionData = (raw, fallbackText) => {
     baseText: fallbackText || '',
     items: []
   };
+  const real = list => list.filter(x => x && typeof x === 'object');
   if (Array.isArray(parsed)) return {
     baseText: fallbackText || '',
-    items: parsed
+    items: real(parsed)
   };
-  if (parsed.items && Array.isArray(parsed.items)) return {
-    baseText: parsed.baseText || fallbackText || '',
-    items: parsed.items
+  if (Array.isArray(parsed.items)) return {
+    baseText: typeof parsed.baseText === 'string' && parsed.baseText || fallbackText || '',
+    items: real(parsed.items)
   };
   return {
     baseText: fallbackText || '',
     items: []
   };
 };
-const mapIndex = (index, diffs) => {
+const diffTexts = (before, now) => {
+  const dmp = new window.diff_match_patch(),
+    a = splitChars(before),
+    b = splitChars(now),
+    list = [],
+    code = new Map();
+  const pack = chars => chars.map(c => {
+    if (!code.has(c)) {
+      list.push(c);
+      code.set(c, String.fromCharCode(list.length));
+    }
+    return code.get(c);
+  }).join('');
+  const plain = a.length === before.length && b.length === now.length;
+  const diffs = plain ? dmp.diff_main(before, now) : dmp.diff_main(pack(a), pack(b));
+  dmp.diff_cleanupSemantic(diffs);
+  return diffs.map(([op, text]) => [op, plain ? text : text.split('').map(c => list[c.charCodeAt(0) - 1]).join('')]);
+};
+const mapIndex = (index, diffs, isEnd = false) => {
   if (typeof index !== 'number') return 0;
   let oldIndex = 0;
   let newIndex = 0;
@@ -230,7 +245,7 @@ const mapIndex = (index, diffs) => {
     const [type, text] = diffs[i];
     const len = text.length;
     if (type === 0) {
-      if (oldIndex + len > index) return newIndex + (index - oldIndex);
+      if (oldIndex + len > index || isEnd && oldIndex + len === index) return newIndex + (index - oldIndex);
       oldIndex += len;
       newIndex += len;
     } else if (type === -1) {
@@ -247,13 +262,11 @@ const getAdjustedCorrections = (baseText, currentContent, items) => {
   if (!baseText || safeItems.length === 0 || baseText === (currentContent || '')) return safeItems;
   if (typeof window === 'undefined' || typeof window.diff_match_patch !== 'function') return safeItems;
   try {
-    const dmp = new window.diff_match_patch();
-    const diffs = dmp.diff_main(baseText, currentContent || '');
-    dmp.diff_cleanupSemantic(diffs);
+    const diffs = diffTexts(baseText, currentContent || '');
     return safeItems.map(item => {
       if (typeof item.start !== 'number' || typeof item.end !== 'number') return item;
       const newStart = mapIndex(item.start, diffs);
-      const newEnd = mapIndex(item.end, diffs);
+      const newEnd = mapIndex(item.end, diffs, true);
       if (Number.isNaN(newStart) || Number.isNaN(newEnd)) return item;
       return {
         ...item,
@@ -280,7 +293,13 @@ const marksOf = draft => {
 };
 const cleanComment = c => String(c || '').replace('【AI】', '');
 const kindOf = x => x && (x.kind === 'good' || x.kind === 'ask') ? x.kind : 'fix';
-const correctionAt = (list, idx, isTeacher) => list.reduce((m, c) => idx >= c.start && idx < c.end && (isTeacher || c.status !== 'resolved') && (!m || c.end - c.start < m.end - m.start) ? c : m, null);
+const endOf = cell => cell.idx + cell.c.length + (cell.tail || '').length;
+const marksAt = (list, cell, isTeacher) => cell.idx === null ? [] : list.filter(m => m.start < endOf(cell) && m.end > cell.idx && m.end > m.start && (isTeacher || m.status !== 'resolved')).sort((a, b) => a.end - a.start - (b.end - b.start));
+const correctionAt = (list, cell, isTeacher, on) => {
+  const all = marksAt(list, cell, isTeacher),
+    top = all[0];
+  return all.find(m => m.id === on && m.end - m.start === top.end - top.start) || top || null;
+};
 const SEGMENTER = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('ja', {
   granularity: 'grapheme'
 }) : null;
@@ -320,17 +339,20 @@ const parseGenkoPaper = (title, className, name, content, settings) => {
     lines.push(line);
   });
   if (lines.length === 0 && !title) lines.push(createEmptyLine());
-  const footerText = splitChars(`${className || ''} ${name || ''}`.trim());
-  if (footerText.length) {
-    let line = createEmptyLine();
-    let start = Math.max(0, chars - footerText.length - 1);
-    footerText.forEach((char, i) => {
-      if (start + i < chars) line[start + i] = {
-        c: char,
-        idx: null
-      };
-    });
-    lines.push(line);
+  const both = splitChars(`${className || ''} ${name || ''}`.trim());
+  for (const part of both.length < chars ? [both] : [className, name].map(x => splitChars((x || '').trim()))) {
+    for (let k = 0; k < part.length; k += chars) {
+      const line = createEmptyLine(),
+        row = part.slice(k, k + chars),
+        start = Math.max(0, chars - row.length - 1);
+      row.forEach((char, i) => {
+        line[start + i] = {
+          c: char,
+          idx: null
+        };
+      });
+      lines.push(line);
+    }
   }
   const head = lines.length;
   const paras = [];
@@ -394,15 +416,16 @@ const parseGenkoPaper = (title, className, name, content, settings) => {
             line = [kicked];
             continue;
           }
-        } else if (mode === 'school') {
-          const extra = [];
-          while (i < pChars.length && extra.length < 2 && NO_START_SCHOOL.has(next().char.charAt(0))) take(next(), extra);
+        } else {
+          const out = mode === 'burasagari',
+            bad = out ? NO_START : NO_START_SCHOOL,
+            extra = [];
+          while (i < pChars.length && extra.length < 2 && bad.has(next().char.charAt(0))) take(next(), extra);
           if (extra.length) line[chars - 1] = {
             ...line[chars - 1],
-            tail: extra.map(x => x.c).join('')
+            tail: extra.map(x => x.c).join(''),
+            out
           };
-        } else {
-          while (i < pChars.length && NO_START.has(next().char.charAt(0))) take(next(), line);
         }
         lines.push(line);
         line = [];
@@ -439,11 +462,10 @@ const cellOf = ({
   };
   let last = null;
   for (let l = paras[k].line; l < (paras[k + 1] ? paras[k + 1].line : lines.length); l++) for (let r = 0; r < lines[l].length; r++) {
-    const idx = lines[l][r].idx;
-    if (idx === null) continue;
-    if (idx >= at) return {
+    if (lines[l][r].idx === null) continue;
+    if (endOf(lines[l][r]) > at) return {
       line: l,
-      row: Math.min(r, chars - 1)
+      row: r
     };
     last = {
       line: l,
@@ -469,7 +491,7 @@ const placeOf = ({
   const cells = lines[line];
   if (!cells) return length;
   if (cells[row] && cells[row].idx !== null) return cells[row].idx;
-  for (let r = Math.min(row, cells.length) - 1; r >= 0; r--) if (cells[r].idx !== null) return cells[r].idx + cells[r].c.length + (cells[r].tail || '').length;
+  for (let r = Math.min(row, cells.length) - 1; r >= 0; r--) if (cells[r].idx !== null) return endOf(cells[r]);
   const p = paras.find(x => x.line === line);
   return p ? p.at : length;
 };
@@ -508,6 +530,18 @@ const withDone = (items, other) => {
   });
 };
 const later = (a, b) => Math.max(a || 0, b || 0) || undefined;
+const teacherTime = d => Math.max(d && d.teacherAt || 0, d && d.returnedAt || 0);
+const withReturnTime = d => RETURNED_STATUSES.includes(d.status) && !d.returnedAt ? {
+  ...d,
+  returnedAt: d.updatedTimestamp || 1
+} : d;
+const withTeacherTime = raw => {
+  const d = withReturnTime(raw);
+  return !teacherTime(d) && d.correction && parseCorrectionData(d.correction, '').items.length ? {
+    ...d,
+    teacherAt: d.updatedTimestamp || 1
+  } : d;
+};
 const fromTeacher = (mine, theirs) => {
   if (!mine) return {
     ...theirs,
@@ -528,15 +562,14 @@ const fromTeacher = (mine, theirs) => {
     teacherAt: theirs.teacherAt,
     returnedText: theirs.returnedText,
     returnedAt: later(mine.returnedAt, theirs.returnedAt),
-    status: fresh ? theirs.status : mine.status,
-    updatedAt: theirs.updatedAt || mine.updatedAt,
-    updatedTimestamp: later(mine.updatedTimestamp, theirs.updatedTimestamp)
+    status: fresh ? theirs.status : mine.status
   };
 };
 const fromStudent = (mine, theirs) => {
   if (!mine) return theirs;
+  const word = (theirs.teacherAt || 0) > (mine.teacherAt || 0) ? theirs : mine;
   let correction = theirs.correction;
-  if (mine.correction) {
+  if (word === mine && mine.correction) {
     const a = parseCorrectionData(mine.correction, mine.content),
       b = parseCorrectionData(theirs.correction, theirs.content);
     correction = JSON.stringify({
@@ -549,8 +582,8 @@ const fromStudent = (mine, theirs) => {
     ...mine,
     ...theirs,
     correction,
-    note: mine.note || theirs.note,
-    stamp: mine.stamp || theirs.stamp,
+    note: word.note,
+    stamp: word.stamp,
     teacherAt: later(mine.teacherAt, theirs.teacherAt),
     returnedAt: later(mine.returnedAt, theirs.returnedAt),
     returnedText: mine.returnedText !== undefined ? mine.returnedText : theirs.returnedText,
@@ -558,6 +591,41 @@ const fromStudent = (mine, theirs) => {
     status: unseen ? mine.status : theirs.status
   };
 };
+const written = d => d.updatedTimestamp || 0;
+const joinCopies = (x, y) => {
+  const [a, b] = written(y) > written(x) ? [y, x] : [x, y];
+  return teacherTime(b) > teacherTime(a) ? {
+    ...fromTeacher(a, b),
+    gotAt: b.gotAt
+  } : a;
+};
+const sameWork = (a, b) => ['title', 'class', 'name', 'content', 'memo', 'checks', 'status', 'correction', 'note', 'stamp', 'returnedAt'].every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+const fromFile = (mine, d) => {
+  if (mine && !(written(d) > written(mine) || written(d) === written(mine) && mine.status === 'draft')) return joinCopies(mine, d);
+  return fromStudent(mine, d.status === 'draft' || d.status === 'rework' && written(d) > (d.returnedAt || 0) ? {
+    ...d,
+    status: 'submitted'
+  } : d);
+};
+const bare = s => String(s || '').replace(/\s/g, '');
+const samePerson = (a, b) => !!a.clientId && a.clientId === b.clientId || (bare(a.name) && bare(b.name) ? bare(a.name) === bare(b.name) : !a.clientId || !b.clientId);
+const claim = (list, d) => {
+  const id = d.sourceId || d.id,
+    own = `${id}@${d.clientId || bare(d.name)}`,
+    same = list.find(x => x.id === id);
+  return list.some(x => x.id === own) || same && !samePerson(same, d) ? {
+    ...d,
+    id: own,
+    sourceId: id
+  } : d;
+};
+const forStudent = ({
+  sourceId,
+  ...d
+}) => sourceId ? {
+  ...d,
+  id: sourceId
+} : d;
 const lastSeenText = d => typeof d.returnedText === 'string' ? d.returnedText : parseCorrectionData(d.correction, '').baseText;
 const pack = (baseText, items) => JSON.stringify({
   baseText,
@@ -593,14 +661,11 @@ const mergeLists = (mine, theirs) => {
   let added = 0,
     renewed = 0;
   for (const d of theirs) {
-    const m = map.get(d.id);
-    if (!m) {
-      map.set(d.id, d);
-      added++;
-    } else if (Math.max(d.updatedTimestamp || 0, d.teacherAt || 0) > Math.max(m.updatedTimestamp || 0, m.teacherAt || 0)) {
-      map.set(d.id, d);
-      renewed++;
-    }
+    const m = map.get(d.id),
+      one = m ? joinCopies(m, d) : d;
+    if (one === m) continue;
+    map.set(d.id, one);
+    if (m) renewed++;else added++;
   }
   return {
     list: Array.from(map.values()),
@@ -608,6 +673,146 @@ const mergeLists = (mine, theirs) => {
     renewed
   };
 };
+class Shelf {
+  constructor(key, tidy = d => d) {
+    this.key = key;
+    this.tidy = x => tidy(normalizeDraft(x));
+    this.raw = null;
+    this.base = new Map();
+    this.text = new WeakMap();
+    this.owed = false;
+  }
+  read(more = '') {
+    try {
+      return localStorage.getItem(this.key + more);
+    } catch (e) {
+      return null;
+    }
+  }
+  parse(raw) {
+    const l = safeParse(raw, []);
+    return Array.isArray(l) ? l.filter(x => x && typeof x === 'object' && !Array.isArray(x)) : [];
+  }
+  gone() {
+    const g = safeParse(this.read('_gone'), {});
+    return typeof g === 'object' && !Array.isArray(g) ? g : {};
+  }
+  json(d) {
+    let s = this.text.get(d);
+    if (!s) this.text.set(d, s = JSON.stringify(d));
+    return s;
+  }
+  load() {
+    this.raw = this.read();
+    this.base = new Map();
+    return this.parse(this.raw).map(x => {
+      const d = this.tidy(x);
+      if (d.id === x.id) this.base.set(d.id, {
+        raw: JSON.stringify(x),
+        kept: d
+      });
+      return d;
+    });
+  }
+  pull(mine) {
+    const raw = this.read();
+    if (raw === this.raw) return null;
+    const base = this.base;
+    this.raw = raw;
+    this.base = new Map();
+    if (raw === null) return null;
+    const gone = this.gone(),
+      theirs = new Map(this.parse(raw).filter(x => typeof x.id === 'string' && x.id).map(x => [x.id, x])),
+      out = [],
+      more = [];
+    for (const m of mine) {
+      const b = base.get(m.id),
+        t = theirs.get(m.id),
+        here = !b || b.kept !== m;
+      theirs.delete(m.id);
+      if (!t) {
+        if (here || !gone[m.id]) {
+          out.push(m);
+          this.owed = true;
+        }
+        continue;
+      }
+      const text = JSON.stringify(t);
+      if (b && b.raw === text) {
+        out.push(m);
+        this.base.set(m.id, {
+          raw: text,
+          kept: here ? null : m
+        });
+        continue;
+      }
+      const d = this.tidy(t),
+        one = here ? joinCopies(m, d) : d;
+      out.push(one);
+      this.base.set(m.id, {
+        raw: text,
+        kept: one === d ? d : null
+      });
+    }
+    for (const [id, t] of theirs) {
+      const b = base.get(id),
+        text = JSON.stringify(t);
+      if (b && b.raw === text) {
+        this.base.set(id, {
+          raw: text,
+          kept: null
+        });
+        continue;
+      }
+      const d = this.tidy(t);
+      more.push(d);
+      this.base.set(id, {
+        raw: text,
+        kept: d
+      });
+    }
+    return [...more, ...out];
+  }
+  save(mine) {
+    const list = this.pull(mine) || mine,
+      raw = `[${list.map(d => this.json(d)).join(',')}]`,
+      ids = new Set(list.map(d => d.id)),
+      out = Array.from(this.base.keys()).filter(id => !ids.has(id));
+    const noted = this.note(out, ids);
+    try {
+      localStorage.setItem(this.key, raw);
+    } catch (e) {
+      return {
+        ok: false,
+        list
+      };
+    }
+    if (!noted) this.note(out, ids);
+    this.raw = raw;
+    this.base = new Map(list.map(d => [d.id, {
+      raw: this.json(d),
+      kept: d
+    }]));
+    this.owed = false;
+    return {
+      ok: true,
+      list
+    };
+  }
+  note(out, ids) {
+    const g = this.gone(),
+      back = Object.keys(g).filter(id => ids.has(id));
+    if (!out.length && !back.length) return true;
+    for (const id of back) delete g[id];
+    for (const id of out) g[id] = Date.now();
+    try {
+      localStorage.setItem(`${this.key}_gone`, JSON.stringify(Object.fromEntries(Object.entries(g).filter(([, at]) => Date.now() - at < 7 * 86400000))));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+}
 const particles = (() => {
   const K = '々一-龠',
     KA = `${K}ァ-ヶー`,
@@ -739,7 +944,7 @@ const WORD_BOX = [{
 }, {
   id: 'look',
   name: 'ようす',
-  groups: [['見た目', ['きらきら光る', 'ぴかぴか', 'まっ青な', 'あざやかな', 'ふんわりした', 'ごつごつした', '{小|こ}さくて丸い', '見上げるほど大きい', '{数|かぞ}えきれないほど']], ['音', ['しいんとした', 'ざわざわ', 'ぽつりぽつり', 'ざあざあ', 'がやがや', 'ひびきわたる', '耳をすます', 'かすかに聞こえる']], ['さわった{感|かん}じ', ['さらさら', 'ざらざら', 'つるつる', 'ふわふわ', 'ひんやり', 'ぬるぬる', 'ずっしり重い', 'びくともしない']], ['におい・{味|あじ}', ['あまい', 'すっぱい', 'こうばしい', 'つんとする', '口の中に広がる', 'ほんのりあまい', 'とろける', 'あつあつの']], ['{動|うご}き', ['そっと', 'ゆっくりと', 'いきおいよく', 'あわてて', '思いきり', 'いっせいに', 'じっと', 'くり{返|かえ}し']]]
+  groups: [['見た目', ['きらきら光る', 'ぴかぴか', 'まっ青な', 'あざやかな', 'ふんわりした', 'ごつごつした', '{小|ちい}さくて丸い', '見上げるほど大きい', '{数|かぞ}えきれないほど']], ['音', ['しいんとした', 'ざわざわ', 'ぽつりぽつり', 'ざあざあ', 'がやがや', 'ひびきわたる', '耳をすます', 'かすかに聞こえる']], ['さわった{感|かん}じ', ['さらさら', 'ざらざら', 'つるつる', 'ふわふわ', 'ひんやり', 'ぬるぬる', 'ずっしり重い', 'びくともしない']], ['におい・{味|あじ}', ['あまい', 'すっぱい', 'こうばしい', 'つんとする', '口の中に広がる', 'ほんのりあまい', 'とろける', 'あつあつの']], ['{動|うご}き', ['そっと', 'ゆっくりと', 'いきおいよく', 'あわてて', '思いきり', 'いっせいに', 'じっと', 'くり{返|かえ}し']]]
 }, {
   id: 'say',
   name: '言いかえ',
@@ -772,7 +977,6 @@ const LINK_VERSION = 2;
 const PING = 15000;
 const SILENT = 45000;
 const WAITS = [1000, 2000, 4000, 8000, 15000, 30000];
-const NET = ['network', 'server-error', 'socket-error', 'socket-closed', 'ssl-unavailable', 'disconnected'];
 const waitFor = n => WAITS[Math.min(n, WAITS.length - 1)] * (0.7 + Math.random() * 0.6);
 const read = raw => {
   const d = typeof raw === 'string' ? safeParse(raw, null) : raw;
@@ -799,19 +1003,25 @@ class RoomHost {
     this.peer = null;
     this.code = '';
     this.state = 'off';
+    this.why = '';
     this.changed = false;
     this.tries = 0;
     clearTimeout(this.timer);
+    clearTimeout(this.slow);
     clearInterval(this.beat);
   }
   say(state, why = '') {
     this.state = state;
+    this.why = why;
     this.onRoom({
       state,
       code: this.code,
       why,
       changed: this.changed
     });
+  }
+  stuck() {
+    if (this.state === 'opening' && !this.why) this.say('opening', 'net');
   }
   tell() {
     this.onGuests(Array.from(this.guests.values(), g => ({
@@ -824,16 +1034,23 @@ class RoomHost {
     this.again = !!code;
     this.code = code || generateRoomCode();
     this.say('opening');
+    this.slow = setTimeout(() => this.stuck(), 12000);
     this.start();
     this.swept = Date.now();
     this.beat = setInterval(() => this.sweep(), PING);
   }
   start() {
+    const last = this.peer;
+    this.peer = null;
+    drop(last, 'destroy');
     const p = this.peer = new this.Peer(peerIdForRoomCode(this.code));
     const mine = () => this.peer === p;
+    let opened = false;
     p.on('open', () => {
       if (mine()) {
+        opened = true;
         this.tries = 0;
+        clearTimeout(this.slow);
         this.say('open');
       }
     });
@@ -841,14 +1058,17 @@ class RoomHost {
       if (mine()) this.welcome(c);
     });
     p.on('disconnected', () => {
-      if (mine() && !p.destroyed) this.retry(() => {
-        if (p.disconnected && !p.destroyed) p.reconnect();else if (p.destroyed) this.start();
+      if (mine() && opened) this.retry(() => {
+        if (p.destroyed) this.start();else if (p.disconnected) p.reconnect();
       });
     });
     p.on('error', e => {
-      if (!mine()) return;
-      if (e.type === 'unavailable-id') {
-        if (!p.destroyed) return;
+      if (!mine() || opened) return;
+      if (e.type === 'browser-incompatible') {
+        this.close(true);
+        this.say('off', 'browser');
+      } else if (e.type === 'unavailable-id') {
+        clearTimeout(this.slow);
         if (this.again && this.tries < 12) {
           this.retry(() => this.start(), 2500);
           return;
@@ -857,14 +1077,9 @@ class RoomHost {
         this.again = false;
         this.code = generateRoomCode();
         this.retry(() => this.start(), 200);
-      } else if (e.type === 'browser-incompatible') {
-        this.close(true);
-        this.say('off', 'browser');
-      } else if (NET.includes(e.type) && p.destroyed) {
-        if (this.tries < 3) this.retry(() => this.start());else {
-          this.close(true);
-          this.say('off', 'net');
-        }
+      } else {
+        this.retry(() => this.start());
+        if (this.tries >= 3) this.stuck();
       }
     });
   }
@@ -884,7 +1099,13 @@ class RoomHost {
     const enter = () => {
       const old = this.guests.get(g.key);
       this.guests.set(g.key, g);
-      if (old && old.conn !== conn) drop(old.conn, 'close');
+      if (old && old.conn !== conn) {
+        this.post(old, {
+          type: 'bye',
+          why: 'moved'
+        });
+        setTimeout(() => drop(old.conn, 'close'), 400);
+      }
       this.tell();
     };
     conn.on('open', () => {
@@ -1035,8 +1256,10 @@ class RoomGuest {
     }
     drop(p, 'destroy');
     const q = this.peer = new this.Peer();
-    q.on('open', () => {
-      if (this.peer === q && this.want === w && !this.conn) this.dial(q, w);
+    q.on('open', id => {
+      if (this.peer !== q) return;
+      this.id = id;
+      if (this.want === w && !this.conn) this.dial(q, w);
     });
     q.on('error', e => {
       if (this.peer !== q || !this.want) return;
@@ -1073,6 +1296,13 @@ class RoomGuest {
       const d = read(raw);
       if (!d || d.type === 'pong') return;
       if (d.type === 'room') this.v = Number(d.v) || 1;
+      if (d.type === 'bye' && d.why === 'moved') {
+        this.hang();
+        drop(this.peer, 'destroy');
+        this.peer = null;
+        this.say('off', 'moved');
+        return;
+      }
       if (d.type === 'bye') {
         this.leave(true);
         this.say('off', 'closed');
@@ -1114,9 +1344,10 @@ class RoomGuest {
     });
   }
   nudge() {
-    if (this.state === 'again') {
+    if (this.want && (this.state === 'again' || this.state === 'off')) {
       clearTimeout(this.timer);
-      if (this.want) this.want.tries = 0;
+      this.want.tries = 0;
+      this.want.since = Date.now();
       this.call();
     } else if (this.state === 'on') {
       this.send({
@@ -1136,13 +1367,17 @@ class RoomGuest {
   send(data) {
     const c = this.conn;
     if (!c || !c.open) return false;
-    const m = data.type === 'submission' ? {
-      ...data,
-      data: {
-        ...data.data,
-        peerId: this.peer.id
-      }
-    } : data;
+    let m = data;
+    if (data.type === 'submission') {
+      m = {
+        ...data,
+        data: {
+          ...data.data,
+          peerId: this.id
+        }
+      };
+      if (this.v < 2) for (const k of ['returnedAt', 'teacherAt', 'returnedText']) delete m.data[k];
+    }
     try {
       c.send(m);
       return true;
@@ -1231,10 +1466,41 @@ const useBox = init => {
   }, []);
   return [box.current, put, box];
 };
+const useOtherTabs = (key, run) => {
+  const now = useRef(run);
+  now.current = run;
+  useEffect(() => {
+    const wrote = e => {
+        if (e.key === key || e.key === null) now.current();
+      },
+      look = () => {
+        if (document.visibilityState === 'visible') now.current();
+      };
+    window.addEventListener('storage', wrote);
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('focus', look);
+    window.addEventListener('pageshow', look);
+    return () => {
+      window.removeEventListener('storage', wrote);
+      document.removeEventListener('visibilitychange', look);
+      window.removeEventListener('focus', look);
+      window.removeEventListener('pageshow', look);
+    };
+  }, [key]);
+};
 const upsert = (list, d) => list.some(x => x.id === d.id) ? list.map(x => x.id === d.id ? d : x) : [d, ...list];
 const isReturned = d => RETURNED_STATUSES.includes(d.status);
 const modalStack = [];
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]';
+const useTwice = () => {
+  const last = useRef(0);
+  return () => {
+    const t = Date.now(),
+      twice = t - last.current < 400;
+    last.current = t;
+    return twice;
+  };
+};
 const Modal = ({
   isOpen,
   onClose,
@@ -1245,7 +1511,8 @@ const Modal = ({
   keepOpen = false
 }) => {
   const box = useRef(null),
-    id = useId();
+    id = useId(),
+    born = useRef(0);
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
@@ -1253,6 +1520,7 @@ const Modal = ({
     const me = {},
       from = document.activeElement,
       el = box.current;
+    born.current = Date.now();
     modalStack.push(me);
     if (el && !el.contains(document.activeElement)) (el.querySelector('[data-first]') || el).focus({
       preventScroll: true
@@ -1260,6 +1528,7 @@ const Modal = ({
     const onKey = e => {
       if (modalStack[modalStack.length - 1] !== me || e.isComposing) return;
       if (e.key === 'Escape') {
+        if (document.querySelector('[role="menu"]')) return;
         e.preventDefault();
         e.stopPropagation();
         close.current();
@@ -1296,7 +1565,9 @@ const Modal = ({
   if (!isOpen) return null;
   return React.createElement("div", {
     className: "fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-2 sm:p-4 no-print modal-area",
-    onMouseDown: keepOpen ? undefined : onClose
+    onMouseDown: keepOpen ? undefined : () => {
+      if (Date.now() - born.current > 400) onClose();
+    }
   }, React.createElement("div", {
     ref: box,
     role: "dialog",
@@ -1400,6 +1671,20 @@ const Toast = ({
     "aria-hidden": "true"
   }))));
 };
+const FullBar = ({
+  text,
+  children
+}) => React.createElement("div", {
+  role: "alert",
+  className: "shrink-0 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 sm:px-4 py-1.5 bg-rose-50 border-b-2 border-rose-700 text-rose-950 no-print kb-hide [&_.btn]:!px-3 max-sm:[&_.btn]:text-sm"
+}, React.createElement("p", {
+  className: "flex-[1_1_240px] min-w-0 font-bold leading-relaxed max-sm:text-sm max-sm:leading-loose"
+}, React.createElement("i", {
+  className: "bi bi-exclamation-triangle-fill mr-2 text-rose-700",
+  "aria-hidden": "true"
+}), furi(text)), React.createElement("div", {
+  className: "flex gap-2"
+}, children));
 const Menu = ({
   label,
   icon = 'bi-three-dots',
@@ -1409,7 +1694,8 @@ const Menu = ({
   children
 }) => {
   const [open, setOpen] = useState(false),
-    [spot, setSpot] = useState(null);
+    [spot, setSpot] = useState(null),
+    twice = useTwice();
   const root = useRef(null),
     list = useRef(null);
   useLayoutEffect(() => {
@@ -1485,7 +1771,9 @@ const Menu = ({
     label: label,
     "aria-haspopup": "menu",
     "aria-expanded": open,
-    onClick: () => setOpen(v => !v),
+    onClick: () => {
+      if (!twice()) setOpen(v => !v);
+    },
     className: className
   }, children), open && React.createElement("div", {
     ref: list,
@@ -1764,7 +2052,8 @@ const ago = (ts, now = Date.now()) => {
   return m < 1 ? 'たったいま' : m < 60 ? `${m}分前` : m < 1440 ? `${Math.floor(m / 60)}時間前` : m < 43200 ? `${Math.floor(m / 1440)}日前` : new Date(ts).toLocaleDateString('ja-JP');
 };
 const SEP = '\u0001',
-  SUB = '\u0002';
+  SUB = '\u0002',
+  OUT = '\u0003';
 const NONE = [];
 const PaperLine = memo(({
   l,
@@ -1776,7 +2065,8 @@ const PaperLine = memo(({
     f = flags ? flags.split(',') : NONE;
   const cells = [];
   for (let r = 0; r < chars; r++) {
-    const [ch, tail] = (c[r] || '').split(SUB),
+    const [body, out] = (c[r] || '').split(OUT),
+      [ch, tail] = body.split(SUB),
       [cls, no] = (f[r] || '').split('|');
     cells.push(React.createElement("div", {
       key: r,
@@ -1786,9 +2076,9 @@ const PaperLine = memo(({
       className: ch.length > 1 && /[、。！？」』）]/.test(ch) ? 'two' : undefined
     }, ch), tail && React.createElement("span", {
       className: "tail"
-    }, tail), r === chars - 1 && c.length > chars && React.createElement("span", {
+    }, tail), out && React.createElement("span", {
       className: "out"
-    }, c.slice(chars).join('')), no && React.createElement("b", {
+    }, out), no && React.createElement("b", {
       className: "mno"
     }, no)));
   }
@@ -1796,23 +2086,34 @@ const PaperLine = memo(({
     className: "gl"
   }, cells);
 });
-const lineText = line => line.map(x => upright(x.c) + (x.tail ? SUB + x.tail : '')).join(SEP).replace(/\u0001+$/, '');
+const lineText = line => line.map(x => upright(x.c) + (x.tail ? (x.out ? OUT : SUB) + x.tail : '')).join(SEP).replace(/\u0001+$/, '');
 const flagsOf = (lines, marks, pick, on, showDone) => {
   if (!marks.length && !pick) return NONE;
-  const seen = new Set();
+  const tops = new Map(),
+    nos = new Map(),
+    left = new Map(marks.filter(m => showDone || m.status !== 'resolved').map(m => [m.id, m]));
+  const label = (cell, m) => {
+    nos.set(cell, [...(nos.get(cell) || NONE), m.no]);
+    left.delete(m.id);
+  };
+  for (const line of lines) for (const x of line) {
+    const m = x.idx === null ? null : correctionAt(marks, x, showDone, on);
+    if (m) {
+      tops.set(x, m);
+      if (left.has(m.id)) label(x, m);
+    }
+  }
+  for (const m of Array.from(left.values())) for (const x of tops.keys()) if (m.start < endOf(x) && m.end > x.idx && m.end > m.start) {
+    label(x, m);
+    break;
+  }
   return lines.map(line => {
-    let any = false;
     const out = line.map(x => {
-      if (x.idx === null) return '';
-      const m = marks.length ? correctionAt(marks, x.idx, showDone) : null;
-      const picked = pick && x.idx >= pick[0] && x.idx < pick[1];
-      if (!m && !picked) return '';
-      any = true;
-      const first = m && !seen.has(m.id);
-      if (first) seen.add(m.id);
-      return `${m ? `m m-${m.status === 'resolved' ? 'done' : m.kind}${m.id === on ? ' m-on' : ''}` : ''}${picked ? ' m-pick' : ''}${first ? `|${m.no || ''}` : ''}`;
+      const m = tops.get(x),
+        picked = pick && x.idx !== null && x.idx < pick[1] && endOf(x) > pick[0];
+      return `${m ? `m m-${m.status === 'resolved' ? 'done' : m.kind}${m.id === on ? ' m-on' : ''}` : ''}${picked ? ' m-pick' : ''}${nos.has(x) ? `|${nos.get(x).sort((a, b) => a - b).join('・')}` : ''}`;
     });
-    return any ? out.join(',') : '';
+    return out.some(Boolean) ? out.join(',') : '';
   });
 };
 const MIN_CELL = 22,
@@ -1899,8 +2200,21 @@ const GenkoPaper = ({
     };
   };
   const inText = h => h && h.cell && h.cell.idx !== null;
+  const fingers = useRef(new Map()),
+    pan = useRef(null);
   const down = e => {
     if (!onPick || e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'touch') {
+      fingers.current.set(e.pointerId, e.clientY);
+      if (fingers.current.size > 1) {
+        drop();
+        pan.current = {
+          top: box.current.scrollTop,
+          moved: 0
+        };
+        return;
+      }
+    }
     const h = hit(e);
     if (!inText(h)) return;
     try {
@@ -1910,6 +2224,13 @@ const GenkoPaper = ({
     setDrag(dragRef.current);
   };
   const move = e => {
+    const f = fingers.current;
+    if (pan.current && f.has(e.pointerId)) {
+      pan.current.moved += (e.clientY - f.get(e.pointerId)) / f.size;
+      f.set(e.pointerId, e.clientY);
+      box.current.scrollTop = pan.current.top - pan.current.moved;
+      return;
+    }
     if (!dragRef.current) return;
     const h = hit(e);
     if (inText(h) && h.cell !== dragRef.current[1]) {
@@ -1917,31 +2238,43 @@ const GenkoPaper = ({
       setDrag(dragRef.current);
     }
   };
-  const up = () => {
-    const d = dragRef.current;
-    if (!d) return;
+  const drop = () => {
     dragRef.current = null;
     setDrag(null);
-    const m = d[0] === d[1] && correctionAt(marks, d[0].idx, showDone);
+  };
+  const lift = e => {
+    fingers.current.delete(e.pointerId);
+    if (!fingers.current.size) pan.current = null;
+  };
+  const markOn = cell => {
+    const all = marksAt(marks, cell, showDone);
+    return all[(all.findIndex(m => m.id === on) + 1) % all.length] || null;
+  };
+  const up = e => {
+    const d = dragRef.current;
+    lift(e);
+    if (!d) return;
+    drop();
+    const m = d[0] === d[1] && markOn(d[0]);
     if (m && onMark) {
       onMark(m);
       return;
     }
     const [a, z] = d[0].idx <= d[1].idx ? d : [d[1], d[0]];
-    onPick(a.idx, z.idx + z.c.length + (z.tail ? z.tail.length : 0));
+    onPick(a.idx, endOf(z));
   };
-  const cancel = () => {
-    dragRef.current = null;
-    setDrag(null);
+  const cancel = e => {
+    lift(e);
+    drop();
   };
   const click = e => {
     if (onPick) return;
     const h = hit(e);
     if (!h) return;
-    const m = inText(h) && correctionAt(marks, h.cell.idx, showDone);
+    const m = inText(h) && markOn(h.cell);
     if (m && onMark) onMark(m);else if (onTap) onTap(h.l < layout.head ? 'title' : placeOf(layout, h.l, h.r, draft.content.length));
   };
-  const range = drag ? [Math.min(drag[0].idx, drag[1].idx), Math.max(drag[0].idx + drag[0].c.length, drag[1].idx + drag[1].c.length)] : pick;
+  const range = drag ? [Math.min(drag[0].idx, drag[1].idx), Math.max(endOf(drag[0]), endOf(drag[1]))] : pick;
   const flags = useMemo(() => flagsOf(layout.lines, marks, range, on, showDone), [layout, marks, range && range[0], range && range[1], on, showDone]);
   const pages = Math.max(1, Math.ceil(Math.max(layout.used, layout.head, spot && caret !== null ? spot.line + 1 : 0) / per));
   const caretAt = caret !== null && look === null ? spot : caret !== null ? cellOf(layout, caret, chars) : null;
@@ -2026,10 +2359,7 @@ const DiffViewer = ({
 }) => {
   const parts = useMemo(() => {
     try {
-      const dmp = new window.diff_match_patch(),
-        d = dmp.diff_main(before, now);
-      dmp.diff_cleanupSemantic(d);
-      return d;
+      return diffTexts(before, now);
     } catch (e) {
       return [[0, now]];
     }
@@ -2113,7 +2443,7 @@ const PaperChoice = ({
     }),
     className: "w-5 h-5 accent-blue-700 shrink-0"
   }), React.createElement("span", null, text, React.createElement("span", {
-    className: "ml-2 text-sm font-normal text-slate-600"
+    className: "ml-2 text-sm font-normal text-slate-600 whitespace-nowrap"
   }, who))))), React.createElement("fieldset", {
     className: "space-y-2"
   }, React.createElement("legend", {
@@ -2200,7 +2530,7 @@ const PrintWork = ({
     className: "print-mid"
   }, React.createElement("div", null, React.createElement("i", null), React.createElement("span", {
     className: "font-bold"
-  }, upright((draft.title || '無題').slice(0, 14))), p > 0 && who && React.createElement("span", {
+  }, upright(splitChars(draft.title || '無題').slice(0, 14).join(''))), p > 0 && who && React.createElement("span", {
     className: "text-sm"
   }, upright(who)), React.createElement("span", null, upright(String(first + p))))), React.createElement(PrintHalf, {
     from: p * per,
@@ -2247,6 +2577,7 @@ const PrintWork = ({
     }
   }, m.no), React.createElement("b", null, "\u300C", draft.content.slice(m.start, m.end), "\u300D"), "\uFF08", KIND_NAMES[m.kind], "\uFF09\u3000", cleanComment(m.comment))))));
 };
+const INDEX_ROWS = 22;
 const PrintArea = memo(({
   job
 }) => {
@@ -2263,18 +2594,18 @@ const PrintArea = memo(({
   }, 1);
   return React.createElement("div", {
     className: "print-only"
-  }, opt.index && React.createElement("div", {
+  }, opt.index && Array.from({
+    length: Math.ceil(drafts.length / INDEX_ROWS)
+  }, (_, p) => React.createElement("div", {
+    key: p,
     className: "print-page"
   }, React.createElement("div", {
     className: "print-index"
-  }, React.createElement("p", {
-    style: {
-      fontSize: '22pt',
-      marginLeft: '8mm'
-    }
-  }, "\u3082\u304F\u3058"), drafts.map((d, i) => React.createElement("p", {
+  }, React.createElement("h2", null, "\u3082\u304F\u3058"), drafts.slice(p * INDEX_ROWS, (p + 1) * INDEX_ROWS).map((d, i) => React.createElement("p", {
     key: d.id
-  }, React.createElement("span", null, upright(d.title || '無題')), React.createElement("i", null), !opt.hideName && React.createElement("span", null, d.name), React.createElement("span", null, upright(String(first[i]))))))), drafts.map((d, i) => React.createElement(PrintWork, {
+  }, React.createElement("span", {
+    className: "t"
+  }, upright(d.title || '無題')), React.createElement("i", null), !opt.hideName && React.createElement("span", null, d.name), React.createElement("span", null, upright(String(first[p * INDEX_ROWS + i])))))))), drafts.map((d, i) => React.createElement(PrintWork, {
     key: d.id,
     draft: d,
     settings: paper(d),
@@ -2616,9 +2947,15 @@ const useRoom = h => {
       code = tabGet(ROOM_KEY);
     if (code) r.open(code);
     const bye = () => r.close(true);
+    const back = e => {
+      const c = tabGet(ROOM_KEY);
+      if (e.persisted && c) r.open(c);
+    };
     window.addEventListener('pagehide', bye);
+    window.addEventListener('pageshow', back);
     return () => {
       window.removeEventListener('pagehide', bye);
+      window.removeEventListener('pageshow', back);
       r.close(true);
     };
   }, []);
@@ -2655,7 +2992,7 @@ const useGuest = (clientId, h) => {
       const before = last.current;
       last.current = s;
       setHost(s);
-      if (s.state === 'on') tabSet(JOIN_KEY, s.code);else if (s.state === 'off') tabSet(JOIN_KEY, null);
+      if (s.state === 'on') tabSet(JOIN_KEY, s.code);else if (s.state === 'off' && s.why !== 'moved') tabSet(JOIN_KEY, null);
       now.current.onHost(s, before);
     }
   });
@@ -2671,13 +3008,19 @@ const useGuest = (clientId, h) => {
       g.leave(true);
       tabSet(JOIN_KEY, code2);
     };
+    const back = e => {
+      const c = tabGet(JOIN_KEY);
+      if (e.persisted && c) g.resume(c);
+    };
     window.addEventListener('online', nudge);
     document.addEventListener('visibilitychange', nudge);
     window.addEventListener('pagehide', bye);
+    window.addEventListener('pageshow', back);
     return () => {
       window.removeEventListener('online', nudge);
       document.removeEventListener('visibilitychange', nudge);
       window.removeEventListener('pagehide', bye);
+      window.removeEventListener('pageshow', back);
       g.leave(true);
     };
   }, []);
@@ -2689,10 +3032,11 @@ const useGuest = (clientId, h) => {
 const WHY = {
   nobody: '{先生|せんせい}の{画面|がめん}が 見つかりません。あいことばを たしかめて、もう一度 おしてください。',
   silent: '{返事|へんじ}が ありません。学校のネットワークが 止めているのかもしれません。{先生|せんせい}に 知らせてください。',
-  net: 'インターネットに つながっていないようです。もう一度 ためしてください。',
+  net: 'つなぐための サーバーに とどきません。インターネットに つながっているか、たしかめてください。つながっていたら、{先生|せんせい}に 知らせてください。',
   browser: 'このブラウザでは つなげません。Chrome・Edge・Safari で 開いてください。',
   lost: '{先生|せんせい}との つながりが 切れました。もう一度 つないでください。',
-  closed: '{先生|せんせい}が {部屋|へや}を とじました。{書|か}いたものは、この{端末|たんまつ}に のこっています。'
+  closed: '{先生|せんせい}が {部屋|へや}を とじました。{書|か}いたものは、この{端末|たんまつ}に のこっています。',
+  moved: 'べつの {画面|がめん}で {先生|せんせい}と つながったので、こちらの つながりは {切|き}れました。'
 };
 const ConnectModal = ({
   isOpen,
@@ -2704,9 +3048,16 @@ const ConnectModal = ({
   onExport
 }) => {
   const [code, setCode] = useState('');
+  const [raw, setRaw] = useState(null),
+    [kana, setKana] = useState(false);
+  const type = (v, composing) => {
+    setCode(normalizeRoomCode(v));
+    setRaw(composing ? v : null);
+    setKana(/[\u3041-\u30ff\u4e00-\u9fff]/.test(v));
+  };
   const ready = code.length === ROOM_CODE_LENGTH;
   useEffect(() => {
-    if (isOpen) setCode(normalizeRoomCode(firstCode || ''));
+    if (isOpen) type(firstCode || (host.why === 'moved' ? host.code : ''), false);
   }, [isOpen, firstCode]);
   const busy = host.state === 'calling' || host.state === 'again';
   const join = () => {
@@ -2767,16 +3118,21 @@ const ConnectModal = ({
   }, furi(`{先生|せんせい}の{画面|がめん}に 出ている あいことば（${ROOM_CODE_LENGTH}{文字|もじ}）`), React.createElement("input", {
     "data-first": true,
     type: "text",
-    inputMode: "text",
+    inputMode: "url",
     autoCapitalize: "characters",
     autoComplete: "off",
+    autoCorrect: "off",
     spellCheck: false,
-    value: formatRoomCode(code),
-    onChange: e => setCode(normalizeRoomCode(e.target.value)),
+    value: raw === null ? formatRoomCode(code) : raw,
+    onChange: e => type(e.target.value, e.nativeEvent.isComposing),
+    onCompositionEnd: e => type(e.target.value, false),
     "aria-label": "\u3042\u3044\u3053\u3068\u3070",
     className: "field mt-1 !min-h-[64px] text-center text-2xl sm:text-3xl font-mono font-bold tracking-[0.12em]",
     placeholder: "ABC23-KM7PQ"
-  })), React.createElement("p", {
+  })), kana && React.createElement("p", {
+    role: "alert",
+    className: "p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 font-bold leading-loose"
+  }, furi('ひらがなでは {入|はい}りません。キーボードの「英数」や「ABC」を おして、{英語|えいご}の{文字|もじ}で {入|い}れてください。')), React.createElement("p", {
     className: "text-sm text-slate-700 leading-loose"
   }, furi('{小|ちい}さい{文字|もじ}でも、「-」が なくても だいじょうぶ。'), React.createElement("b", null, "0 \u3068 O\u30011 \u3068 I \u3068 L \u306F ", furi('{使|つか}いません'), "\u3002"), !ready && React.createElement("span", {
     className: "ml-1 text-blue-900 font-bold"
@@ -2853,8 +3209,10 @@ const copyText = async text => {
 const RoomBoard = ({
   code,
   opening,
+  stuck,
   count,
   theme,
+  onStop,
   onClose,
   toast
 }) => {
@@ -2879,7 +3237,7 @@ const RoomBoard = ({
     className: "flex items-start gap-3"
   }, React.createElement("p", {
     className: "flex-1 min-w-0 text-xl sm:text-3xl font-bold text-slate-900 leading-relaxed"
-  }, theme || React.createElement(React.Fragment, null, "\u300C", furi('{先生|せんせい}と つなぐ'), "\u300D\u3092 \u304A\u3057\u3066\u3001\u3053\u306E \u3042\u3044\u3053\u3068\u3070\u3092 \u5165\u308C\u307E\u3057\u3087\u3046")), React.createElement(Btn, {
+  }, stuck ? '部屋を開けていません' : theme || React.createElement(React.Fragment, null, "\u300C", furi('{先生|せんせい}と つなぐ'), "\u300D\u3092 \u304A\u3057\u3066\u3001\u3053\u306E \u3042\u3044\u3053\u3068\u3070\u3092 \u5165\u308C\u307E\u3057\u3087\u3046")), React.createElement(Btn, {
     icon: "bi-x-lg",
     label: "\u9589\u3058\u308B",
     onClick: onClose,
@@ -2888,26 +3246,41 @@ const RoomBoard = ({
     className: "board flex-1 flex flex-col items-center justify-center gap-6 py-4"
   }, React.createElement("div", {
     className: "text-center"
-  }, theme && React.createElement("p", {
+  }, theme && !stuck && React.createElement("p", {
     className: "mb-2 text-lg sm:text-2xl font-bold text-slate-700"
   }, "\u300C", furi('{先生|せんせい}と つなぐ'), "\u300D\u3092 \u304A\u3057\u3066\u3001\u3042\u3044\u3053\u3068\u3070\u3092 \u5165\u308C\u307E\u3057\u3087\u3046"), React.createElement("p", {
     className: `board-code font-mono font-bold leading-none whitespace-nowrap ${opening ? 'text-slate-400' : 'text-blue-900'}`
-  }, formatRoomCode(code)), opening && React.createElement("p", {
+  }, formatRoomCode(code)), opening && !stuck && React.createElement("p", {
     role: "status",
     className: "mt-3 text-lg font-bold text-slate-700"
   }, React.createElement("i", {
     className: "bi bi-arrow-repeat inline-block mr-2 animate-spin",
     "aria-hidden": "true"
-  }), "\u90E8\u5C4B\u3092\u958B\u3044\u3066\u3044\u307E\u3059\u2026"), React.createElement("p", {
+  }), "\u90E8\u5C4B\u3092\u958B\u3044\u3066\u3044\u307E\u3059\u2026"), stuck && React.createElement("div", {
+    role: "alert",
+    className: "mt-4 mx-auto max-w-xl p-4 rounded-2xl bg-rose-50 border border-rose-300 text-left text-rose-950 leading-relaxed"
+  }, React.createElement("p", {
+    className: "font-bold"
+  }, React.createElement("i", {
+    className: "bi bi-exclamation-triangle-fill mr-2",
+    "aria-hidden": "true"
+  }), "\u3064\u306A\u3050\u305F\u3081\u306E\u30B5\u30FC\u30D0\u30FC\uFF080.peerjs.com\uFF09\u306B\u5C4A\u304D\u307E\u305B\u3093\u3002"), React.createElement("p", {
+    className: "mt-2"
+  }, "\u30A4\u30F3\u30BF\u30FC\u30CD\u30C3\u30C8\u306B\u3064\u306A\u304C\u3063\u3066\u3044\u308B\u304B\u3001\u5B66\u6821\u306E\u30CD\u30C3\u30C8\u30EF\u30FC\u30AF\u304C\u3053\u306E\u30B5\u30FC\u30D0\u30FC\u3092\u6B62\u3081\u3066\u3044\u306A\u3044\u304B\u3001\u305F\u3057\u304B\u3081\u3066\u304F\u3060\u3055\u3044\u3002\u5C4A\u304F\u307E\u3067\u3001\u3064\u3065\u3051\u3066\u305F\u3081\u3057\u3066\u3044\u307E\u3059\u3002"), React.createElement("p", {
+    className: "mt-2"
+  }, "\u3064\u306A\u304C\u3089\u306A\u3044\u3068\u304D\u306F\u3001\u5150\u7AE5\u306F\u300C\u63D0\u51FA\u3059\u308B\u300D\u306E\u4E2D\u306E\u300C\u30D5\u30A1\u30A4\u30EB\u306B \u3059\u308B\u300D\u3001\u5148\u751F\u306F\u300C\u8A2D\u5B9A\u300D\u306E\u4E2D\u306E\u300C\u63A7\u3048\u30FB\u5150\u7AE5\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u307F\u3053\u3080\u300D\u3067\u3001\u53D7\u3051\u308F\u305F\u3057\u304C\u3067\u304D\u307E\u3059\u3002"), React.createElement(Btn, {
+    onClick: onStop,
+    className: "mt-3"
+  }, "\u958B\u304F\u306E\u3092\u3084\u3081\u308B")), !stuck && React.createElement("p", {
     className: "mt-5 text-base sm:text-xl text-slate-700"
-  }, "0 \u3068 O\u30011 \u3068 I \u3068 L \u306F\u4F7F\u3063\u3066\u3044\u307E\u305B\u3093")), React.createElement("div", {
+  }, "0 \u3068 O\u30011 \u3068 I \u3068 L \u306F\u4F7F\u3063\u3066\u3044\u307E\u305B\u3093")), !stuck && React.createElement("div", {
     className: "text-center shrink-0"
   }, React.createElement(QrCode, {
     text: link,
     className: "board-qr mx-auto border border-slate-300 rounded-xl"
   }), React.createElement("p", {
     className: "mt-2 text-base sm:text-lg font-bold text-slate-700"
-  }, "\u30AB\u30E1\u30E9\u3067 \u8AAD\u307F\u3068\u3063\u3066\u3082 \u3064\u306A\u3052\u307E\u3059"))), React.createElement("div", {
+  }, "\u30AB\u30E1\u30E9\u3067 \u8AAD\u307F\u3068\u3063\u3066\u3082 \u3064\u306A\u3052\u307E\u3059"))), !stuck && React.createElement("div", {
     className: "flex flex-wrap items-center justify-center gap-4"
   }, React.createElement("p", {
     className: "text-2xl sm:text-3xl font-bold text-emerald-800",
@@ -3045,10 +3418,7 @@ const ClassModal = ({
 };
 const TRASH_DAYS = 30;
 const isLocked = d => d.status === 'submitted' || d.status === 'completed';
-const withReturnTime = d => isReturned(d) && !d.returnedAt ? {
-  ...d,
-  returnedAt: d.updatedTimestamp || 1
-} : d;
+const movedAt = d => Math.max(d.updatedTimestamp || 0, d.returnedAt || 0);
 let checker = null;
 const loadChecker = () => checker || (checker = Promise.all([import(new URL('./ai/rules.js', document.baseURI).href), fetch('./ai/words.json').then(r => r.json())]).then(([rules, words]) => ({
   rules,
@@ -3273,6 +3643,7 @@ const CheckPanel = ({
   className: "flex items-center gap-3 min-h-[44px] cursor-pointer text-slate-800"
 }, React.createElement("input", {
   type: "checkbox",
+  disabled: locked,
   checked: draft.checks.includes(id),
   onChange: e => onCheck(id, e.target.checked),
   className: "w-6 h-6 accent-emerald-700 shrink-0"
@@ -3408,7 +3779,7 @@ const WorksModal = ({
     trash = list.filter(d => d.deletedAt),
     tab = trash.length ? pick : 'works';
   const word = q.trim().toLowerCase();
-  const rows = (tab === 'works' ? alive : trash).filter(d => !word || `${d.title}\n${d.content}`.toLowerCase().includes(word)).sort((a, b) => tab === 'works' ? (b.updatedTimestamp || 0) - (a.updatedTimestamp || 0) : b.deletedAt - a.deletedAt);
+  const rows = (tab === 'works' ? alive : trash).filter(d => !word || `${d.title}\n${d.content}`.toLowerCase().includes(word)).sort((a, b) => tab === 'works' ? movedAt(b) - movedAt(a) : b.deletedAt - a.deletedAt);
   return React.createElement(Modal, {
     isOpen: isOpen,
     onClose: onClose,
@@ -3472,7 +3843,7 @@ const WorksModal = ({
     className: "block text-sm text-slate-700 truncate"
   }, countChars(d.content), "\u5B57\u3000", d.content.trim().slice(0, 30)), React.createElement("span", {
     className: "block text-sm text-slate-600"
-  }, tab === 'trash' ? `あと${Math.max(1, TRASH_DAYS - Math.floor((Date.now() - d.deletedAt) / 86400000))}日で消えます` : ago(d.updatedTimestamp))), tab === 'trash' ? React.createElement(Btn, {
+  }, tab === 'trash' ? `あと${Math.max(1, TRASH_DAYS - Math.floor((Date.now() - d.deletedAt) / 86400000))}日で消えます` : ago(movedAt(d)))), tab === 'trash' ? React.createElement(Btn, {
     onClick: () => onRestore(d)
   }, "\u3082\u3069\u3059") : React.createElement(Menu, {
     label: `「${d.title || 'だいめい なし'}」の ほかの操作`,
@@ -3585,6 +3956,32 @@ const StudentSettings = ({
   onClick: install.add,
   className: "w-full"
 }, furi('アプリとして {入|い}れる')))));
+const useMarks = d => {
+  const last = useRef(null),
+    [turn, again] = useState(0);
+  const marks = useMemo(() => {
+    const p = last.current,
+      quick = p && p.slow && p.turn === turn && p.id === d.id && p.correction === d.correction,
+      t = performance.now();
+    const now = quick ? getAdjustedCorrections(p.content, d.content, p.marks) : marksOf(d);
+    last.current = {
+      id: d.id,
+      correction: d.correction,
+      content: d.content,
+      marks: now,
+      turn,
+      slow: quick || performance.now() - t > 30,
+      moved: quick
+    };
+    return now;
+  }, [d.id, d.correction, d.content, turn]);
+  useEffect(() => {
+    if (!last.current.moved) return undefined;
+    const t = setTimeout(() => again(n => n + 1), 900);
+    return () => clearTimeout(t);
+  }, [d.content]);
+  return marks;
+};
 const LINK_LOOK = {
   off: ['main', 'bi-link-45deg', '{先生|せんせい}と つなぐ'],
   calling: ['soft', 'bi-arrow-repeat animate-spin', 'つないでいます'],
@@ -3603,14 +4000,21 @@ const StudentApp = ({
   linkCode,
   onLinkUsed
 }) => {
+  const [shelf] = useState(() => new Shelf(STUDENT_DB_KEY, withReturnTime));
   const [s, put, now] = useBox(() => {
-    const saved = load(AUTOSAVE_KEY, null);
-    const list = loadDrafts(STUDENT_DB_KEY).filter(d => !d.deletedAt || Date.now() - d.deletedAt < TRASH_DAYS * 86400000).map(withReturnTime);
-    const draft = saved ? withReturnTime(normalizeDraft(saved)) : createEmptyDraft();
+    const list = shelf.load().filter(d => !d.deletedAt || Date.now() - d.deletedAt < TRASH_DAYS * 86400000);
+    const kept = load(AUTOSAVE_KEY, null),
+      last = kept && withReturnTime(normalizeDraft(kept)),
+      mine = last && list.find(x => x.id === last.id);
+    const draft = mine ? {
+      ...joinCopies(last, mine),
+      deletedAt: undefined
+    } : last || createEmptyDraft();
     return {
       list,
       draft,
-      saved: !hasWriting(draft)
+      saved: !hasWriting(draft) || !!mine && sameWork(draft, mine),
+      full: false
     };
   });
   const {
@@ -3649,7 +4053,7 @@ const StudentApp = ({
   const timer = useRef(0),
     dirtyAt = useRef(0),
     waiting = useRef(null),
-    warned = useRef(false);
+    busy = useRef(false);
   const past = useRef({
     back: [],
     fwd: [],
@@ -3663,19 +4067,43 @@ const StudentApp = ({
     goal = klass.goal || settings.goal;
   const isNew = d => isReturned(d) && !d.deletedAt && receipts[d.id] !== d.returnedAt;
   const news = list.filter(isNew);
-  const keep = (key, value) => {
-    if (save(key, value) || warned.current) return;
-    warned.current = true;
-    toast('この{端末|たんまつ}に しまえませんでした。いらない{作品|さくひん}を へらすか、ファイルに してください。', 'error');
+  const setFull = full => {
+    if (now.current.full !== full) put({
+      full
+    });
+  };
+  const keepDraft = () => {
+    if (!save(AUTOSAVE_KEY, now.current.draft)) setFull(true);
+  };
+  const adopt = list => {
+    const d = now.current.draft,
+      x = list.find(y => y.id === d.id);
+    put({
+      list,
+      draft: !x || x === d ? d : now.current.saved ? {
+        ...x,
+        deletedAt: undefined
+      } : joinCopies({
+        ...d,
+        updatedTimestamp: Date.now()
+      }, x)
+    });
   };
   const store = () => {
-    keep(AUTOSAVE_KEY, now.current.draft);
-    keep(STUDENT_DB_KEY, now.current.list);
+    const r = shelf.save(now.current.list);
+    if (r.list !== now.current.list) adopt(r.list);
+    setFull(!(save(AUTOSAVE_KEY, now.current.draft) && r.ok));
   };
-  const remember = text => {
-    const d = now.current.draft;
+  useOtherTabs(STUDENT_DB_KEY, () => {
+    const list = shelf.pull(now.current.list);
+    if (list) {
+      adopt(list);
+      if (shelf.owed) store();
+    }
+  });
+  const remember = (text, id = now.current.draft.id) => {
     save(HISTORY_KEY, addHistory(load(HISTORY_KEY, []), {
-      id: d.id,
+      id,
       at: Date.now(),
       text
     }));
@@ -3688,7 +4116,8 @@ const StudentApp = ({
       ...now.current.draft,
       ...stampTime(),
       clientId,
-      paper: paperOf(paper)
+      paper: paperOf(paper),
+      deletedAt: undefined
     };
     put({
       draft: d,
@@ -3698,9 +4127,19 @@ const StudentApp = ({
     store();
     const last = load(HISTORY_KEY, []).find(x => x.id === d.id);
     if (d.content.length > 20 && (!last || Date.now() - last.at > 180000 && last.text !== d.content)) remember(d.content);
+    sendLive();
+  };
+  const sendLive = () => {
+    const d = now.current.draft;
+    if (guest.v < 2 || busy.current || isLocked(d) || !(hasWriting(d) || d.name)) return;
     guest.send({
       type: 'submission',
-      data: d
+      data: {
+        ...d,
+        clientId,
+        paper: paperOf(paper),
+        updatedTimestamp: d.updatedTimestamp || Date.now()
+      }
     });
   };
   const edit = patch => {
@@ -3713,7 +4152,7 @@ const StudentApp = ({
       },
       saved: false
     });
-    keep(AUTOSAVE_KEY, now.current.draft);
+    keepDraft();
     dirtyAt.current = dirtyAt.current || Date.now();
     clearTimeout(timer.current);
     timer.current = setTimeout(commit, Math.min(600, Math.max(0, dirtyAt.current + 4000 - Date.now())));
@@ -3787,7 +4226,7 @@ const StudentApp = ({
       draft: d,
       saved: true
     });
-    keep(AUTOSAVE_KEY, d);
+    keepDraft();
     setCaret(null);
     sel.current = [d.content.length, d.content.length];
     setAt(0);
@@ -3902,22 +4341,59 @@ const StudentApp = ({
       return;
     }
     commit();
-    const merged = works.map(d => {
-      const mine = now.current.list.find(x => x.id === d.id);
-      return {
-        ...fromTeacher(mine, d),
+    const from = now.current.draft,
+      done = [],
+      kept = [],
+      undo = [];
+    let list = now.current.list;
+    for (const w of works) {
+      const d = w.status === 'submitted' ? {
+          ...w,
+          status: w.returnedAt ? 'rework' : 'draft'
+        } : w,
+        mine = list.find(x => x.id === d.id);
+      const x = mine ? joinCopies(mine, d) : d.status === 'draft' && !d.name.trim() && !teacherTime(d) ? {
+        ...d,
+        id: uuid(),
+        class: d.class || from.class,
+        name: from.name
+      } : d;
+      if (x === mine && !mine.deletedAt) kept.push(d);
+      if (mine && x.content !== mine.content) {
+        remember(mine.content, mine.id);
+        undo.push(mine);
+      }
+      const next = {
+        ...x,
         deletedAt: undefined
       };
-    });
+      list = upsert(list, next);
+      done.push(next);
+    }
     put({
-      list: merged.reduce(upsert, now.current.list)
+      list
     });
     store();
-    openWork(merged[0]);
-    toast(works.length > 1 ? `${works.length}こ {読|よ}みこみました` : '{読|よ}みこみました');
+    openWork(done[0]);
+    if (kept.length === works.length) toast('この{端末|たんまつ}の {作品|さくひん}のほうが {新|あたら}しいか、同じでした。そのままに しました。', 'info', {
+      label: 'べつの{作品|さくひん}で {開|ひら}く',
+      run: () => {
+        const w = kept[0];
+        copy(w);
+      }
+    });else if (undo.length) toast('ファイルの 文に しました。この{端末|たんまつ}に あった文は「{前|まえ}の文に もどす」に あります。', 'success', works.length === 1 ? {
+      label: 'もどす',
+      run: () => {
+        write(undo[0].content);
+      }
+    } : undefined);else toast(works.length > 1 ? `${works.length}こ {読|よ}みこみました` : '{読|よ}みこみました');
   };
   const takeReturn = raw => {
-    const theirs = withReturnTime(normalizeDraft(raw)),
+    const theirs = withReturnTime(normalizeDraft(guest.v < 2 ? {
+        ...raw,
+        returnedAt: undefined,
+        teacherAt: undefined
+      } : raw)),
       mine = now.current.draft.id === theirs.id ? now.current.draft : now.current.list.find(x => x.id === theirs.id);
     const active = now.current.draft.id === theirs.id,
       d = fromTeacher(mine, theirs);
@@ -3959,29 +4435,23 @@ const StudentApp = ({
     greet: () => {
       commit();
       const info = {},
-        teacherInfo = {},
-        d = now.current.draft;
+        teacherInfo = {};
       for (const x of now.current.list) {
-        info[x.id] = x.updatedTimestamp || 0;
-        teacherInfo[x.id] = x.teacherAt || x.returnedAt || 0;
+        teacherInfo[x.id] = teacherTime(x);
+        info[x.id] = Math.max(x.updatedTimestamp || 0, teacherInfo[x.id]);
       }
       return [{
         type: 'sync_request',
         clientId,
         draftsInfo: info,
         teacherInfo
-      }, ...(hasWriting(d) || d.name ? [{
-        type: 'submission',
-        data: {
-          ...d,
-          clientId,
-          paper: paperOf(paper),
-          updatedTimestamp: d.updatedTimestamp || Date.now()
-        }
-      }] : [])];
+      }];
     },
     onMessage: m => {
-      if (m.type === 'return') takeReturn(m.data);else if (m.type === 'room') setKlass(normalizeClassInfo(m));else if (m.type === 'ack' && waiting.current && waiting.current.id === m.id) waiting.current.done(true);
+      if (m.type === 'return') takeReturn(m.data);else if (m.type === 'room') {
+        setKlass(normalizeClassInfo(m));
+        if (m.hi) sendLive();
+      } else if ((m.type === 'ack' || m.type === 'full') && waiting.current && waiting.current.id === m.id) waiting.current.done(m.type === 'ack' ? '' : 'full');
     },
     onHost: (h, before) => {
       if (h.state === 'on') {
@@ -3993,7 +4463,7 @@ const StudentApp = ({
           setOpen(null);
           toast('{先生|せんせい}と つながりました！');
         }
-      } else if (h.state === 'again' && before.state === 'on') toast('つながりが {切|き}れました。つなぎ{直|なお}しています。そのまま {書|か}いていて だいじょうぶです。', 'info');else if (h.state === 'off' && h.why && open !== 'connect') toast(WHY[h.why] || WHY.lost, h.why === 'closed' ? 'info' : 'error');
+      } else if (h.state === 'again' && before.state === 'on') toast('つながりが {切|き}れました。つなぎ{直|なお}しています。そのまま {書|か}いていて だいじょうぶです。', 'info');else if (h.state === 'off' && h.why && open !== 'connect') toast(WHY[h.why] || WHY.lost, h.why === 'closed' || h.why === 'moved' ? 'info' : 'error');
     }
   });
   const deliver = async d => {
@@ -4001,17 +4471,17 @@ const StudentApp = ({
       type: 'submission',
       data: d
     };
-    if (guest.v < 2) await new Promise(r => setTimeout(r, Math.max(0, 1500 - (Date.now() - guest.since))));
-    if (!guest.send(m)) return false;
-    if (guest.v < 2) return true;
+    while (guest.v < 2 && guest.state === 'on' && Date.now() - guest.since < 1500) await new Promise(r => setTimeout(r, 50));
+    if (!guest.send(m)) return 'silent';
+    if (guest.v < 2) return '';
     return new Promise(done => {
       const again = setTimeout(() => guest.send(m), 4000),
-        end = setTimeout(() => finish(false), 10000);
-      const finish = ok => {
+        end = setTimeout(() => finish('silent'), 10000);
+      const finish = why => {
         clearTimeout(again);
         clearTimeout(end);
         waiting.current = null;
-        done(ok);
+        done(why);
       };
       waiting.current = {
         id: d.id,
@@ -4028,11 +4498,17 @@ const StudentApp = ({
       clientId,
       paper: paperOf(paper)
     };
+    busy.current = true;
     setSending(true);
     setPanel(null);
-    const ok = await deliver(d);
+    const why = await deliver(d);
+    busy.current = false;
     setSending(false);
-    if (!ok) {
+    if (why === 'full') {
+      toast('{先生|せんせい}の {端末|たんまつ}が いっぱいで、しまえませんでした。{先生|せんせい}に 知らせてください。', 'error');
+      return;
+    }
+    if (why) {
       guest.nudge();
       toast('{先生|せんせい}から {返事|へんじ}が ありません。少し まってから、もう一度「{提出|ていしゅつ}する」を おしてください。', 'error');
       return;
@@ -4054,6 +4530,7 @@ const StudentApp = ({
     commit();
     const d = now.current.draft;
     if (!d.name.trim()) {
+      setPanel(null);
       setWho(true);
       setTab('write');
       setTimeout(() => nameBox.current && nameBox.current.focus(), 50);
@@ -4097,8 +4574,9 @@ const StudentApp = ({
   };
   const shown = useDeferredValue(draft),
     shownCaret = useDeferredValue(caret);
-  const marks = useMemo(() => marksOf(shown), [shown.correction, shown.content]);
-  const cards = useMemo(() => marks.filter(m => m.status !== 'resolved'), [marks]);
+  const marks = useMarks(shown);
+  const cards = useMemo(() => marks.filter(m => m.status !== 'resolved'), [marks]),
+    todo = cards.filter(m => m.kind !== 'good').length;
   const checking = panel === 'check' && rules.state === 'ready';
   const hints = useMemo(() => (checking && shown.content.trim() ? selfCheck({
     klass: shown.class,
@@ -4144,7 +4622,7 @@ const StudentApp = ({
       });
     };
     mark(true);
-    toast(cards.length > 1 ? '「なおした」に しました' : 'ぜんぶ 見ました！ もう一度 {提出|ていしゅつ}しましょう。', 'success', {
+    toast(todo > 1 ? '「なおした」に しました' : 'ぜんぶ 見ました！ もう一度 {提出|ていしゅつ}しましょう。', 'success', {
       label: 'もどす',
       run: () => mark(false)
     });
@@ -4153,7 +4631,10 @@ const StudentApp = ({
     setTab('write');
     moveCaret(m.start, m.end, true);
   };
+  const twice = useTwice();
   const choose = p => {
+    const again = twice();
+    if (again && panel === p) return;
     setPanel(panel === p ? null : p);
     setAt(0);
   };
@@ -4182,7 +4663,10 @@ const StudentApp = ({
     if (linkCode) setOpen('connect');
   }, [linkCode]);
   printTarget.current.student = () => ({
-    drafts: [now.current.draft],
+    drafts: [{
+      ...now.current.draft,
+      paper: paperOf(paper)
+    }],
     settings: paper,
     opt: {}
   });
@@ -4224,7 +4708,11 @@ const StudentApp = ({
     },
     onTap: p => {
       if (p === 'title') {
-        if (titleBox.current) titleBox.current.focus();
+        if (titleBox.current) titleBox.current.focus();else {
+          setPanel(null);
+          setTab('write');
+          setTimeout(() => titleBox.current && titleBox.current.focus(), 50);
+        }
         return;
       }
       setTapped(p);
@@ -4300,7 +4788,7 @@ const StudentApp = ({
       onDone: fixMark,
       onGo: goMark,
       locked: locked
-    }), !cards.length && React.createElement("p", {
+    }), !todo && (!cards.length || marks.length > cards.length) && React.createElement("p", {
       className: "px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-300 font-bold text-emerald-900 leading-loose"
     }, furi(marks.length ? '赤ペンは ぜんぶ 見ました！' : '赤ペンは ありません')))),
     plan: () => React.createElement(Panel, {
@@ -4413,7 +4901,23 @@ const StudentApp = ({
       text: '{先生用|せんせいよう}の {画面|がめん}',
       run: goTeacher
     }]
-  })), klass.theme && React.createElement("p", {
+  })), s.full && React.createElement(FullBar, {
+    text: "\u3053\u306E{\u7AEF\u672B|\u305F\u3093\u307E\u3064}\u306B \u3057\u307E\u3048\u3066\u3044\u307E\u305B\u3093\u3002\u3068\u3058\u308B\u3068 {\u6D88|\u304D}\u3048\u307E\u3059\u3002\u30D5\u30A1\u30A4\u30EB\u306B \u3057\u3066\u304A\u304D\u307E\u3057\u3087\u3046\u3002"
+  }, React.createElement(Btn, {
+    tone: "main",
+    icon: "bi-download",
+    onClick: () => {
+      commit();
+      exportWork(now.current.draft);
+    }
+  }, "\u30D5\u30A1\u30A4\u30EB\u306B \u3059\u308B"), React.createElement(Btn, {
+    icon: "bi-folder2-open",
+    onClick: () => {
+      commit();
+      setOpen('works');
+    },
+    className: "max-sm:!hidden"
+  }, furi('{作品|さくひん}を へらす'))), klass.theme && React.createElement("p", {
     className: "shrink-0 px-3 sm:px-4 py-1.5 bg-amber-100 border-b border-amber-300 text-amber-950 font-bold leading-relaxed whitespace-pre-line max-h-24 overflow-auto kb-hide"
   }, React.createElement("i", {
     className: "bi bi-megaphone-fill mr-2",
@@ -4493,11 +4997,11 @@ const StudentApp = ({
   }, "OK"))), React.createElement("div", {
     role: "group",
     "aria-label": "\u66F8\u304F\u3068\u304D\u306E\u9053\u5177",
-    className: `shrink-0 flex gap-1 px-2 py-1.5 border-b border-slate-200 ${small || flat ? 'kb-hide' : ''}`
+    className: `shrink-0 flex gap-1 px-2 py-1.5 border-b border-slate-200 ${small || flat ? 'kb-hide' : ''} ${s.full && !roomy && short ? 'hidden' : ''}`
   }, (marks.length > 0 || draft.note || draft.stamp) && React.createElement(Tool, {
     icon: "bi-chat-left-text-fill",
     text: "{\u5148\u751F|\u305B\u3093\u305B\u3044}\u304B\u3089",
-    badge: cards.filter(m => m.kind !== 'good').length,
+    badge: draft.status === 'completed' ? 0 : todo,
     on: panel === 'marks',
     onClick: () => choose('marks')
   }), React.createElement(Tool, {
@@ -4558,9 +5062,9 @@ const StudentApp = ({
   }, count >= goal ? `めあての ${goal}字を こえました！` : `めあてまで あと ${goal - count}字`) : React.createElement("span", {
     className: "ml-2"
   }, size.sheets > 0 && `${size.sheets}まいと `, size.rows, "\u884C")), !small && React.createElement("span", {
-    className: "text-xs text-slate-600 whitespace-nowrap",
+    className: `text-xs whitespace-nowrap ${s.full ? 'font-bold text-rose-800' : 'text-slate-600'}`,
     role: "status"
-  }, s.saved ? React.createElement(React.Fragment, null, React.createElement("i", {
+  }, s.full ? 'ほぞんできていません' : s.saved ? React.createElement(React.Fragment, null, React.createElement("i", {
     className: "bi bi-check-lg",
     "aria-hidden": "true"
   }), " \u307B\u305E\u3093\u305A\u307F") : 'ほぞんしています'), React.createElement(Btn, {
@@ -4864,7 +5368,10 @@ const MarkEditor = ({
   }, w))), text && !own.includes(text) && !PHRASES[pen.kind].includes(text) && React.createElement(Btn, {
     tone: "ghost",
     icon: "bi-star",
-    onClick: () => onKeepPhrase(pen.kind, text),
+    onClick: () => {
+      onKeepPhrase(pen.kind, text);
+      focus();
+    },
     className: "text-sm"
   }, "\u300C", text.slice(0, 12), text.length > 12 ? '…' : '', "\u300D\u3092\u3044\u3064\u3082\u306E\u8A00\u8449\u306B\u52A0\u3048\u308B")), React.createElement("div", {
     className: "sticky bottom-0 flex gap-2 -mx-3 -mb-3 p-3 pt-2 rounded-b-2xl bg-white"
@@ -4903,9 +5410,20 @@ const MarksPanel = ({
     saveNote = useRef(onNote);
   saveNote.current = onNote;
   const flush = () => {
-    clearTimeout(timer.current);
-    if (text.current !== draft.note) saveNote.current(text.current);
-  };
+      clearTimeout(timer.current);
+      if (text.current !== draft.note) saveNote.current(text.current);
+    },
+    last = useRef(flush);
+  last.current = flush;
+  useEffect(() => {
+    const on = () => last.current();
+    window.addEventListener('pagehide', on);
+    document.addEventListener('visibilitychange', on);
+    return () => {
+      window.removeEventListener('pagehide', on);
+      document.removeEventListener('visibilitychange', on);
+    };
+  }, []);
   useEffect(() => {
     setNote(draft.note);
     text.current = draft.note;
@@ -5119,8 +5637,10 @@ const TeacherApp = ({
   printTarget,
   goStudent
 }) => {
+  const [shelf] = useState(() => new Shelf(TEACHER_DB_KEY, withTeacherTime));
   const [s, put, now] = useBox(() => ({
-    db: loadDrafts(TEACHER_DB_KEY).filter(d => d.status !== 'draft' || hasWriting(d))
+    db: shelf.load().filter(d => d.status !== 'draft' || hasWriting(d)),
+    full: false
   }));
   const {
     db
@@ -5166,44 +5686,62 @@ const TeacherApp = ({
     aiBusy = useRef(false);
   const keepTimer = useRef(0),
     dirty = useRef(false),
-    warned = useRef(false),
     inbox = useRef([]),
     inTimer = useRef(0),
     files = useRef(null);
   const keepNow = () => {
     clearTimeout(keepTimer.current);
     keepTimer.current = 0;
-    if (!dirty.current) return;
-    dirty.current = false;
-    if (!save(TEACHER_DB_KEY, now.current.db) && !warned.current) {
-      warned.current = true;
-      toast('この端末にしまえませんでした。設定の「控えをファイルにとる」をしてから、いらない作品を消してください。', 'error');
-    }
+    if (!dirty.current) return true;
+    const r = shelf.save(now.current.db);
+    dirty.current = !r.ok;
+    if (r.list !== now.current.db) put({
+      db: r.list
+    });
+    if (now.current.full !== !r.ok) put({
+      full: !r.ok
+    });
+    return r.ok;
   };
   const setDb = (list, soon) => {
     put({
       db: list
     });
     dirty.current = true;
-    if (!soon) keepNow();else if (!keepTimer.current) keepTimer.current = setTimeout(keepNow, 1500);
+    if (!soon) return keepNow();
+    if (!keepTimer.current) keepTimer.current = setTimeout(keepNow, 1500);
+    return true;
   };
+  useOtherTabs(TEACHER_DB_KEY, () => {
+    const list = shelf.pull(now.current.db);
+    if (!list) return;
+    put({
+      db: list
+    });
+    if (shelf.owed) {
+      dirty.current = true;
+      keepNow();
+    }
+  });
   const setOne = d => setDb(upsert(now.current.db, d));
   const get = id => now.current.db.find(d => d.id === id);
   const takeIn = (drafts, soon) => {
     let list = now.current.db;
     const came = [];
-    for (const d of drafts) {
-      const mine = list.find(x => x.id === d.id);
+    for (const x of drafts) {
+      const d = claim(list, x),
+        mine = list.find(y => y.id === d.id);
       if (!mine && d.status === 'draft' && !hasWriting(d) && !d.name) continue;
       const next = fromStudent(mine, d);
       if (next.status === 'submitted' && (!mine || mine.status !== 'submitted')) came.push(next);
       list = upsert(list, next);
     }
-    setDb(list, soon);
-    if (came.length) toast(`${came[0].name || '名前なし'}さんの「${came[0].title || '無題'}」が届きました`, 'success', hidden ? undefined : {
+    const ok = setDb(list, soon);
+    if (came.length) toast(`${came[0].name || '名前なし'}さんの「${came[0].title || '無題'}」が届きました${ok ? '' : 'が、この端末にしまえていません'}`, ok ? 'success' : 'error', hidden ? undefined : {
       label: '見る',
       run: () => choose(came[0].id)
     });
+    return ok;
   };
   const drain = () => {
     clearTimeout(inTimer.current);
@@ -5213,13 +5751,15 @@ const TeacherApp = ({
     if (list.length) takeIn(list, true);
   };
   const tell = (d, force) => {
-    if (!d.clientId || !force && host.versionOf(d.clientId) < 2 && d.status !== 'submitted') return false;
+    const old = host.versionOf(d.clientId) < 2,
+      x = forStudent(d);
+    if (!d.clientId || !force && old && d.status !== 'submitted') return false;
     return host.send(d.clientId, {
       type: 'return',
-      data: {
-        ...d,
+      data: old ? {
+        ...x,
         updatedTimestamp: Math.max(d.updatedTimestamp || 0, d.teacherAt || 0)
-      }
+      } : x
     });
   };
   const {
@@ -5232,10 +5772,14 @@ const TeacherApp = ({
     hello: () => ({
       type: 'room',
       v: LINK_VERSION,
+      hi: true,
       ...klass
     }),
     onRoom: r => {
-      if (r.state === 'open' && r.changed) toast(`前と同じあいことばが使えなかったので、新しくなりました：${formatRoomCode(r.code)}`, 'info');else if (r.state === 'off' && r.why) toast(r.why === 'browser' ? 'このブラウザでは、部屋を開けません。Chrome・Edge・Safari で開いてください。' : '部屋を開けませんでした。インターネットにつながっているか、たしかめてください。', 'error');
+      if (r.state === 'open' && r.changed) toast(`前と同じあいことばが使えなかったので、新しくなりました：${formatRoomCode(r.code)}`, 'info');else if (r.state === 'off' && r.why === 'browser') {
+        setOpen(o => o === 'board' ? null : o);
+        toast('このブラウザでは、部屋を開けません。Chrome・Edge・Safari で開いてください。', 'error');
+      } else if (r.state === 'opening' && r.why && open !== 'board') toast('部屋を開けていません。つなぐためのサーバーに届きません。インターネットにつながっているか、たしかめてください。つづけてためしています。', 'error');
     },
     onMessage: (m, g) => {
       if (m.type === 'submission' && m.data && typeof m.data === 'object') {
@@ -5250,28 +5794,31 @@ const TeacherApp = ({
           return;
         }
         drain();
-        takeIn([d]);
-        host.send(g.key, {
+        host.send(g.key, takeIn([d]) ? {
           type: 'ack',
           id: d.id,
           at: d.updatedTimestamp || 0
+        } : {
+          type: 'full',
+          id: d.id
         });
       } else if (m.type === 'sync_request') {
         const v2 = m.teacherInfo && typeof m.teacherInfo === 'object',
           info = m.draftsInfo || {};
         let n = 0;
         for (const d of now.current.db) if (d.clientId === g.key) {
-          const mineAt = Math.max(d.teacherAt || 0, d.returnedAt || 0);
-          const need = v2 ? mineAt > (m.teacherInfo[d.id] || 0) : isReturned(d) && Math.max(d.updatedTimestamp || 0, mineAt) > (info[d.id] || 0);
+          const mineAt = teacherTime(d),
+            id = d.sourceId || d.id;
+          const need = v2 ? mineAt > (m.teacherInfo[id] || 0) : isReturned(d) && Math.max(d.updatedTimestamp || 0, mineAt) > (info[id] || 0);
           if (need && tell(d, isReturned(d)) && isReturned(d)) n++;
         }
         if (n) toast(`返した作品 ${n}件を、つながった児童に届けました`, 'info');
       } else if (m.type === 'got') {
-        const d = get(m.id);
-        if (d) setOne({
+        const d = now.current.db.find(x => (x.sourceId || x.id) === m.id && x.clientId === g.key);
+        if (d) setDb(upsert(now.current.db, {
           ...d,
           gotAt: Date.now()
-        });
+        }), true);
       }
     }
   });
@@ -5284,7 +5831,7 @@ const TeacherApp = ({
       v: LINK_VERSION,
       ...info
     });
-    toast(n ? `${n}人に配りました` : 'つながった児童に、これから配ります');
+    toast(!info.theme && !info.goal && !info.paper ? '配るのをやめました' : n ? `${n}人に配りました` : 'つながった児童に、これから配ります');
   };
   const counts = useMemo(() => {
     const c = {
@@ -5324,8 +5871,8 @@ const TeacherApp = ({
   const marks = useMemo(() => cur ? marksOf(cur) : NONE, [cur && cur.correction, cur && cur.content]);
   const choose = id => {
     const d = get(id);
+    closePen();
     setSel(id);
-    setPen(null);
     setOn(null);
     setSide('paper');
     setDetail(true);
@@ -5354,10 +5901,44 @@ const TeacherApp = ({
     setOne(next);
     tell(next);
   };
+  useLayoutEffect(() => {
+    if (!pen || !cur || pen.base === cur.content) return;
+    const text = cur.content,
+      [x] = getAdjustedCorrections(pen.base, text, [{
+        start: pen.start,
+        end: pen.end
+      }]),
+      start = Math.min(x.start, Math.max(0, text.length - 1));
+    setPen({
+      ...pen,
+      start,
+      end: Math.max(x.end, Math.min(text.length, start + 1)),
+      base: text
+    });
+  }, [pen, cur && cur.content]);
+  const closePen = () => {
+    if (!pen) return;
+    const id = sel,
+      back = pen,
+      text = pen.text.trim(),
+      old = marks.find(m => m.id === pen.id);
+    setPen(null);
+    if (text && !(old && cleanComment(old.comment).trim() === text)) toast('書きかけの赤ペンを閉じました', 'info', {
+      label: 'もどす',
+      run: () => {
+        if (!get(id)) return;
+        setSel(id);
+        setView('paper');
+        setSide('paper');
+        setDetail(true);
+        setPen(back);
+      }
+    });
+  };
   const savePen = () => {
     const c = pen.text.trim();
     if (!cur || !c) return;
-    if (pen.id) setMarks(cur.id, items => items.map(x => x.id === pen.id ? {
+    if (marks.some(m => m.id === pen.id)) setMarks(cur.id, items => items.map(x => x.id === pen.id ? {
       ...x,
       start: pen.start,
       end: pen.end,
@@ -5392,6 +5973,7 @@ const TeacherApp = ({
     });
   };
   const editPen = m => {
+    closePen();
     setOn(m.id);
     setView('paper');
     setSide('paper');
@@ -5400,7 +5982,8 @@ const TeacherApp = ({
       start: m.start,
       end: m.end,
       kind: m.kind,
-      text: cleanComment(m.comment)
+      text: cleanComment(m.comment),
+      base: cur.content
     });
   };
   const changePen = v => setPen(p => ({
@@ -5427,12 +6010,12 @@ const TeacherApp = ({
   const give = (ids, status) => {
     let near = 0;
     const list = now.current.db.map(d => ids.includes(d.id) ? giveBack(d, status, marksOf(d)) : d);
-    setDb(list);
+    const ok = setDb(list);
     for (const d of list) if (ids.includes(d.id) && tell(d, true)) near++;
     const what = status === 'completed' ? '「完了」にしました' : '「再提出」で返しました',
       far = ids.length - near;
     const next = ids.length === 1 && rows.filter(d => d.id !== ids[0])[Math.min(Math.max(0, rows.findIndex(d => d.id === ids[0])), rows.length - 2)];
-    toast(`${ids.length > 1 ? `${ids.length}件を` : ''}${what}${far ? `。${ids.length > 1 ? `${far}件は、` : ''}児童がつながったときに届きます` : ''}`, 'success', next ? {
+    toast(`${ids.length > 1 ? `${ids.length}件を` : ''}${what}${far ? `。${ids.length > 1 ? `${far}件は、` : ''}児童がつながったときに届きます` : ''}${ok ? '' : '。ただし、この端末にはしまえていません'}`, ok ? 'success' : 'error', next ? {
       label: 'つぎの作品',
       run: () => choose(next.id)
     } : undefined);
@@ -5462,6 +6045,7 @@ const TeacherApp = ({
     setDb(now.current.db.filter(d => !ids.has(d.id)));
     setChecked(new Set());
     if (ids.has(sel)) {
+      setPen(null);
       setSel(null);
       setDetail(false);
     }
@@ -5471,7 +6055,7 @@ const TeacherApp = ({
     });
   };
   const exportWork = d => {
-    downloadText(`${d.name || '名前なし'}_${d.title || '作文'}_赤ペン.json`, JSON.stringify(d, null, 2));
+    downloadText(`${d.name || '名前なし'}_${d.title || '作文'}_赤ペン.json`, JSON.stringify(forStudent(d), null, 2));
     toast('児童に渡すファイルを保存しました。児童は「作品」の「ファイルを開く」で読みこめます。');
   };
   const backup = list => {
@@ -5491,7 +6075,9 @@ const TeacherApp = ({
     let all = now.current.db,
       added = 0,
       renewed = 0,
-      bad = 0;
+      bad = 0,
+      same = 0,
+      first = null;
     const works = [];
     for (const {
       data
@@ -5509,18 +6095,22 @@ const TeacherApp = ({
         }
       } else if (isWork(data)) works.push(normalizeDraft(data));else bad++;
     }
-    for (const d of works) {
-      const mine = all.find(x => x.id === d.id);
-      const next = fromStudent(mine, d.status === 'draft' ? {
-        ...d,
-        status: 'submitted'
-      } : d);
+    for (const w of works) {
+      const d = claim(all, w),
+        mine = all.find(x => x.id === d.id),
+        next = fromFile(mine, d);
+      first = first || next.id;
+      if (next === mine) {
+        same++;
+        continue;
+      }
       all = upsert(all, next);
       if (mine) renewed++;else added++;
     }
     if (added + renewed) setDb(all);
-    toast(`${added}件を加え、${renewed}件を新しくしました${bad ? `（${bad}個のファイルは読めませんでした）` : ''}`, added + renewed ? 'success' : 'error');
-    if (works.length === 1) choose(works[0].id);
+    const notes = [same && `${same}件は、この端末にあるもののほうが新しいか同じなので、そのままにしました`, bad && `${bad}個のファイルは読めませんでした`].filter(Boolean).join('。');
+    toast(added + renewed ? `${added}件を加え、${renewed}件を新しくしました${notes ? `（${notes}）` : ''}` : notes || '読みこめる作品がありませんでした', added + renewed ? 'success' : same ? 'info' : 'error');
+    if (works.length === 1) choose(first);
   };
   const addSamples = () => {
     setDb([...sampleDrafts(), ...now.current.db.filter(d => !d.sample)]);
@@ -5529,16 +6119,20 @@ const TeacherApp = ({
     choose('sample-1');
     toast('おためし用の作品を 3つ入れました。赤ペンや AI添削をためせます。');
   };
+  const sheet = {
+    ...settings,
+    ...(klass.paper || {})
+  };
   const printWorks = (list, opt = {}) => {
     if (list.length) print({
       drafts: list,
-      settings,
+      settings: sheet,
       opt
     });
   };
   printTarget.current.teacher = () => cur ? {
     drafts: [cur],
-    settings,
+    settings: sheet,
     opt: {}
   } : null;
   const runAi = async targets => {
@@ -5683,6 +6277,7 @@ const TeacherApp = ({
   keys.current = e => {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (modalStack.length || open === 'board' || open === 'show' || document.querySelector('[role="menu"]')) return;
+    if (pen && e.key !== 'Escape') return;
     const k = e.key === '?' ? '?' : e.key.toLowerCase(),
       S = e.shiftKey,
       does = {
@@ -5691,7 +6286,7 @@ const TeacherApp = ({
         arrowup: () => move(-1),
         arrowdown: () => move(1),
         escape: () => {
-          setPen(null);
+          closePen();
           setOn(null);
         },
         p: () => S ? printWorks(picked) : cur && printWorks([cur]),
@@ -5729,10 +6324,10 @@ const TeacherApp = ({
     };
   }, []);
   if (hidden) return null;
-  const paper = cur ? {
-    ...settings,
-    ...(cur.paper || klass.paper || {})
-  } : settings;
+  const paper = {
+    ...sheet,
+    ...(cur && cur.paper || {})
+  };
   const editor = pen && cur && React.createElement(MarkEditor, {
     wide: wide,
     pen: pen,
@@ -5741,7 +6336,7 @@ const TeacherApp = ({
     phrases: phrases,
     onKeepPhrase: keepPhrase,
     onSave: savePen,
-    onCancel: () => setPen(null),
+    onCancel: closePen,
     onDelete: deletePen
   });
   const size = cur && sheetsOf(parseGenkoPaper(cur.title, cur.class, cur.name, cur.content, paper).used, linesPerPageOf(paper.charsPerLine));
@@ -5779,9 +6374,23 @@ const TeacherApp = ({
     }
   }];
   const startRoom = () => {
-    openRoom();
-    setOpen('board');
-  };
+      openRoom();
+      setOpen('board');
+    },
+    stopRoom = () => {
+      closeRoom();
+      setOpen(null);
+    };
+  const openingItems = [{
+    icon: 'bi-fullscreen',
+    text: '大きく映す',
+    run: () => setOpen('board')
+  }, {
+    icon: 'bi-x-circle',
+    text: '開くのをやめる',
+    tone: 'danger',
+    run: stopRoom
+  }];
   const workItems = cur && [{
     icon: 'bi-printer',
     text: '印刷（作文だけ）',
@@ -5850,10 +6459,11 @@ const TeacherApp = ({
     tone: "red",
     icon: "bi-broadcast",
     onClick: startRoom
-  }, "\u90E8\u5C4B\u3092\u958B\u304F") : room.state === 'opening' ? React.createElement(Btn, {
-    disabled: true,
-    icon: "bi-arrow-repeat animate-spin"
-  }, "\u958B\u3044\u3066\u3044\u307E\u3059\u2026") : React.createElement(Menu, {
+  }, "\u90E8\u5C4B\u3092\u958B\u304F") : room.state === 'opening' ? React.createElement(Menu, {
+    label: room.why ? '部屋を開けていません' : '部屋を開いています',
+    icon: room.why ? 'bi-exclamation-triangle-fill' : 'bi-arrow-repeat animate-spin',
+    items: openingItems
+  }, room.why ? '開けていません' : '開いています…') : React.createElement(Menu, {
     label: `開いている部屋。あいことば ${formatRoomCode(room.code)}、${guests.length}人`,
     icon: "bi-broadcast",
     items: roomItems
@@ -5885,7 +6495,21 @@ const TeacherApp = ({
       text: '児童の画面へ',
       run: goStudent
     }]
-  })), React.createElement("main", {
+  })), s.full && React.createElement(FullBar, {
+    text: "\u3053\u306E\u7AEF\u672B\u306B\u3057\u307E\u3048\u3066\u3044\u307E\u305B\u3093\u3002\u9589\u3058\u308B\u524D\u306B\u63A7\u3048\u3092\u3068\u3063\u3066\u3001\u4F5C\u54C1\u3092\u3078\u3089\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
+  }, React.createElement(Btn, {
+    tone: "red",
+    icon: "bi-download",
+    onClick: () => backup(now.current.db)
+  }, "\u63A7\u3048\u3092\u3068\u308B"), counts.completed > 0 && React.createElement(Btn, {
+    icon: "bi-check2-square",
+    className: "max-sm:!hidden",
+    onClick: () => {
+      setTab('completed');
+      setDetail(false);
+      setChecked(new Set(db.filter(d => d.status === 'completed').map(d => d.id)));
+    }
+  }, "\u5B8C\u4E86\u3057\u305F\u4F5C\u54C1\u3092\u9078\u3076")), React.createElement("main", {
     className: "flex-1 min-h-0 flex"
   }, showList && React.createElement("section", {
     "aria-label": "\u4F5C\u54C1\u306E\u4E00\u89A7",
@@ -6113,8 +6737,8 @@ const TeacherApp = ({
     tone: "rose",
     value: view,
     onChange: v => {
+      closePen();
       setView(v);
-      setPen(null);
     },
     items: [['paper', '原稿用紙'], ['diff', 'くらべる']],
     className: "text-sm"
@@ -6131,7 +6755,7 @@ const TeacherApp = ({
     tone: "rose",
     value: side === 'marks' ? 'marks' : view,
     onChange: v => {
-      setPen(null);
+      closePen();
       if (v === 'marks') setSide('marks');else {
         setSide('paper');
         setView(v);
@@ -6153,18 +6777,24 @@ const TeacherApp = ({
     pick: pen ? [pen.start, pen.end] : null,
     label: `${cur.name}さんの原稿用紙`,
     onPick: (start, end) => {
+      const p = pen && !pen.id ? pen : null;
+      if (!p) closePen();
       setOn(null);
-      setPen(p => ({
-        kind: p ? p.kind : 'fix',
-        text: p && !p.id ? p.text : '',
+      setPen({
+        kind: pen ? pen.kind : 'fix',
+        text: p ? p.text : '',
         start,
-        end
-      }));
+        end,
+        base: cur.content
+      });
     },
-    onMark: m => {
+    onMark: pen && !pen.id && pen.text.trim() ? undefined : m => {
+      if (!wide) {
+        editPen(m);
+        return;
+      }
+      closePen();
       setOn(m.id);
-      setPen(null);
-      if (!wide) editPen(m);
     },
     className: "flex-1"
   }, !wide && editor && React.createElement("div", {
@@ -6183,7 +6813,7 @@ const TeacherApp = ({
     marks: marks,
     on: pen ? pen.id : on,
     onPickMark: m => {
-      setPen(null);
+      closePen();
       setOn(m.id);
       setView('paper');
       if (!wide) setSide('paper');
@@ -6220,8 +6850,10 @@ const TeacherApp = ({
   }), open === 'board' && room.state !== 'off' && React.createElement(RoomBoard, {
     code: room.code,
     opening: room.state === 'opening',
+    stuck: !!room.why,
     count: guests.length,
     theme: klass.theme,
+    onStop: stopRoom,
     onClose: () => setOpen(null),
     toast: toast
   }), open === 'show' && cur && React.createElement(ShowBoard, {
@@ -6497,6 +7129,7 @@ function App() {
   const toastId = useRef(0),
     printTarget = useRef({}),
     printing = useRef(false),
+    asked = useRef(false),
     modeNow = useRef(mode);
   modeNow.current = mode;
   const toast = useCallback((message, type = 'success', act) => setToast({
@@ -6561,6 +7194,7 @@ function App() {
     printing.current = true;
     ReactDOM.flushSync(() => setJob(next));
     const text = next.drafts.map(d => d.title + d.class + d.name + d.content).join('').slice(0, 20000);
+    asked.current = true;
     try {
       await Promise.race([Promise.all([document.fonts.load('16px "Shippori Mincho"', text), document.fonts.load('16px "Zen Maru Gothic"', text)]), new Promise(r => setTimeout(r, 3000))]);
     } catch (e) {}
@@ -6571,12 +7205,20 @@ function App() {
   }, []);
   useEffect(() => {
     const on = () => {
-      if (printing.current) return;
+      if (asked.current) return;
       const make = printTarget.current[modeNow.current];
       ReactDOM.flushSync(() => setJob(make ? make() : null));
     };
+    const touched = () => {
+        if (!printing.current) asked.current = false;
+      },
+      TOUCH = ['pointerdown', 'pointermove', 'keydown'];
     window.addEventListener('beforeprint', on);
-    return () => window.removeEventListener('beforeprint', on);
+    for (const e of TOUCH) window.addEventListener(e, touched, true);
+    return () => {
+      window.removeEventListener('beforeprint', on);
+      for (const e of TOUCH) window.removeEventListener(e, touched, true);
+    };
   }, []);
   const shared = {
     settings,

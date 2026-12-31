@@ -147,6 +147,11 @@ html.kb .write-area { flex-basis: 132px; }
 .toast-area { top: calc(4.1rem + var(--safe-t)); }
 html.kb .toast-area { top: calc(.5rem + var(--safe-t)); }
 
+/* ボタンや見出しのような短い言葉は、言葉の途中で行を変えない（「入／れる」のように切らない）。効かないブラウザでは、これまでどおり */
+.btn, [role="menuitem"], [role="dialog"], h2, dt, legend, .toast-area { word-break: auto-phrase; }
+.btn, [role="menuitem"], h2, dt, legend, .toast-area { text-wrap: balance; }
+textarea, input, .paper-box { word-break: normal; }      /* 作文は、ふつうに行のはしまで書く */
+
 /* 教室のスクリーンに映す、あいことば。あいことば（11 字）と二次元コードが、どちらも切れない大きさにする */
 .board-code { font-size: min(13vw, 20vh); }
 .board-qr { width: min(40vh, 70vw); height: min(40vh, 70vw); }
@@ -199,7 +204,8 @@ html.kb .toast-area { top: calc(.5rem + var(--safe-t)); }
 .gc .two { font-size: .82em; letter-spacing: -.42em; padding-block-end: .1em; }
 .gc .tail { position: absolute; right: 4%; bottom: 1%; font-size: .62em; line-height: 1; letter-spacing: -.35em; }
 .gc .out { position: absolute; top: 102%; left: 50%; transform: translateX(-50%); font-size: .7em; line-height: 1; white-space: nowrap; }
-.picking { touch-action: pan-x; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+.picking { touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+.picking .gc:not(:empty) { touch-action: pan-x; }   /* 字の上では、たての指の動きを、赤ペンの範囲をなぞるのに使う */
 
 /* 赤ペン。色だけでなく、線の形でも分かるようにする（なおす＝実線、問いかけ＝点線、よいところ＝波線） */
 .gc.m { cursor: pointer; }
@@ -248,11 +254,13 @@ html.kb .toast-area { top: calc(.5rem + var(--safe-t)); }
   .print-mid { border-left: 1px solid #2e7d32; border-right: 1px solid #2e7d32; display: flex; align-items: center; justify-content: center; color: #1b5e20; }
   .print-mid > div { writing-mode: vertical-rl; display: flex; align-items: center; gap: 6mm; max-height: 100%; }
   .print-mid i { display: block; border: 1px solid #2e7d32; width: 6mm; height: 9mm; border-radius: 50% 50% 0 0; }
-  .print-notes { font: 11pt/1.7 "Zen Maru Gothic", sans-serif; color: #1e293b; }
+  .print-notes { font: 11pt/1.7 "Zen Maru Gothic", sans-serif; color: #1e293b; -webkit-box-decoration-break: clone; box-decoration-break: clone; }   /* 2 枚目からも、紙のふちをあける */
   .print-notes ol { columns: 2; column-gap: 12mm; margin: 0; padding: 0; list-style: none; }
   .print-notes li { break-inside: avoid; margin: 0 0 3mm; padding-left: 8mm; position: relative; }
   .print-notes li b.no { position: absolute; left: 0; top: .5mm; min-width: 6mm; height: 6mm; border-radius: 3mm; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 9pt; }
   .print-index { height: 100%; font: 14pt/2.2 "Shippori Mincho", serif; writing-mode: vertical-rl; }
-  .print-index p { display: flex; gap: 6mm; break-inside: avoid; }
+  .print-index h2 { margin: 0 0 0 8mm; font-size: 22pt; }
+  .print-index p { display: flex; gap: 6mm; break-inside: avoid; white-space: nowrap; }
+  .print-index p .t { min-height: 0; overflow: hidden; text-overflow: ellipsis; }
   .print-index p i { flex: 1; align-self: center; border-right: 2px dotted #94a3b8; }
 }

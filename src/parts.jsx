@@ -50,25 +50,37 @@ const useBox = (init) => {
     const put = useCallback((patch) => { box.current = { ...box.current, ...patch }; draw(n => n + 1); }, []);
     return [box.current, put, box];
 };
+/** 同じアプリを、べつのタブでも開いているとき：あちらでしまったものを、ここにも出す（key が変わったときと、この画面を見に来たときに run） */
+const useOtherTabs = (key, run) => {
+    const now = useRef(run); now.current = run;
+    useEffect(() => {
+        const wrote = (e) => { if (e.key === key || e.key === null) now.current(); }, look = () => { if (document.visibilityState === 'visible') now.current(); };
+        window.addEventListener('storage', wrote); document.addEventListener('visibilitychange', look); window.addEventListener('focus', look); window.addEventListener('pageshow', look);
+        return () => { window.removeEventListener('storage', wrote); document.removeEventListener('visibilitychange', look); window.removeEventListener('focus', look); window.removeEventListener('pageshow', look); };
+    }, [key]);
+};
 const upsert = (list, d) => (list.some(x => x.id === d.id) ? list.map(x => (x.id === d.id ? d : x)) : [d, ...list]);
 const isReturned = (d) => RETURNED_STATUSES.includes(d.status);
 
 /* ---- 窓 ---- */
 const modalStack = [];
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]';
+/** 二度おし（低学年の子に多い）の 2 回目か。開いたものが、2 回目ですぐ閉じないように */
+const useTwice = () => { const last = useRef(0); return () => { const t = Date.now(), twice = t - last.current < 400; last.current = t; return twice; }; };
 /* keepOpen … 窓の外をさわっても閉じない（読んでいる途中や、たしかめている途中のものが、さわっただけで消えないように）
    foot … 窓の下に、いつも見えているボタン */
 const Modal = ({ isOpen, onClose, title, children, foot, maxWidth = 'max-w-2xl', keepOpen = false }) => {
-    const box = useRef(null), id = useId();
+    const box = useRef(null), id = useId(), born = useRef(0);
     const close = useRef(onClose); close.current = onClose;
     useEffect(() => {
         if (!isOpen) return undefined;
         const me = {}, from = document.activeElement, el = box.current;
+        born.current = Date.now();
         modalStack.push(me);
         if (el && !el.contains(document.activeElement)) (el.querySelector('[data-first]') || el).focus({ preventScroll: true });
         const onKey = (e) => {
             if (modalStack[modalStack.length - 1] !== me || e.isComposing) return;     // 変換中の Esc は、変換を取り消すだけ
-            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close.current(); }
+            if (e.key === 'Escape') { if (document.querySelector('[role="menu"]')) return; e.preventDefault(); e.stopPropagation(); close.current(); }     // 窓の中のメニューが開いていれば、先にそちらを閉じる
             else if (e.key === 'Tab' && box.current) {
                 // 窓の外（うしろの画面）へ、フォーカスを出さない
                 const all = Array.from(box.current.querySelectorAll(FOCUSABLE)).filter(x => x.offsetParent !== null);
@@ -88,7 +100,7 @@ const Modal = ({ isOpen, onClose, title, children, foot, maxWidth = 'max-w-2xl',
     }, [isOpen]);
     if (!isOpen) return null;
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-2 sm:p-4 no-print modal-area" onMouseDown={keepOpen ? undefined : onClose}>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-2 sm:p-4 no-print modal-area" onMouseDown={keepOpen ? undefined : () => { if (Date.now() - born.current > 400) onClose(); }}>
             <div ref={box} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}
                 className={`bg-white rounded-2xl shadow-2xl w-full ${maxWidth} flex flex-col max-h-full overflow-hidden animate-modal outline-none`} onMouseDown={e => e.stopPropagation()}>
                 <div className="flex justify-between items-center gap-2 pl-4 sm:pl-5 pr-2 py-2 border-b border-slate-200 bg-slate-50 shrink-0">
@@ -145,11 +157,19 @@ const Toast = ({ toast, onClose }) => {
     );
 };
 
+/** 端末にしまえていないあいだ、ずっと出しておく知らせ。消えるお知らせだと、見のがして、書きつづけてしまう */
+const FullBar = ({ text, children }) => (
+    <div role="alert" className="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 sm:px-4 py-1.5 bg-rose-50 border-b-2 border-rose-700 text-rose-950 no-print kb-hide [&_.btn]:!px-3 max-sm:[&_.btn]:text-sm">
+        <p className="flex-[1_1_240px] min-w-0 font-bold leading-relaxed max-sm:text-sm max-sm:leading-loose"><i className="bi bi-exclamation-triangle-fill mr-2 text-rose-700" aria-hidden="true"></i>{furi(text)}</p>
+        <div className="flex gap-2">{children}</div>
+    </div>
+);
+
 /* ---- 開いて選ぶ、小さなメニュー ---- */
 /** items: [{ icon, text, run, tone?, off? }]（false や null は、とばす）。
  *  一覧や窓の中でも切れないように、画面に固定して、ボタンのすぐ近く（入らなければ反対側）に出す */
 const Menu = ({ label, icon = 'bi-three-dots', items, tone = 'plain', className = '', children }) => {
-    const [open, setOpen] = useState(false), [spot, setSpot] = useState(null);
+    const [open, setOpen] = useState(false), [spot, setSpot] = useState(null), twice = useTwice();
     const root = useRef(null), list = useRef(null);
     useLayoutEffect(() => {
         if (!open) { setSpot(null); return; }
@@ -177,7 +197,7 @@ const Menu = ({ label, icon = 'bi-three-dots', items, tone = 'plain', className 
     }, [open]);
     return (
         <div ref={root} className="shrink-0 flex">
-            <Btn tone={tone} icon={icon} label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(v => !v)} className={className}>{children}</Btn>
+            <Btn tone={tone} icon={icon} label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => { if (!twice()) setOpen(v => !v); }} className={className}>{children}</Btn>
             {open && (
                 <div ref={list} role="menu" aria-label={label} style={spot || { visibility: 'hidden' }} className="fixed z-[120] w-max max-w-[calc(100vw-16px)] overflow-y-auto py-1 bg-white border border-slate-300 rounded-xl shadow-xl">
                     {items.filter(Boolean).map((x, i) => (
