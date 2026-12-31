@@ -50,7 +50,7 @@ const hira = (c) => (/[ァ-ヶ]/.test(c) ? String.fromCharCode(c.charCodeAt(0) -
   kata = (c) => (/[ぁ-ゖ]/.test(c) ? String.fromCharCode(c.charCodeAt(0) + 96) : c);
 
 export class Edits {
-  constructor({ words, on, kun, one, shape }) {
+  constructor({ words, on, kun, one, shape, known = {} }) {
     const add = (m, g) => {
       for (const c of g) {
         const s = (m[c] ||= new Set());
@@ -58,6 +58,9 @@ export class Edits {
       }
     };
     this.words = words.split(' ');
+    this.known = (known.words || '').split(' ').filter(Boolean);
+    this.sure = (known.sure || []).map((x) => new RegExp(x, 'g'));
+    this.never = known.never || [];
     this.shape = {};
     this.near = {}; // 熟語の中で同じ読みか、形が似ている漢字
     this.one = {};
@@ -69,6 +72,17 @@ export class Edits {
     for (const g of on) add(this.near, g);
     for (const g of one) add(this.one, g);
     for (const [o, g] of kun) for (const c of g) (this.kun[c] ||= []).push([row(o), [...g].filter((x) => x !== c)]);
+  }
+  /** 文 u の中で、守る言葉（正しいのに、AI がまちがいと取りちがえやすい言葉）がある場所 → [[はじめ, 終わり, 漢字の入れかえもしないか], …] */
+  keep(u) {
+    const o = [];
+    for (const w of this.known) for (let i = u.indexOf(w); i >= 0; i = u.indexOf(w, i + 1)) o.push([i, i + w.length, false]);
+    for (const r of this.sure) for (const m of u.matchAll(r)) o.push([m.index, m.index + m[0].length, true]);
+    return o;
+  }
+  /** 漢字 w と x は、入れかえを考えなくてよい組か（舟と船のように、どちらでもよい字など） */
+  same(w, x) {
+    return [...w].every((c, i) => c === x[i] || this.never.some((g) => g.includes(c) && g.includes(x[i])));
   }
   /** w を 1 か所だけ直した形。after は、文の中で w のすぐ後ろにある文字 */
   list(w, after = '') {

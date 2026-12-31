@@ -67,11 +67,11 @@ async function status() {
 async function part(id, f, tell) {
   const b = new Uint8Array(f.bytes);
   let n = 0,
+    best = 0, // これまでに、いちばん先まで届いたところ
     fails = 0,
     moved = 0;
   for (;;) {
-    const ac = new AbortController(),
-      from = n;
+    const ac = new AbortController();
     let timer = 0;
     const alive = () => {
       clearTimeout(timer);
@@ -102,10 +102,11 @@ async function part(id, f, tell) {
     } catch (e) {
       if (stopped.has(id)) throw new Error('やめました');
       if (e.message === MOVED) {
-        n = 0;
+        n = best = 0;
         if (++moved > 1) throw e;
       } else {
-        fails = n > from ? 0 : fails + 1; // 少しでも進んでいるあいだは、あきらめない
+        fails = n > best ? 0 : fails + 1; // 少しでも先へ進んでいるあいだは、あきらめない
+        best = Math.max(best, n);
         if (fails > 2) throw new Error('AI の部品を取りこめませんでした。ネットワークを確かめて、もう一度ためしてください。続きから始まります。');
       }
       await new Promise((s) => setTimeout(s, 1500 * (fails + 1)));

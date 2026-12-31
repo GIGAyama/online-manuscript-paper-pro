@@ -1,6 +1,8 @@
 """候補のえらび方（ai/review.js の pick）と、指摘する・しないの判定（judge）の重みを決める。
      python train/fit.py 決めるのに使う.json … [-- 確かめるのに使う.json …]
-   入力は train/feat.mjs の出力。計算の順番は review.js の mend と同じにしてある（変えるときは両方直すこと）。"""
+   入力は train/feat.mjs の出力。計算の順番は review.js の mend と同じにしてある（変えるときは両方直すこと）。
+   漢字の入れかえだけにかける、きびしめの線（swap）と、言葉どうしの間に「の」などを入れる直しに印を入れない決まり（joins）は、
+   ここで決めた確からしさに、あとから足したもの。正しい文を多めに読ませて、よけいな指摘を数えて決めた。"""
 import json, math, os, sys
 import numpy as np
 

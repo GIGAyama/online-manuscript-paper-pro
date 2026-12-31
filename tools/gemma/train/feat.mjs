@@ -65,7 +65,8 @@ for (const [i, d] of S.entries()) {
   });
   const { right, prompt, first } = R.fix(u, a, z),
     list = new Set(R.edits.list(W, u.slice(z))),
-    fits = (x) => x !== W && plausible(W, x),
+    keep = R.edits.keep(u).filter(([x, y]) => x < z && a < y),
+    fits = (x) => x !== W && plausible(W, x) && !R.breaks(keep, a, W, x),
     all = fits(right) && !list.has(right) ? [...list, right] : [...list];
   const top = R.rank(prompt, first, all)
     .filter(([x]) => fits(x))

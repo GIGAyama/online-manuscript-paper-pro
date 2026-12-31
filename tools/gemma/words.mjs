@@ -22,7 +22,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Asks, ending, tender } from '../../ai/asks.js';
+import { Asks, tender } from '../../ai/asks.js';
 import { Rules, explain, splitSentences } from '../../ai/rules.js';
 import { Phrases } from '../../ai/text.js';
 
@@ -61,21 +61,38 @@ export function kanji(text) {
   return { ...o, words: [...new Set(o.words)].join(' ') };
 }
 
+/** 守る言葉の表（known.txt）→ { words, sure, never }（ai/edits.js が読む形）。きまりの表が「いつでもまちがい」と言う言葉が入っていたら、どちらかがおかしい */
+export function known(text, rules) {
+  const o = { words: [], sure: [], never: [] };
+  for (const l of text.split('\n')) {
+    if (!l || l[0] === '#') continue;
+    const [k, ...v] = l.split(/\s+/);
+    if (k === '＝') o.sure.push(...v);
+    else if (k === '≠') o.never.push(...v);
+    else o.words.push(k, ...v);
+  }
+  const all = [...o.words, ...o.sure, ...o.never],
+    odd = [
+      ...all.filter((w, i) => w.length < 2 || all.indexOf(w) !== i),
+      ...o.words.filter((w) => w.length > 14 || rules.scan(w).length),
+      ...o.never.filter((w) => !/^[一-龠]+$/.test(w)),
+    ];
+  if (odd.length) throw new Error('known.txt: 短すぎる・長すぎる・同じものが 2 つある・きまりの表と食いちがうもの（' + odd.join(' ') + '）');
+  o.sure.forEach((x) => new RegExp(x, 'g'));
+  return { ...o, words: o.words.join(' ') };
+}
+
 // 一年生で習う漢字（80 字）
 const FIRST =
   '一右雨円王音下火花貝学気九休玉金空月犬見五口校左三山子四糸字耳七車手十出女小上森人水正生青夕石赤千川先早草足村大男竹中虫町天田土二日入年白八百文木本名目立力林六';
-/** 問いかけの型と、手書きの手本（asks.tsv・asks-context.tsv）→ { rules, kanji, ends }（ai/asks.js が読む形）。
- *  kanji と ends は、手本の問いの中で、その作文に無いのに使われている漢字と、文の終わりの言葉。2 回より多く出るものだけ */
-export function asks(text, hand, hand2, phrases) {
+/** 問いかけの型（asks-rules.tsv）→ { rules }（ai/asks.js が読む形） */
+export function asks(text) {
   const rows = (t) =>
       t
         .split('\n')
         .filter((l) => l && l[0] !== '#')
         .map((l) => l.split('\t')),
-    list = (x) => x.split('／').filter(Boolean),
-    kanji = new Map(),
-    ends = new Map(),
-    up = (m, k) => m.set(k, (m.get(k) || 0) + 1);
+    list = (x) => x.split('／').filter(Boolean);
   const rules = rows(text).map((c) => {
     const q = c.length === 4 ? [...list(c[2]), ...list(c[3])] : [];
     if (!c[0] || !q.length) throw new Error('asks-rules.tsv: 4 つの列がそろっていない行 ' + c.join(' ').slice(0, 40));
@@ -88,26 +105,16 @@ export function asks(text, hand, hand2, phrases) {
     if (hard.length) throw new Error(`asks-rules.tsv: 低学年の問いに、一年生で習わない漢字がある（${hard.join('')}） ${c[2]}`);
     return [c[0].split(' '), c[1].split(' ').filter(Boolean), list(c[2]), list(c[3])];
   });
-  for (const [near, q] of [...rows(hand).map((c) => [c[1], c[2]]), ...rows(hand2).map((c) => [c[1] + c[2] + c[3], c[4]])]) {
-    for (const c of new Set(q.match(/[一-龥々]/g) || [])) if (!near.includes(c)) up(kanji, c);
-    up(ends, ending(q, phrases));
-  }
-  const often = (m) =>
-    [...m]
-      .filter(([, n]) => n > 2)
-      .map(([k]) => k)
-      .sort();
-  return { rules, kanji: often(kanji).join(''), ends: often(ends) };
+  return { rules };
 }
-
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const list = expand(read('data-src/words.tsv')),
     phrases = new Phrases(JSON.parse(read('../../ai/model/phrases.json'))),
-    types = asks(read('data-src/asks-rules.tsv'), read('data-src/asks.tsv'), read('data-src/asks-context.tsv'), phrases),
+    types = asks(read('data-src/asks-rules.tsv')),
     rules = new Rules(list),
     files = {
       'words.json': '[\n' + list.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n',
-      'kanji.json': JSON.stringify(kanji(read('data-src/kanji.tsv')), null, 1) + '\n',
+      'kanji.json': JSON.stringify({ ...kanji(read('data-src/kanji.tsv')), known: known(read('data-src/known.txt'), rules) }, null, 1) + '\n',
       'asks.json': JSON.stringify(types).replace('"rules":[', '"rules":[\n').replaceAll(']],[[', ']],\n[[').replace(']]],', ']]\n],') + '\n',
     };
   const right = [
@@ -185,7 +192,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         ['低', '低学年    '],
         ['中', '中・高学年'],
       ])
-        console.log(`   ${t}  ${book.list(s, b).join('\n               ') || '（当てはまる型が無い）'}`);
+        console.log(
+          `   ${t}  ${book.list(s, b).join('\n               ') || '（当てはまる型が無いので）' + book.any(s, b).join('\n               ')}`,
+        );
     }
   } else if (process.argv.includes('--corpus')) {
     const hit = new Map();

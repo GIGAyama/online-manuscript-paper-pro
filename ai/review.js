@@ -4,7 +4,7 @@
  *   ③ 書く係（writer=Gemma） … 印のところを見て、直した形を書く。まちがいでなければ「直さない」と答える。
  *      書きまちがいを逆にたどった候補（edits.js）にも点をつけて、いちばんこの文らしいものを選ぶ
  *   ④ 見つける係がもう一度読む … 直した文があやしくなくなったかを確かめる
- *   ⑤ 書く係が、くわしく書きたくなる問いかけを考える。場面ごとの問いの型（asks.js）と、自分で書いた問いをくらべて選ぶ
+ *   ⑤ 書く係が、くわしく書きたくなる問いかけを選ぶ。候補は、場面ごとの問いの型（asks.js）から作る
  * ②③④の意見を合わせて、確かなものだけを出すので、正しい文に赤を入れてしまうことが少ない。 */
 import { tender } from './asks.js';
 import { regions } from './text.js';
@@ -28,10 +28,10 @@ const FIX = 4,
  * judge  … その直し方が正しい確からしさを出す式の重み。[切片, 見つける係のあやしさ, 読み直したときの自然さ, 2 番めの候補との差, 書きまちがいを逆にたどった形か]
  * show   … 確からしさがこれより高いもの（当たりのほうが、はずれより多いと見こまれるもの）だけを出す
  * sure   … 確からしさがこれより高いものには、先生がたしかめる画面で、はじめから印を入れておく
+ * swap   … 漢字を別の漢字に入れかえる直しの、show と sure。どちらも正しい言葉なので、ほかの直しより確かなものだけにする
  * look   … 直し方が決まらなくても、これより強くあやしければ「読み直してみよう」と伝える
  * asks   … 問いかけの数の上限
  * askRank … 問いの型から選ぶときの、margin・steps・top
- * askFree … 書く係が自由に書いた問いは、1 語あたりの点がこれより高いものだけを使う
  * pick と judge は、評価用とは別の文で合わせた値（tools/gemma/train/fit.py）。部品を作り直したら、合わせ直すこと */
 export const DEFAULTS = {
   find: 0.3,
@@ -42,10 +42,10 @@ export const DEFAULTS = {
   judge: [-6.434, 0.483, 0.543, 0.369, 1.297],
   show: 0.5,
   sure: 0.7,
+  swap: [0.7, 0.85],
   look: 0.9,
   asks: 3,
   askRank: { margin: 4, steps: 60, top: 1 },
-  askFree: -0.5,
 };
 /** 確からしさ（0〜1）を、足し算できる形にする */
 const logit = (p) => Math.log(Math.max(p, 1e-4) / Math.max(1 - p, 1e-4));
@@ -57,7 +57,7 @@ export class Reviewer {
     this.opt = { ...DEFAULTS, ...opt };
     this.seen = [];
   }
-  /** 文の各語が「まちがい」である確からしさ */
+  /** 文の各語が「まちがい」である確からしさ。守る言葉のうち、何も直さないところは、あやしまない */
   find(s) {
     const { ids, off } = this.f.tok.encode(s),
       p = new Float32Array(ids.length);
@@ -72,6 +72,11 @@ export class Reviewer {
       for (let c = 0; c < k; c++) t += Math.exp(o[i * k + c] - m);
       p[i] = 1 - Math.exp(o[i * k] - m) / t;
     }
+    for (const [a, z, strict] of this.edits.keep(s))
+      if (strict)
+        off.forEach(([i, j], n) => {
+          if (i < j && a <= i && j <= z) p[n] = 0;
+        });
     return { off, p };
   }
   /** 印の列を流しこんで、続きを書かせる → { ids, logp, first }。logp は 1 語あたりの点、first は 1 語目の点の表 */
@@ -166,47 +171,57 @@ export class Reviewer {
     });
     return q;
   }
-  /** 印のところの直し方を決める → { right, sure }。確かなものが無ければ right は無い */
+  /** 印のところの直し方を決める → { right, sure }。確かなものが無ければ right は無い。known は、そこが守る言葉か（そうなら「読み直してみよう」とも言わない） */
   mend(u, a, z, c) {
-    const { pick, judge, show } = this.opt,
+    const { pick, judge, show, sure: tick, swap } = this.opt,
       w = u.slice(a, z),
-      fits = (x) => x !== w && plausible(w, x),
-      { right, prompt, first } = this.fix(u, a, z);
-    if (!first) return {};
-    const list = new Set(this.edits.list(w, u.slice(z))),
+      keep = this.edits.keep(u).filter(([i, j]) => i < z && a < j),
+      // 「休み時間」を「休みの時間」にするような、知っている言葉をこわす直し方は、はじめから考えない
+      fits = (x) => x !== w && plausible(w, x) && !this.breaks(keep, a, w, x),
+      { right, prompt, first } = this.fix(u, a, z),
+      known = keep.length > 0 || (right !== w && plausible(w, right) && !fits(right));
+    if (!first) return { known };
+    const list = new Set(this.edits.list(w, u.slice(z)).filter(fits)),
       all = fits(right) && !list.has(right) ? [...list, right] : [...list];
     // 書きまちがいを逆にたどった形と、書く係が自由に書いた形を、同じ点のつけ方でくらべる
     const [best, next] = this.rank(prompt, first, all)
       .filter(([x]) => fits(x))
       .map(([x, v]) => {
         const like = -logit(this.again(u, a, z, x)),
-          known = list.has(x) ? 1 : 0;
-        return { x, like, known, s: pick[0] * v + pick[1] * known + pick[2] * like };
+          back = list.has(x) ? 1 : 0;
+        return { x, like, back, s: pick[0] * v + pick[1] * back + pick[2] * like };
       })
       .sort((x, y) => y.s - x.s);
-    if (!best) return {};
+    if (!best) return { known };
     const gap = next ? Math.min(6, best.s - next.s) : 6,
-      sum = [1, logit(c), best.like, gap, best.known].reduce((t, x, i) => t + judge[i] * x, 0),
-      sure = 1 / (1 + Math.exp(-sum));
-    return sure < show ? {} : { right: best.x, sure };
+      sum = [1, logit(c), best.like, gap, best.back].reduce((t, x, i) => t + judge[i] * x, 0),
+      sure = 1 / (1 + Math.exp(-sum)),
+      [low, high] = swaps(w, best.x) ? swap : [show, tick];
+    if (sure < low) return { known };
+    // 「文章｜問題」のような、表に無いひと続きの言葉かもしれないときも、先生に決めてもらう（はじめから印は入れない）
+    return { right: best.x, sure: sure < high || joins(u, a, w, best.x) ? Math.min(sure, tick - 0.01) : sure };
   }
-  /** 文 s への問いかけを 1 つ決める → { q, logp, others }。others は、先生が取りかえられるほかの候補。合うものが無ければ null。ok(q) は、出してよい問いか。
-   *  list（場面ごとの型から作った候補）があれば、その中から書く係がいちばん合うものを選ぶ。
-   *  list が無ければ、書く係が自由に書く。作文に合わないことを書くことがあるので、確かめを通ったものだけにする */
+  /** 文の a から始まる w を x に直すと、守る言葉（keep は、文の中のその場所）の字が変わるか。
+   *  音や形の似た漢字の取りちがえ（味方・見方）は、知っている言葉どうしでも起きるので、strict のところでだけ止める */
+  breaks(keep, a, w, x) {
+    return changes(w, x).some(([i, j, k, l]) => {
+      const kanji = isSwap(w.slice(i, j), x.slice(k, l)),
+        [p, q] = [a + i, a + j];
+      if (kanji && this.edits.same(w.slice(i, j), x.slice(k, l))) return true;
+      return keep.some(([m, n, strict]) => (strict || !kanji) && (p < q ? p < n && m < q : m < p && p < n));
+    });
+  }
+  /** 文 s への問いかけを、候補 list の中から 1 つ決める → { q, logp, others }。others は、先生が取りかえられるほかの候補。使えるものが無ければ null。
+   *  ok(q) は、出してよい問いか */
   ask(band, title, prev, s, ok, list) {
+    const all = list.filter(ok);
+    if (!all.length) return null;
     const e = (t) => this.w.tok.encode(t),
-      prompt = [BOS, ASK, BAND[band], ...e(title), SEP, ...e(prev), L, ...e(s), R];
-    if (list) {
-      const all = list.filter(ok),
-        { first } = this.gen(prompt, 0),
-        [b] = first ? this.rank(prompt, first, all, this.opt.askRank) : [];
-      return b ? { q: b[0], logp: b[1] / (e(b[0]).length + 1), others: all.filter((x) => x !== b[0]) } : null;
-    }
-    const { ids, logp } = this.gen(prompt, 32, { bad: (i) => i === OK }),
-      q = this.w.tok.decode(ids).trim();
-    if (logp < this.opt.askFree || !ok(q) || !this.asks.fits(q, s, title + prev)) return null;
-    // 言葉としておかしな問い（「だれとなんを話しましたか？」など）は、見つける係が気づく
-    return Math.max(...this.find(q).p) < this.opt.find ? { q, logp, others: [] } : null;
+      prompt = [BOS, ASK, BAND[band], ...e(title), SEP, ...e(prev), L, ...e(s), R],
+      { first } = this.gen(prompt, 0),
+      // 似た候補が多くて、計算の上限までに決まらなかったら、はじめの候補にする（どれも、この文に合う型から作ったもの）
+      [q, v] = (first && this.rank(prompt, first, all, this.opt.askRank)[0]) || [all[0], -40];
+    return { q, logp: v / (e(q).length + 1), others: all.filter((x) => x !== q) };
   }
 
   /** 文 x の中で、問いかけをつける場所（うしろの 2 文節）→ [開始, 終わり]。直すところ out とは重ねない。重なると、紙の上でどちらかが見えなくなる。
@@ -236,6 +251,7 @@ export class Reviewer {
       };
     const touched = new Set(),
       doubt = new Set(),
+      unsure = new Set(),
       clean = [];
     for (let k = 0; k < S.length; k++) {
       const x = S[k];
@@ -278,8 +294,9 @@ export class Reviewer {
             // とてもあやしいのに、直し方が決まらなかったところは「読み直してみよう」とだけ伝える
             const A = ap.back(p + a),
               Z = ap.back(p + z, true);
-            if (c >= o.look && Z - A <= 16 && !near(A, Z).length && !done.some(([m, n]) => A < n && m < Z)) {
+            if (c >= o.look && !r.known && Z - A <= 16 && !near(A, Z).length && !done.some(([m, n]) => A < n && m < Z)) {
               done.push([A, Z]);
+              unsure.add(k);
               out.push({
                 start: x.start + A,
                 end: x.start + Z,
@@ -301,20 +318,41 @@ export class Reviewer {
           if (same.length && sure < o.sure) {
             // きまりの直しは確か、AI の直しは自信がない。1 つにまとめると、確かなほうの印まで外れるので、分けられるときは、変わる字だけに分ける
             const [m, n] = differ(w, right),
-              A1 = ap.back(p + a + m),
-              Z1 = ap.back(p + z - n, true);
-            if (w.length - n > m && same.every((y) => Z1 <= exact.get(y).a || A1 >= exact.get(y).z)) {
+              i = p + a + m,
+              j = p + z - n,
+              add = right.slice(m, right.length - n),
+              // 字をたすだけの直しは、うしろ（か、まえ）の 1 字に印をつける
+              spot = (
+                j > i
+                  ? [[i, j, add]]
+                  : [
+                      [i, i + 1, add + t[i]],
+                      [i - 1, i, t[i - 1] + add],
+                    ]
+              )
+                .filter(([e, f]) => e >= 0 && f <= t.length && !/^[、。！？「」]/.test(t[e]))
+                .map(([e, f, r]) => [ap.back(e), ap.back(f, true), r])
+                .find(
+                  ([e, f]) =>
+                    !done.some(([m, n]) => e < n && m < f) &&
+                    ruled.every((y) => {
+                      const { a, z } = same.includes(y) ? exact.get(y) : { a: y.start - x.start, z: y.end - x.start };
+                      return f <= a || e >= z;
+                    }),
+                );
+            if (spot) {
               for (const y of same) {
                 const h = exact.get(y);
                 Object.assign(y, { start: x.start + h.a, end: x.start + h.z, wrong: x.s.slice(h.a, h.z), right: h.right });
                 y.comment = explain(y.wrong, y.right, band);
               }
-              const [one, two] = [x.s.slice(A1, Z1), right.slice(m, right.length - n)],
+              const [A1, Z1, two] = spot,
+                one = x.s.slice(A1, Z1),
                 comment = `「${one}」→「${two}」` + explain(w, right, band).slice(w.length + right.length + 5);
               done.push([A1, Z1]);
               out.push({ start: x.start + A1, end: x.start + Z1, wrong: one, right: two, comment, kind: 'fix', sure, by: 'ai' });
               touched.add(k);
-              clean[k] = clean[k].replace(w, right);
+              unsure.add(k);
               continue;
             }
           }
@@ -336,7 +374,8 @@ export class Reviewer {
           done.push([A, Z]);
           out.push({ start: x.start + A, end: x.start + Z, wrong: ow, right: wr, comment: explain(ow, wr, band), kind: 'fix', sure, by: 'ai' });
           touched.add(k);
-          clean[k] = clean[k].replace(w, right);
+          if (sure < o.sure) unsure.add(k);
+          else clean[k] = clean[k].replace(w, right);
         }
       }
     }
@@ -349,18 +388,19 @@ export class Reviewer {
       if (!out.some((y) => y.start < f.end && f.start < y.end)) out.push(f);
     if (this.w && o.asks) {
       const n = Math.min(o.asks, Math.max(1, Math.round(content.length / 90))),
-        lists = clean.map((s) => this.asks.list(s.slice(0, 60), band)),
+        // 直し方に自信のない所（unsure）がある文では、作文の言葉を問いに入れない。まちがった言葉でたずねてしまうかもしれないので
+        lists = clean.map((s, k) => this.asks.list(s.slice(0, 60), band, unsure.has(k))),
         spots = S.map((x) => this.spot(x, out)),
         C = pick(S, clean, n + 3, title, (i) => lists[i].length > 0).filter((i) => spots[i]),
         asked = [];
-      // 場面に合う型のある文から先に。1 つも無いときだけ、書く係に自由に書いてもらう
+      // 場面に合う型のある文から先に。1 つも無いときだけ、どの作文にも合う問いを 1 つ
       for (const typed of [true, false])
         for (const i of C) {
           if (asked.length >= (typed ? n : 1) || (typed && !lists[i].length)) continue;
           await tick(0.65 + 0.35 * (asked.length / n), '問いかけを考えています');
           const prev = i && S[i - 1].para === S[i].para ? clean[i - 1].slice(-40) : '',
             ok = (q) => goodAsk(q, content + title) && !asked.some((y) => alike(y.q, q)),
-            r = this.ask(band, title.slice(0, 20), prev, clean[i].slice(0, 60), ok, typed && lists[i]);
+            r = this.ask(band, title.slice(0, 20), prev, clean[i].slice(0, 60), ok, typed ? lists[i] : this.asks.any(clean[i], band));
           if (r) asked.push({ ...r, i });
         }
       for (const { q, i, logp, others } of asked) {
@@ -383,6 +423,38 @@ export class Reviewer {
     for (const x of out) x.on = x.kind === 'ask' || (x.kind !== 'look' && x.sure >= o.sure);
     return out.sort((a, b) => a.start - b.start || a.end - b.end);
   }
+}
+/** w と x のちがうところ → [[w の中のはじめ, 終わり, x の中のはじめ, 終わり], …] */
+function changes(w, x) {
+  const [n, m] = [w.length, x.length],
+    T = Array.from({ length: n + 1 }, () => new Uint8Array(m + 1)), // T[i][j] … w の i から先と、x の j から先の、同じ字の数
+    o = [];
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--) T[i][j] = w[i] === x[j] ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]);
+  const same = (i, j) => i < n && j < m && w[i] === x[j];
+  for (let i = 0, j = 0; i < n || j < m; i++, j++) {
+    if (same(i, j)) continue;
+    const [a, b] = [i, j];
+    while ((i < n || j < m) && !same(i, j)) j >= m || (i < n && T[i + 1][j] >= T[i][j + 1]) ? i++ : j++;
+    o.push([a, i, b, j]);
+  }
+  return o;
+}
+/** 漢字を、同じ数の別の漢字に入れかえるところか */
+const isSwap = (p, q) => p.length === q.length && /^[一-龠々]+$/.test(p) && /^[一-龠々]+$/.test(q);
+/** 漢字の入れかえをふくむ直しか */
+const swaps = (w, x) => changes(w, x).some(([i, j, k, l]) => isSwap(w.slice(i, j), x.slice(k, l)));
+/** 漢字やカタカナの言葉どうしの間に「の」「な」「い」を入れるだけの直しか（文章問題→文章の問題、重要人物→重要な人物、深呼吸→深い呼吸）。
+ *  「ぼく家」「友だち家」のように、人を表す言葉のあとは、ふくめない */
+function joins(u, a, w, x) {
+  const [m, n] = differ(w, x),
+    left = u.slice(0, a + m);
+  if (x.length !== w.length + 1 || m + n !== w.length || !'のない'.includes(x[m])) return false;
+  return (
+    (x[m] === 'の' ? /([一-龠々][ぁ-ん]{0,2}|[ァ-ヶー])$/ : /[一-龠々ァ-ヶー]$/).test(left) &&
+    /^[一-龠々ァ-ヶ]/.test(u.slice(a + m)) &&
+    !/(ぼく|僕|わたし|私|たち|さん|ちゃん|くん|君|先生|友だち|友達|父|母|兄|姉|弟|妹|みんな)$/.test(left)
+  );
 }
 /** 2 つの言葉の、はじめと終わりの同じ字の数 → [はじめ, 終わり] */
 function differ(w, r) {

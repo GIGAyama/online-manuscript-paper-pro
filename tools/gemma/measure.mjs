@@ -161,6 +161,18 @@ function report() {
   }
 }
 
+/* 守る言葉（data-src/known.txt）の見はり。正しい言葉に口を出さず、そのとなりのまちがいは今までどおり直すか。
+ * 表を作るときに読ませた文なので、上の数字には入れない */
+const slip = [];
+if (!ONLY) {
+  const L = table('known.tsv').filter(([s]) => s[0] !== '#');
+  for (const [src, want = src] of L) {
+    const o = (await R.run({ klass: '3年1組', content: src })).filter((x) => x.kind !== 'form'),
+      got = apply(src, fixes(o));
+    if (got !== want || (want === src && o.length)) slip.push(`${src} → ${got === src ? o.map((x) => x.comment).join() || '（直さない）' : got}`);
+  }
+  console.log(`守る言葉をふくむ文 ${L.length}: 思ったとおりでないもの ${slip.length}${slip.map((x) => '\n  ✗ ' + x).join('')}`);
+}
 /* ② 作文 1 本まるごと */
 let asked = [];
 if (ONLY || QUICK) {
@@ -204,7 +216,7 @@ const ODD = [
     '우리는 어제 공원에서 놀았습니다'.repeat(6),
     'เมื่อวานฉันไปสวนสาธารณะ'.repeat(6),
     '龘靐齉爩'.repeat(30),
-    'ぼくわ'.repeat(200),
+    'ぼくわ'.repeat(QUICK ? 40 : 200),
     'ー'.repeat(300),
     'きのう遊園地に行ってとても楽しかったです'.repeat(12),
     'Hello, my name is Ken. I like soccer.'.repeat(5),
@@ -227,6 +239,7 @@ if (QUICK) {
     broken.length && '変わった書きこみで止まる',
     right < E.length * 0.5 && '直せた数が少なすぎる',
     wrong.length > (K.length + Y.length) * 0.07 && '正しい文への指摘が多すぎる',
+    slip.length && '守る言葉が守られていない（か、そのとなりのまちがいを直せない）',
     !asked.length && '問いかけが出ない',
   ].filter(Boolean);
   if (ng.length) {
