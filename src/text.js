@@ -134,13 +134,14 @@ export const parseGenkoPaper = (title, className, name, content, settings) => {
 
         while (i < pChars.length) {
             const cur = next();
-            if (line.length === chars - 1 && NO_END.has(cur.char.charAt(0))) { lines.push(line); line = []; }
+            if (line.length === chars - 1 && NO_END.has(cur.char.charAt(0))) { line.push({ c: '', idx: null }); lines.push(line); line = []; }
             take(cur, line);
 
             if (line.length >= chars) {
                 if (mode === 'oidashi') {
                     if (i < pChars.length && NO_START.has(next().char.charAt(0))) {
                         const kicked = line.pop();
+                        line.push({ c: '', idx: null });      // 次の行へ送ったあとのマスは、空ける
                         lines.push(line);
                         line = [kicked];
                         continue;

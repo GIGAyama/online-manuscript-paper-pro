@@ -36,7 +36,7 @@ const MarkEditor = ({ pen, onChange, content, phrases, onKeepPhrase, onSave, onC
             <div className="flex gap-1 text-sm kb-hide" role="group" aria-label="えらんだところを直す">
                 <Btn label="はじめを1字前へ" onClick={() => onChange({ start: back(pen.start) })} className="!px-2"><i className="bi bi-chevron-bar-left" aria-hidden="true"></i></Btn>
                 <Btn label="はじめを1字後ろへ" disabled={next(pen.start) >= pen.end} onClick={() => onChange({ start: next(pen.start) })} className="!px-2"><i className="bi bi-chevron-right" aria-hidden="true"></i></Btn>
-                <Btn onClick={whole} className="flex-1 !px-1 whitespace-nowrap">この文ぜんたい</Btn>
+                <Btn onClick={whole} className="flex-1 !px-1 whitespace-nowrap">一文ぜんぶ</Btn>
                 <Btn label="おわりを1字前へ" disabled={back(pen.end) <= pen.start} onClick={() => onChange({ end: back(pen.end) })} className="!px-2"><i className="bi bi-chevron-left" aria-hidden="true"></i></Btn>
                 <Btn label="おわりを1字後ろへ" onClick={() => onChange({ end: next(pen.end) })} className="!px-2"><i className="bi bi-chevron-bar-right" aria-hidden="true"></i></Btn>
             </div>
@@ -44,12 +44,12 @@ const MarkEditor = ({ pen, onChange, content, phrases, onKeepPhrase, onSave, onC
                 onKeyDown={e => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && text) { e.preventDefault(); onSave(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } }} className="field leading-relaxed resize-y" />
             <details className="group kb-hide" open={wide && !pen.id}>
                 <summary className="min-h-[44px] flex items-center gap-1 cursor-pointer text-sm font-bold text-slate-700"><i className="bi bi-chevron-right transition-transform group-open:rotate-90" aria-hidden="true"></i>いつもの言葉から選ぶ</summary>
-                <div className="flex flex-wrap gap-1.5 max-h-[9.5rem] overflow-y-auto">
+                <div className={`flex flex-wrap gap-1.5 overflow-y-auto ${wide ? 'max-h-[9.5rem]' : 'max-h-[6.6rem]'}`}>
                     {[...own, ...PHRASES[pen.kind]].map(w => <Btn key={w} onClick={() => add(w)} className="!px-2.5 !font-medium text-sm !text-left">{w}</Btn>)}
                 </div>
                 {text && !own.includes(text) && !PHRASES[pen.kind].includes(text) && <Btn tone="ghost" icon="bi-star" onClick={() => onKeepPhrase(pen.kind, text)} className="text-sm">「{text.slice(0, 12)}{text.length > 12 ? '…' : ''}」をいつもの言葉に加える</Btn>}
             </details>
-            <div className="flex gap-2">
+            <div className="sticky bottom-0 flex gap-2 -mx-3 -mb-3 p-3 pt-2 rounded-b-2xl bg-white">
                 {pen.id && <Btn tone="danger" icon="bi-trash3" label="この赤ペンを消す" onClick={onDelete} />}
                 <Btn onClick={onCancel} className="flex-1">やめる</Btn>
                 <Btn tone="red" type="submit" disabled={!text} className="flex-[2]">{pen.id ? '直す' : '入れる'}</Btn>
@@ -69,8 +69,8 @@ const MarksPanel = ({ draft, marks, on, onPickMark, onEdit, onNote, onStamp, onG
     const list = useRef(null);
     useEffect(() => { const el = on && list.current && list.current.querySelector('[aria-current="true"]'); if (el) el.scrollIntoView({ block: 'nearest' }); }, [on]);
     return (
-        <section aria-label="赤ペン" className={`flex flex-col min-h-0 bg-white ${className}`}>
-            <div ref={list} className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+        <section aria-label="赤ペン" className={`give flex flex-col min-h-0 bg-white ${className}`}>
+            <div ref={list} className="give-list flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
                 {editor || <p className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-950 leading-relaxed"><i className="bi bi-hand-index mr-1" aria-hidden="true"></i>原稿用紙の字を、マウスや指でなぞると、赤ペンを入れられます。</p>}
                 {marks.length > 0 && <ol className="space-y-1.5">
                     {marks.map(m => (
@@ -154,7 +154,7 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     const [aiPrepareFor, setAiPrepareFor] = useState(null);         // 準備がすんだら読む作品
     const [aiQueue, setAiQueue] = useState({ list: [], at: 0 });    // たしかめを待っている提案
     const [, tick] = useState(0);
-    const wide = useMedia('(min-width: 1180px)'), mid = useMedia('(min-width: 768px)');
+    const wide = useMedia('(min-width: 1180px)'), mid = useMedia('(min-width: 768px)'), low = useMedia('(max-height: 560px)');
     const aiStop = useRef(null), aiBusy = useRef(false);            // aiBusy … 二度押しで、同じ作品を 2 回読まないように
     const keepTimer = useRef(0), dirty = useRef(false), warned = useRef(false), inbox = useRef([]), inTimer = useRef(0), files = useRef(null);
 
@@ -519,7 +519,8 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
 
                 {showWork && (cur ? (
                     <section aria-label="選んだ作品" className="flex-1 min-w-0 min-h-0 flex flex-col">
-                        <div className="shrink-0 flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 bg-white border-b border-slate-300 kb-hide">
+                        {/* 低い画面では、赤ペンを書くあいだ、上の 2 段をたたんで、書くところを広くする */}
+                        {!(low && !wide && editor) && <div className="shrink-0 flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 bg-white border-b border-slate-300 kb-hide">
                             {!mid && <Btn tone="ghost" icon="bi-chevron-left" label="一覧にもどる" onClick={() => setDetail(false)} className="!px-0 text-xl" />}
                             <div className="flex-1 min-w-0">
                                 <h2 className="font-bold text-slate-900 truncate">{cur.name || '名前なし'}<span className="ml-2 text-sm font-normal text-slate-600">{cur.class}</span></h2>
@@ -529,8 +530,8 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
                             {wide && <Tabs label="見せ方" tone="rose" value={view} onChange={v => { setView(v); setPen(null); }} items={[['paper', '原稿用紙'], ['diff', 'くらべる']]} className="text-sm" />}
                             <Btn tone="ai" icon="bi-magic" label="AI添削" onClick={() => runAi([cur])}>{mid ? 'AI添削' : 'AI'}</Btn>
                             <Menu label="この作品の ほかの操作" items={workItems} />
-                        </div>
-                        {!wide && <Tabs label="見せ方" tone="rose" value={side === 'marks' ? 'marks' : view} onChange={v => { setPen(null); if (v === 'marks') setSide('marks'); else { setSide('paper'); setView(v); } }} items={[['paper', '原稿用紙'], ['diff', 'くらべる'], ['marks', `返す・赤ペン ${marks.length}`]]} className="shrink-0 m-1.5 text-sm whitespace-nowrap [&>button]:!px-1.5 kb-hide" />}
+                        </div>}
+                        {!wide && !(low && editor) && <Tabs label="見せ方" tone="rose" value={side === 'marks' ? 'marks' : view} onChange={v => { setPen(null); if (v === 'marks') setSide('marks'); else { setSide('paper'); setView(v); } }} items={[['paper', '原稿用紙'], ['diff', 'くらべる'], ['marks', `返す・赤ペン ${marks.length}`]]} className="shrink-0 m-1.5 text-sm whitespace-nowrap [&>button]:!px-1.5 kb-hide" />}
                         <div className="flex-1 min-h-0 flex">
                             {(wide || side === 'paper') && (view === 'paper' ? (
                                 <PaperPane draft={cur} settings={paper} marks={marks} showDone on={pen ? pen.id : on} look={pen ? pen.start : (marks.find(m => m.id === on) || { start: null }).start} pick={pen ? [pen.start, pen.end] : null} label={`${cur.name}さんの原稿用紙`}
@@ -591,7 +592,7 @@ const TeacherSettingsModal = ({ isOpen, onClose, settings, setSettings, toast, d
         <Modal isOpen={isOpen} onClose={onClose} title={<><i className="bi bi-gear-fill text-rose-700 mr-2" aria-hidden="true"></i>先生用の設定</>} maxWidth="max-w-lg" foot={<Btn onClick={onClose} className="flex-1">閉じる</Btn>}>
             <div className="space-y-7">
                 <section>
-                    <H>この画面のパスワード<span className={`ml-2 text-xs px-2 py-1 rounded-full ${has ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-800'}`}>{has ? '決めてあります' : 'まだ決めていません'}</span></H>
+                    <H>この画面のパスワード<span className={`inline-block whitespace-nowrap ml-2 text-xs px-2 py-1 rounded-full ${has ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-800'}`}>{has ? '決めてあります' : 'まだ決めていません'}</span></H>
                     <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (password) savePassword(); }}>
                         <input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" aria-label="新しいパスワード" placeholder={has ? '変えるときだけ入れる' : '新しいパスワード'} className="field flex-1 min-w-0" />
                         <Btn tone="dark" type="submit" disabled={!password}>決める</Btn>

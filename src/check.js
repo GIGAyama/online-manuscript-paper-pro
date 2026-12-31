@@ -3,6 +3,8 @@
  * ⚠️ 直した答えは出さない。「ここを、もう一度読んでみよう」と場所だけを知らせる。
  *    答えを見て写すのではなく、読み返して自分で気づくための道具だから。
  *    AI も使わない。ここで言うのは、きまりで言い切れることだけ（ai/rules.js・ai/words.json を借りている）。 */
+import { particles } from './particle.js';
+
 const say = (band, low, mid, high) => (band === '低' ? low : band === '高' ? (high ?? mid) : mid);
 
 /** 同じ終わり方の文が続くところ・同じ言葉のくり返し → [{ start, end, comment }] */
@@ -44,8 +46,11 @@ export const habits = (content, sents, band) => {
 /** 見なおしの手がかり。R は ai/rules.js、words は ai/words.json → 書いてある順の [{ id, start, end, comment }] */
 export const selfCheck = ({ klass, content }, R, words) => {
     const band = R.bandOf(R.gradeOf(klass)), sents = R.splitSentences(content || '');
-    const rules = new R.Rules(words), out = [];
+    const rules = new R.Rules(words), out = particles(content || '').map(x => ({ ...x, comment: say(band,
+        '「くっつきの字」は、これで いいかな？　もう いちど、たしかめよう。', '言葉にくっつく字は、これでいいかな？　もう一度、たしかめよう。', '助詞の書き方は、これで正しいでしょうか。もう一度、確かめましょう。') }));
+    const known = out.length;
     for (const x of sents) for (const h of rules.scan(x.s)) {
+        if (out.slice(0, known).some(y => x.start + h.a < y.end && y.start < x.start + h.z)) continue;      // 同じところは、わけの分かる言い方のほうを残す
         const mark = /^[、。]+$/.test(x.s.slice(h.a, h.z));
         out.push({ start: x.start + h.a, end: x.start + h.z, comment: mark
             ? say(band, '「、」や「。」が、ならんでいるよ。', '「、」や「。」が、ならんでいるよ。', '「、」や「。」が、並んでいます。')

@@ -84,7 +84,7 @@ writeFileSync(join(ROOT, 'css/app.css'), BANNER + css);
 
 // ── ③ js/app.js：JSX の翻訳はビルド時に 1 回だけ ──
 // つなぐ順番。前のものが、後ろのものから使われる（const なので、順番を入れかえると動かない）
-const SRC = ['store.js', 'room.js', 'text.js', 'sync.js', 'check.js', 'words.js', 'samples.js', 'peer.js', 'parts.jsx', 'paper.jsx', 'ai.jsx', 'link.jsx', 'student.jsx', 'teacher.jsx', 'app.jsx'];
+const SRC = ['store.js', 'room.js', 'text.js', 'sync.js', 'particle.js', 'check.js', 'words.js', 'samples.js', 'peer.js', 'parts.jsx', 'paper.jsx', 'ai.jsx', 'link.jsx', 'student.jsx', 'teacher.jsx', 'app.jsx'];
 const code = SRC.map((f) => {
   // 先頭の import と export は、検査（tests/）から読むためのもの。画面では 1 つのスクリプトなので外す
   const src = readFileSync(join(ROOT, 'src', f), 'utf8')

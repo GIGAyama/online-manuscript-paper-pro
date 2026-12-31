@@ -374,6 +374,10 @@ const parseGenkoPaper = (title, className, name, content, settings) => {
     while (i < pChars.length) {
       const cur = next();
       if (line.length === chars - 1 && NO_END.has(cur.char.charAt(0))) {
+        line.push({
+          c: '',
+          idx: null
+        });
         lines.push(line);
         line = [];
       }
@@ -382,6 +386,10 @@ const parseGenkoPaper = (title, className, name, content, settings) => {
         if (mode === 'oidashi') {
           if (i < pChars.length && NO_START.has(next().char.charAt(0))) {
             const kicked = line.pop();
+            line.push({
+              c: '',
+              idx: null
+            });
             lines.push(line);
             line = [kicked];
             continue;
@@ -600,6 +608,40 @@ const mergeLists = (mine, theirs) => {
     renewed
   };
 };
+const particles = (() => {
+  const K = '々一-龠',
+    KA = `${K}ァ-ヶー`,
+    SP = '[ 　]',
+    H = '[ぁ-ん]';
+  const WHO = 'ぼく|わたし|あたし|おれ|かれ|かのじょ|あなた|みんな|ともだち|せんせい|さん|ちゃん|くん|たち|いもうと|おとうと|かぞく|いぬ|ねこ|うさぎ';
+  const THIS = 'これ|それ|あれ|どれ';
+  const TIME = 'きょう|きのう|あした|こんど|つぎ|さいしょ|さいご|はじめ|ここ|そこ|あそこ|がっこう|きゅうしょく|いえ|うち|すき|なまえ|では|には|とは|からは';
+  const WORK = 'しゅくだい|べんきょう|そうじ|おてつだい|りょうり|れんしゅう|なわとび|かけっこ|おにごっこ|さんぽ|しごと|けんか|かたづけ';
+  const THING = `${WHO}|${THIS}|${WORK}|ほん|ごはん|おやつ|べんとう|おかし|おちゃ|みず|うた|かお|おなか|くつ|ふく|ぼうし|かばん|えんぴつ|かみ|むし|とり|さかな|やさい|くだもの|こと|もの|ところ|じ|ゆき|たね|どうぶつ|てがみ|えほん|おもちゃ|でんき|まど`;
+  const PLACE = 'がっこう|こうえん|うみ|やま|かわ|いけ|もり|にわ|はたけ|たんぼ|いえ|うち|まち|むら|みせ|えき|そと|なか|おく|そば|ほう|ところ|とこ|きょうしつ|たいいくかん|としょかん|としょしつ|ゆうえんち|どうぶつえん|すいぞくかん|びょういん|かいしゃ|ほいくえん|ようちえん|こうてい|うんどうじょう|ろうか|げんかん|むこう|こちら|そちら|あちら|どちら|こっち|そっち|あっち|どっち|ここ|そこ|どこ|んち|りょこう|さんぽ|おふろ|さん|ちゃん|くん|せんせい';
+  const OKURI = '考答教迎数支加植見聞覚変換代替越超燃冷生映消終構整伝与備添訴抱控衰栄据堪耐甘肥絶煮得飢憂震唱抑捕蓄貯踏喩例敢潰蹴怯癒萎捉殖増揃携凍冴戒従称讃萌萠';
+  const END_O = 'なお|おお|あお|しお|かお|せお|ほお|のお|とお|さお|にお|うお|まお|みお|りお|ちお|きお|つお|ずお|るお';
+  const END_E = 'ええ|まえ|いえ|ねえ|うえ|とえ|はえ|がえ|くえ|みえ|ゆえ|へえ|さえ|かえ|ちえ|こえ|おえ|ふえ|なえ|ひえ|たえ|つえ|しえ|らえ|わえ|りえ|きえ';
+  const GO = '行[くきっかけこ]|い(った|って|きま|きた|くと|こう)|いか[なせれ]|来[たてまる]|きま[しす]|帰[りっるろ]|かえ(った|って|りま|る)|向[かけい]|むか(った|って|いま)|むい[たて]|出[たてかまる発]|で(かけ|ま|た|る)|入[りっる]|はい(った|って|りま)|着[いきく]|つ(いた|いて|きま)|もど(った|って|りま|る)|戻[りっる]|のぼ(った|って|りま)|登[りっる]|走[りっる]|はし(った|って|りま)|歩[いきく]|ある(いて|きま|く)|やって[きく]|つれて|連れ|はこ[びん]|運[びん]|あそび|遊び|おり[またて]|降り|下り|すす[みん]|進[みん]|とん|飛[びん]|まが(った|って|りま)|曲が';
+  const V = (...w) => w.map(x => `${x}[またて]`).join('|');
+  const DO = ['見(ま[しす]|た|て|る|つけ)|み(ました|ます|つけ|て[いきかも])|飲(みま|ん)|のみま|のん[だで]|読(みま|ん)|よみま|よん[だで]|よびま|呼(びま|ん)|書(きま|い)|かきま|かい[たて]|買(いま|っ)|かいま|かっ[たて]', '作(りま|っ|る)|つくりま|つくっ[たて]|使(いま|っ|う)|つかいま|つかっ[たて]|聞(きま|い)|ききま|きい[たて]|持(ちま|っ)|もちま|もって[いきか]|歌(いま|っ)|うたいま|うたっ[たて]|切(りま|っ)|きりま|取(りま|っ)|とりま', 'もらいま|もらっ[たて]|かぶりま|かぶっ[たて]|はきま|ぬぎま|ぬい[だで]|洗(いま|っ)|あらいま|あらっ[たて]|さが(しま|し[たて])|待(ちま|っ)|まちま|まって|つかまえ|けりま|けっ[たて]|たたい[たて]|やりま|やっ[たて]|がんば|ふりま|ふって|ひきま|ひい[たて]', '思い出|おもいだ|言(いま|っ)|いいま|うっ[たて]|うちま|打(ちま|っ)|おぼえ|覚え|おわら|終わら|おえ|楽しみ|たのしみ|そうじ|れんしゅう|べんきょう|てつだ(いま|っ)|手伝(いま|っ)|練習|勉強|飼(いま|っ)|たすけ|助け|見つけ|まもり|守(りま|っ)|ならべ', 'はこ[びん]|運(びま|ん)|たたみ|置(きま|い)|押(しま|し)|おしま|ひろ(いま|っ[たて])|拾(いま|っ)|つ(りま|っ[たて])|まわ(し[たて]|しま)|回し', V('食べ', 'たべ', '開け', 'あけ', '出し', 'だし', 'あげ', '見せ', 'みせ', 'すて', '育て', 'そだて', '植え', 'うえ', 'つけ', 'なげ', '投げ', '教え', 'おしえ', '入れ', 'いれ', '考え', 'かんがえ', 'かけ', 'なおし', '直し', 'しらべ', '調べ', 'おい')].join('|');
+  const RULES = [['', `(?:[${KA}]|${WHO}|${TIME}|${THIS})わ`, `[、 　「『${KA}]`], ['', `(?:${WHO}|これ|それ|あれ|きょう|きのう|あした)わ`, '[うえおせそちつてとぬねのはひへほまみむもやゆよぎぐげじずぜぞでどばぶべぼぱ]'], [`${H}{2}`, '[おけげじぜそぞてでどねのばひぶべぼほむめもやゆらりれろゃゅょーち]わ', '[、 　]'], [`${H}{3}`, '[みうこきぎし]わ', '[、 　]'], ['', `(?:[ァ-ヶー]|(?![${OKURI}])[${K}]|${PLACE}|みぎ|ひだり|うえ|した|まえ|うしろ)え`, `${SP}*(?:${GO})`], [H, `(?!${END_E})${H}え`, `${SP}+(?:${GO})`], ['', `(?:[${KA}]|${THING}|[${K}][いきぎしちびみりえけげせねべめれつすむ])お`, `${SP}*(?:${DO})`], ['', `(?:${THING}|${PLACE})お`, SP], [H, `(?!${END_O})${H}お`, SP], [`${H}{2}`, `${H}お`, `${SP}+(?:${DO})`], ['^|[ 　、。「\\n]', `(?:[えてめはきひけか]|${H}{2})お`, `${SP}+(?:${DO})`], ['', `(?:[ァ-ヶー]|${WORK}|宿題|勉強|掃除|仕事|料理|練習|準備|用意|発表|旅行|電話|運動|試合|話)お`, `${SP}*(?:し(ました|ます|ています|ていま|た。|たり|て、|よう)|する)`]].map(([a, b, c]) => new RegExp(`(${a})(${b})(?=${c})`, 'g'));
+  return text => {
+    const ends = new Map();
+    for (const re of RULES) for (const m of text.matchAll(re)) {
+      const end = m.index + m[0].length;
+      let start = end - m[2].length;
+      for (const same of [/[々一-龠]/, /[ァ-ヶー]/]) while (start > 0 && end - start < 8 && same.test(text[start]) && same.test(text[start - 1])) start--;
+      const kana = /[ぁ-ん]+$/.exec(text.slice(Math.max(0, end - 10), end));
+      if (kana && kana[0].length < 10 && /^[ 　、。「\n]?$/.test(text.charAt(end - kana[0].length - 1))) start = Math.min(start, end - kana[0].length);
+      if (!ends.has(end)) ends.set(end, {
+        start,
+        end
+      });
+    }
+    return Array.from(ends.values()).sort((a, b) => a.start - b.start);
+  };
+})();
 const say = (band, low, mid, high) => band === '低' ? low : band === '高' ? high ?? mid : mid;
 const habits = (content, sents, band) => {
   const out = [];
@@ -653,8 +695,13 @@ const selfCheck = ({
   const band = R.bandOf(R.gradeOf(klass)),
     sents = R.splitSentences(content || '');
   const rules = new R.Rules(words),
-    out = [];
+    out = particles(content || '').map(x => ({
+      ...x,
+      comment: say(band, '「くっつきの字」は、これで いいかな？　もう いちど、たしかめよう。', '言葉にくっつく字は、これでいいかな？　もう一度、たしかめよう。', '助詞の書き方は、これで正しいでしょうか。もう一度、確かめましょう。')
+    }));
+  const known = out.length;
   for (const x of sents) for (const h of rules.scan(x.s)) {
+    if (out.slice(0, known).some(y => x.start + h.a < y.end && y.start < x.start + h.z)) continue;
     const mark = /^[、。]+$/.test(x.s.slice(h.a, h.z));
     out.push({
       start: x.start + h.a,
@@ -3030,17 +3077,18 @@ const Tool = ({
 const Panel = ({
   label,
   onClose,
+  beside,
   children
 }) => React.createElement("section", {
   "aria-label": plainText(label),
-  className: "shrink min-h-0 max-h-[52%] max-md:max-h-[58%] flex flex-col border-b border-slate-200 bg-slate-50 animate-modal"
+  className: `min-h-0 flex flex-col bg-slate-50 animate-modal ${beside ? 'flex-1 min-w-0 rounded-2xl border border-slate-300 overflow-hidden' : 'shrink max-h-[52%] max-md:max-h-[58%] border-b border-slate-200'}`
 }, React.createElement("div", {
   className: "shrink-0 flex items-center pl-3 pr-1 pt-1"
 }, React.createElement("h2", {
   className: "flex-1 font-bold text-slate-800"
 }, furi(label)), React.createElement(Btn, {
   tone: "ghost",
-  icon: "bi-chevron-up",
+  icon: beside ? 'bi-x-lg' : 'bi-chevron-up',
   onClick: onClose,
   className: "text-sm"
 }, "\u3068\u3058\u308B")), React.createElement("div", {
@@ -3167,9 +3215,9 @@ const WordPanel = ({
     value: tab,
     onChange: setTab,
     items: WORD_BOX.map(b => [b.id, React.createElement("span", {
-      className: "text-sm"
+      className: "text-xs min-[360px]:text-sm whitespace-nowrap"
     }, furi(b.name)), plainText(b.name)]),
-    className: "flex-wrap [&>button]:!px-2"
+    className: "[&>button]:!px-0 !gap-0.5"
   }), box.groups.map(([name, words]) => React.createElement("div", {
     key: name,
     className: "mt-2"
@@ -3379,12 +3427,12 @@ const WorksModal = ({
     }), React.createElement(Btn, {
       icon: "bi-file-earmark-arrow-up",
       onClick: () => file.current.click(),
-      className: "flex-1"
+      className: "flex-1 !px-2"
     }, furi('ファイルを {開|ひら}く')), React.createElement(Btn, {
       tone: "main",
       icon: "bi-plus-lg",
       onClick: onNew,
-      className: "flex-1"
+      className: "flex-1 !px-2"
     }, furi('{新|あたら}しく {書|か}く')))
   }, trash.length > 0 && React.createElement(Tabs, {
     label: "\u4F5C\u54C1\u3068\u3054\u307F\u7BB1",
@@ -3502,14 +3550,21 @@ const StudentSettings = ({
   className: "font-bold text-slate-800 mb-1"
 }, furi('{書|か}くところの 字の大きさ')), React.createElement("div", {
   className: "flex gap-2"
-}, [['m', 'ふつう', 'text-base'], ['l', '大きい', 'text-xl'], ['xl', 'とても大きい', 'text-2xl']].map(([v, t, c]) => React.createElement(Btn, {
+}, [['m', 'ふつう', 'text-lg'], ['l', '大きい', 'text-2xl'], ['xl', 'とても大きい', 'text-3xl']].map(([v, t, c]) => React.createElement(Btn, {
   key: v,
   "aria-pressed": settings.textSize === v,
   onClick: () => onChange({
     textSize: v
   }),
-  className: `flex-1 ${c}`
-}, t)))), byTeacher ? React.createElement("p", {
+  className: "flex-1 !px-1"
+}, React.createElement("span", {
+  className: "block h-9 flex items-center justify-center",
+  "aria-hidden": "true"
+}, React.createElement("span", {
+  className: c
+}, "\u3042")), React.createElement("span", {
+  className: "block text-xs whitespace-nowrap"
+}, t))))), byTeacher ? React.createElement("p", {
   className: "p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 font-bold leading-loose"
 }, furi('いまは、{先生|せんせい}が えらんだ {用紙|ようし}を {使|つか}っています。')) : React.createElement(PaperChoice, {
   value: settings,
@@ -3580,8 +3635,10 @@ const StudentApp = ({
       state: 'none'
     }),
     [skipped, setSkipped] = useState([]);
-  const wide = useMedia('(min-width: 768px)'),
+  const roomy = useMedia('(min-width: 768px)'),
+    flat = useMedia('(min-width: 560px) and (max-height: 560px)'),
     short = useMedia('(max-height: 720px)'),
+    wide = roomy || flat,
     install = useInstall();
   const area = useRef(null),
     nameBox = useRef(null),
@@ -4224,7 +4281,86 @@ const StudentApp = ({
     }
   }];
   const writing = wide || tab === 'write',
-    small = !!panel && (!wide || short);
+    small = !!panel && (!wide || short),
+    fold = !wide || flat;
+  const tools = {
+    marks: () => React.createElement(Panel, {
+      beside: flat,
+      label: "{\u5148\u751F|\u305B\u3093\u305B\u3044}\u304B\u3089",
+      onClose: () => setPanel(null)
+    }, React.createElement("div", {
+      className: "space-y-2"
+    }, deck.length > 0 && React.createElement(MarkCard, {
+      marks: deck,
+      at: at,
+      onAt: setAt,
+      text: shown.content,
+      onDone: fixMark,
+      onGo: goMark,
+      locked: locked
+    }), !cards.length && React.createElement("p", {
+      className: "px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-300 font-bold text-emerald-900 leading-loose"
+    }, furi(marks.length ? '赤ペンは ぜんぶ 見ました！' : '赤ペンは ありません')))),
+    plan: () => React.createElement(Panel, {
+      beside: flat,
+      label: "{\u7D44|\u304F}\u307F{\u7ACB|\u305F}\u3066\u30E1\u30E2",
+      onClose: () => setPanel(null)
+    }, React.createElement(PlanPanel, {
+      memo: draft.memo || {
+        a: '',
+        b: '',
+        c: ''
+      },
+      onChange: memo => edit({
+        memo
+      }),
+      onInsert: insert,
+      locked: locked
+    })),
+    words: () => React.createElement(Panel, {
+      beside: flat,
+      label: "\u3053\u3068\u3070\u3092 \u3055\u304C\u3059",
+      onClose: () => setPanel(null)
+    }, React.createElement(WordPanel, {
+      onInsert: insert,
+      locked: locked
+    })),
+    check: () => React.createElement(Panel, {
+      beside: flat,
+      label: "{\u81EA\u5206|\u3058\u3076\u3093}\u3067 \u898B\u306A\u304A\u3059",
+      onClose: () => setPanel(null)
+    }, React.createElement(CheckPanel, {
+      draft: shown,
+      hints: hints,
+      state: rules.state,
+      at: at,
+      onAt: setAt,
+      onGo: goMark,
+      band: band,
+      locked: locked,
+      onSkip: m => setSkipped(x => [...x, m.comment + shown.content.slice(m.start, m.end)]),
+      onCheck: (id, on) => edit({
+        checks: on ? [...draft.checks, id] : draft.checks.filter(x => x !== id)
+      })
+    })),
+    read: () => React.createElement(Panel, {
+      beside: flat,
+      label: "{\u8AAD|\u3088}\u307F\u304B\u3048\u3059",
+      onClose: () => setPanel(null)
+    }, React.createElement(ReadPanel, {
+      content: shown.content,
+      tapped: tapped,
+      rate: settings.voiceRate,
+      onRate: voiceRate => setSettings({
+        ...settings,
+        voiceRate
+      }),
+      onSpot: setSpot
+    }))
+  };
+  const tool = panel && React.createElement(React.Fragment, {
+    key: panel
+  }, tools[panel]());
   return React.createElement("div", {
     className: "flex-1 min-h-0 flex flex-col"
   }, React.createElement("header", {
@@ -4253,7 +4389,7 @@ const StudentApp = ({
     className: "relative text-xl !text-amber-700 !px-0"
   }, news.length ? React.createElement("b", {
     className: "absolute top-0 right-0 min-w-[20px] h-5 px-1 rounded-full bg-rose-700 text-white text-xs flex items-center justify-center"
-  }, news.length) : null), wide ? React.createElement(React.Fragment, null, React.createElement(Btn, {
+  }, news.length) : null), roomy ? React.createElement(React.Fragment, null, React.createElement(Btn, {
     tone: "ghost",
     icon: "bi-gear",
     onClick: () => setOpen('settings')
@@ -4293,10 +4429,10 @@ const StudentApp = ({
     }), React.createElement("span", null, furi('{原稿用紙|げんこうようし}')))]],
     className: "shrink-0 m-1.5 mb-1 kb-hide"
   }), React.createElement("main", {
-    className: `flex-1 min-h-0 flex ${wide ? 'gap-3 p-3' : ''}`
+    className: `flex-1 min-h-0 flex ${flat ? 'gap-2 p-1.5' : wide ? 'gap-3 p-3' : ''}`
   }, React.createElement("section", {
     "aria-label": "\u4F5C\u6587\u3092\u66F8\u304F\u3068\u3053\u308D",
-    className: `flex flex-col min-h-0 min-w-0 bg-white ${wide ? 'w-[44%] min-w-[350px] max-w-[600px] rounded-2xl border border-slate-300 overflow-hidden' : 'flex-1'}`
+    className: `flex flex-col min-h-0 min-w-0 bg-white ${wide ? `${flat ? 'w-1/2' : 'w-[44%] min-w-[350px]'} max-w-[600px] rounded-2xl border border-slate-300 ${flat ? 'overflow-y-auto' : 'overflow-hidden'}` : 'flex-1'}`
   }, draft.status !== 'draft' && !small && React.createElement("p", {
     className: `shrink-0 flex items-center gap-2 px-3 py-1.5 text-sm font-bold leading-loose kb-hide ${draft.status === 'submitted' ? 'bg-blue-50 text-blue-900' : draft.status === 'completed' ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-950'}`
   }, React.createElement(StatusChip, {
@@ -4306,7 +4442,7 @@ const StudentApp = ({
   }, furi(draft.status === 'submitted' ? '{先生|せんせい}が 見るのを まっています' : draft.status === 'completed' ? 'よく がんばりました！' : '赤ペンを 見て、{直|なお}そう'))), writing && !small && React.createElement("div", {
     className: "shrink-0 px-3 pt-2 flex flex-wrap gap-2 kb-hide"
   }, React.createElement("div", {
-    className: "flex-[1_1_200px] min-w-0 flex gap-2"
+    className: `flex-[1_1_200px] min-w-0 flex gap-2 ${flat && who ? 'hidden' : ''}`
   }, React.createElement("input", {
     ref: titleBox,
     type: "text",
@@ -4319,13 +4455,13 @@ const StudentApp = ({
     placeholder: "\u3060\u3044\u3081\u3044",
     autoComplete: "off",
     className: "field font-bold text-lg flex-1 min-w-0"
-  }), !wide && !who && React.createElement(Btn, {
+  }), fold && !who && React.createElement(Btn, {
     icon: "bi-person-fill",
     onClick: () => setWho(true),
     className: `max-w-[42%] text-sm ${draft.name ? '' : '!border-rose-400 !text-rose-800'}`
   }, React.createElement("span", {
     className: "block truncate"
-  }, draft.name || furi('{名前|なまえ}')))), (wide || who) && React.createElement("div", {
+  }, draft.name || furi('{名前|なまえ}')))), (!fold || who) && React.createElement("div", {
     className: "flex-[1_1_230px] flex gap-2"
   }, React.createElement("input", {
     type: "text",
@@ -4350,12 +4486,12 @@ const StudentApp = ({
     placeholder: "\u306A\u307E\u3048",
     autoComplete: "off",
     className: "field flex-1 min-w-0"
-  }), !wide && React.createElement(Btn, {
+  }), fold && React.createElement(Btn, {
     onClick: () => setWho(false)
   }, "OK"))), React.createElement("div", {
     role: "group",
     "aria-label": "\u66F8\u304F\u3068\u304D\u306E\u9053\u5177",
-    className: "shrink-0 flex gap-1 px-2 py-1.5 border-b border-slate-200"
+    className: `shrink-0 flex gap-1 px-2 py-1.5 border-b border-slate-200 ${small || flat ? 'kb-hide' : ''}`
   }, (marks.length > 0 || draft.note || draft.stamp) && React.createElement(Tool, {
     icon: "bi-chat-left-text-fill",
     text: "{\u5148\u751F|\u305B\u3093\u305B\u3044}\u304B\u3089",
@@ -4382,71 +4518,8 @@ const StudentApp = ({
     text: "{\u8AAD|\u3088}\u3080",
     on: panel === 'read',
     onClick: () => choose('read')
-  })), panel === 'marks' && React.createElement(Panel, {
-    label: "{\u5148\u751F|\u305B\u3093\u305B\u3044}\u304B\u3089",
-    onClose: () => setPanel(null)
-  }, React.createElement("div", {
-    className: "space-y-2"
-  }, deck.length > 0 && React.createElement(MarkCard, {
-    marks: deck,
-    at: at,
-    onAt: setAt,
-    text: shown.content,
-    onDone: fixMark,
-    onGo: goMark,
-    locked: locked
-  }), !cards.length && React.createElement("p", {
-    className: "px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-300 font-bold text-emerald-900 leading-loose"
-  }, furi(marks.length ? '赤ペンは ぜんぶ 見ました！' : '赤ペンは ありません')))), panel === 'plan' && React.createElement(Panel, {
-    label: "{\u7D44|\u304F}\u307F{\u7ACB|\u305F}\u3066\u30E1\u30E2",
-    onClose: () => setPanel(null)
-  }, React.createElement(PlanPanel, {
-    memo: draft.memo || {
-      a: '',
-      b: '',
-      c: ''
-    },
-    onChange: memo => edit({
-      memo
-    }),
-    onInsert: insert,
-    locked: locked
-  })), panel === 'words' && React.createElement(Panel, {
-    label: "\u3053\u3068\u3070\u3092 \u3055\u304C\u3059",
-    onClose: () => setPanel(null)
-  }, React.createElement(WordPanel, {
-    onInsert: insert,
-    locked: locked
-  })), panel === 'check' && React.createElement(Panel, {
-    label: "{\u81EA\u5206|\u3058\u3076\u3093}\u3067 \u898B\u306A\u304A\u3059",
-    onClose: () => setPanel(null)
-  }, React.createElement(CheckPanel, {
-    draft: shown,
-    hints: hints,
-    state: rules.state,
-    at: at,
-    onAt: setAt,
-    onGo: goMark,
-    band: band,
-    locked: locked,
-    onSkip: m => setSkipped(x => [...x, m.comment + shown.content.slice(m.start, m.end)]),
-    onCheck: (id, on) => edit({
-      checks: on ? [...draft.checks, id] : draft.checks.filter(x => x !== id)
-    })
-  })), panel === 'read' && React.createElement(Panel, {
-    label: "{\u8AAD|\u3088}\u307F\u304B\u3048\u3059",
-    onClose: () => setPanel(null)
-  }, React.createElement(ReadPanel, {
-    content: shown.content,
-    tapped: tapped,
-    rate: settings.voiceRate,
-    onRate: voiceRate => setSettings({
-      ...settings,
-      voiceRate
-    }),
-    onSpot: setSpot
-  })), React.createElement("div", {
-    className: `flex-1 shrink-0 basis-[96px] min-h-0 p-3 pb-0 flex ${writing ? '' : 'hidden'}`
+  })), !flat && tool, React.createElement("div", {
+    className: `write-area flex-1 shrink-0 min-h-0 flex ${flat ? 'basis-[82px] p-1.5 pb-0' : 'basis-[96px] p-3 pb-0'} ${writing ? '' : 'hidden'}`
   }, React.createElement("textarea", {
     ref: area,
     readOnly: locked,
@@ -4529,7 +4602,7 @@ const StudentApp = ({
     onClick: submit,
     disabled: sending,
     className: "flex-1 text-lg"
-  }, sending ? 'おくっています…' : furi(draft.returnedAt ? 'もう一度 {提出|ていしゅつ}する' : '{提出|ていしゅつ}する')))), wide && paperPane), React.createElement(ConnectModal, {
+  }, sending ? 'おくっています…' : furi(draft.returnedAt ? 'もう一度 {提出|ていしゅつ}する' : '{提出|ていしゅつ}する')))), flat && tool ? tool : wide && paperPane), React.createElement(ConnectModal, {
     isOpen: open === 'connect',
     onClose: () => {
       setOpen(null);
@@ -4732,7 +4805,7 @@ const MarkEditor = ({
   })), React.createElement(Btn, {
     onClick: whole,
     className: "flex-1 !px-1 whitespace-nowrap"
-  }, "\u3053\u306E\u6587\u305C\u3093\u305F\u3044"), React.createElement(Btn, {
+  }, "\u4E00\u6587\u305C\u3093\u3076"), React.createElement(Btn, {
     label: "\u304A\u308F\u308A\u30921\u5B57\u524D\u3078",
     disabled: back(pen.end) <= pen.start,
     onClick: () => onChange({
@@ -4781,7 +4854,7 @@ const MarkEditor = ({
     className: "bi bi-chevron-right transition-transform group-open:rotate-90",
     "aria-hidden": "true"
   }), "\u3044\u3064\u3082\u306E\u8A00\u8449\u304B\u3089\u9078\u3076"), React.createElement("div", {
-    className: "flex flex-wrap gap-1.5 max-h-[9.5rem] overflow-y-auto"
+    className: `flex flex-wrap gap-1.5 overflow-y-auto ${wide ? 'max-h-[9.5rem]' : 'max-h-[6.6rem]'}`
   }, [...own, ...PHRASES[pen.kind]].map(w => React.createElement(Btn, {
     key: w,
     onClick: () => add(w),
@@ -4792,7 +4865,7 @@ const MarkEditor = ({
     onClick: () => onKeepPhrase(pen.kind, text),
     className: "text-sm"
   }, "\u300C", text.slice(0, 12), text.length > 12 ? '…' : '', "\u300D\u3092\u3044\u3064\u3082\u306E\u8A00\u8449\u306B\u52A0\u3048\u308B")), React.createElement("div", {
-    className: "flex gap-2"
+    className: "sticky bottom-0 flex gap-2 -mx-3 -mb-3 p-3 pt-2 rounded-b-2xl bg-white"
   }, pen.id && React.createElement(Btn, {
     tone: "danger",
     icon: "bi-trash3",
@@ -4854,10 +4927,10 @@ const MarksPanel = ({
   }, [on]);
   return React.createElement("section", {
     "aria-label": "\u8D64\u30DA\u30F3",
-    className: `flex flex-col min-h-0 bg-white ${className}`
+    className: `give flex flex-col min-h-0 bg-white ${className}`
   }, React.createElement("div", {
     ref: list,
-    className: "flex-1 min-h-0 overflow-y-auto p-3 space-y-3"
+    className: "give-list flex-1 min-h-0 overflow-y-auto p-3 space-y-3"
   }, editor || React.createElement("p", {
     className: "p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-950 leading-relaxed"
   }, React.createElement("i", {
@@ -5085,7 +5158,8 @@ const TeacherApp = ({
   });
   const [, tick] = useState(0);
   const wide = useMedia('(min-width: 1180px)'),
-    mid = useMedia('(min-width: 768px)');
+    mid = useMedia('(min-width: 768px)'),
+    low = useMedia('(max-height: 560px)');
   const aiStop = useRef(null),
     aiBusy = useRef(false);
   const keepTimer = useRef(0),
@@ -6011,7 +6085,7 @@ const TeacherApp = ({
   })))), showWork && (cur ? React.createElement("section", {
     "aria-label": "\u9078\u3093\u3060\u4F5C\u54C1",
     className: "flex-1 min-w-0 min-h-0 flex flex-col"
-  }, React.createElement("div", {
+  }, !(low && !wide && editor) && React.createElement("div", {
     className: "shrink-0 flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 bg-white border-b border-slate-300 kb-hide"
   }, !mid && React.createElement(Btn, {
     tone: "ghost",
@@ -6048,7 +6122,7 @@ const TeacherApp = ({
   }, mid ? 'AI添削' : 'AI'), React.createElement(Menu, {
     label: "\u3053\u306E\u4F5C\u54C1\u306E \u307B\u304B\u306E\u64CD\u4F5C",
     items: workItems
-  })), !wide && React.createElement(Tabs, {
+  })), !wide && !(low && editor) && React.createElement(Tabs, {
     label: "\u898B\u305B\u65B9",
     tone: "rose",
     value: side === 'marks' ? 'marks' : view,
@@ -6316,7 +6390,7 @@ const TeacherSettingsModal = ({
   }, React.createElement("div", {
     className: "space-y-7"
   }, React.createElement("section", null, React.createElement(H, null, "\u3053\u306E\u753B\u9762\u306E\u30D1\u30B9\u30EF\u30FC\u30C9", React.createElement("span", {
-    className: `ml-2 text-xs px-2 py-1 rounded-full ${has ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-800'}`
+    className: `inline-block whitespace-nowrap ml-2 text-xs px-2 py-1 rounded-full ${has ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-800'}`
   }, has ? '決めてあります' : 'まだ決めていません')), React.createElement("form", {
     className: "flex gap-2",
     onSubmit: e => {

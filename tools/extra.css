@@ -133,8 +133,13 @@ rt { font-size: .58em; font-weight: 700; line-height: 1.15; letter-spacing: 0; u
 
 /* ソフトキーボードが出ているあいだは、書くところを広くする（index.html が html に kb をつける） */
 html.kb .kb-hide { display: none !important; }
-/* 高さの低い端末（スマホの横向きなど）では、下の帯をかくす */
-@media screen and (max-height: 500px) { .app-footer { display: none !important; } }
+html.kb .write-area { flex-basis: 132px; }
+/* 高さの低い画面（スマホの横向き、大きく拡大した Chromebook）では、下の帯をかくし、「返す」の欄は全体を送れるようにする */
+@media screen and (max-height: 560px) {
+  .app-footer { display: none !important; }
+  .give { overflow-y: auto; }
+  .give > .give-list { flex: none; overflow: visible; }
+}
 
 /* 窓とお知らせは、ノッチとソフトキーボードをよける */
 .modal-area { padding-top: calc(.5rem + var(--safe-t)); padding-bottom: calc(.5rem + var(--safe-b)); height: var(--vvh, 100dvh); }

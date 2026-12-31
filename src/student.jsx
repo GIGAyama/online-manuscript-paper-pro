@@ -16,11 +16,12 @@ const Tool = ({ icon, text, on, badge, onClick }) => (
         <i className={`bi ${icon}`} aria-hidden="true"></i><span>{furi(text)}</span>{badge > 0 && <b className="tool-no">{badge}</b>}
     </button>
 );
-const Panel = ({ label, onClose, children }) => (
-    <section aria-label={plainText(label)} className="shrink min-h-0 max-h-[52%] max-md:max-h-[58%] flex flex-col border-b border-slate-200 bg-slate-50 animate-modal">
+/** 道具の中身。ふだんは書くところの上に、低い画面（beside）では原稿用紙の場所に出す */
+const Panel = ({ label, onClose, beside, children }) => (
+    <section aria-label={plainText(label)} className={`min-h-0 flex flex-col bg-slate-50 animate-modal ${beside ? 'flex-1 min-w-0 rounded-2xl border border-slate-300 overflow-hidden' : 'shrink max-h-[52%] max-md:max-h-[58%] border-b border-slate-200'}`}>
         <div className="shrink-0 flex items-center pl-3 pr-1 pt-1">
             <h2 className="flex-1 font-bold text-slate-800">{furi(label)}</h2>
-            <Btn tone="ghost" icon="bi-chevron-up" onClick={onClose} className="text-sm">とじる</Btn>
+            <Btn tone="ghost" icon={beside ? 'bi-x-lg' : 'bi-chevron-up'} onClick={onClose} className="text-sm">とじる</Btn>
         </div>
         <div className="min-h-0 overflow-y-auto px-3 pb-3">{children}</div>
     </section>
@@ -76,7 +77,7 @@ const WordPanel = ({ onInsert, locked }) => {
     const [tab, setTab] = useState(WORD_BOX[0].id), box = WORD_BOX.find(b => b.id === tab);
     return (
         <div>
-            <Tabs label="ことばの種類" value={tab} onChange={setTab} items={WORD_BOX.map(b => [b.id, <span className="text-sm">{furi(b.name)}</span>, plainText(b.name)])} className="flex-wrap [&>button]:!px-2" />
+            <Tabs label="ことばの種類" value={tab} onChange={setTab} items={WORD_BOX.map(b => [b.id, <span className="text-xs min-[360px]:text-sm whitespace-nowrap">{furi(b.name)}</span>, plainText(b.name)])} className="[&>button]:!px-0 !gap-0.5" />
             {box.groups.map(([name, words]) => (
                 <div key={name} className="mt-2">
                     <h3 className="text-sm font-bold text-slate-700">{furi(name)}</h3>
@@ -168,8 +169,8 @@ const WorksModal = ({ isOpen, onClose, list, currentId, isNew, onOpen, onNew, on
     return (
         <Modal isOpen={isOpen} onClose={onClose} title={furi('わたしの {作品|さくひん}')} maxWidth="max-w-xl" foot={<>
             <input ref={file} type="file" accept=".json,application/json" multiple hidden onChange={async e => { const files = await readFiles(e.target.files); e.target.value = ''; onFiles(files); }} />
-            <Btn icon="bi-file-earmark-arrow-up" onClick={() => file.current.click()} className="flex-1">{furi('ファイルを {開|ひら}く')}</Btn>
-            <Btn tone="main" icon="bi-plus-lg" onClick={onNew} className="flex-1">{furi('{新|あたら}しく {書|か}く')}</Btn>
+            <Btn icon="bi-file-earmark-arrow-up" onClick={() => file.current.click()} className="flex-1 !px-2">{furi('ファイルを {開|ひら}く')}</Btn>
+            <Btn tone="main" icon="bi-plus-lg" onClick={onNew} className="flex-1 !px-2">{furi('{新|あたら}しく {書|か}く')}</Btn>
         </>}>
             {trash.length > 0 && <Tabs label="作品とごみ箱" value={tab} onChange={setTab} items={[['works', <span>{furi(`{作品|さくひん}（${alive.length}）`)}</span>], ['trash', <span>{furi(`ごみ{箱|ばこ}（${trash.length}）`)}</span>]]} className="mb-3" />}
             {alive.length > 5 && tab === 'works' && <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="題名や、中の言葉でさがす" aria-label="作品をさがす" className="field mb-3" />}
@@ -220,7 +221,7 @@ const StudentSettings = ({ isOpen, onClose, settings, onChange, byTeacher, insta
         <div className="space-y-6">
             <fieldset>
                 <legend className="font-bold text-slate-800 mb-1">{furi('{書|か}くところの 字の大きさ')}</legend>
-                <div className="flex gap-2">{[['m', 'ふつう', 'text-base'], ['l', '大きい', 'text-xl'], ['xl', 'とても大きい', 'text-2xl']].map(([v, t, c]) => <Btn key={v} aria-pressed={settings.textSize === v} onClick={() => onChange({ textSize: v })} className={`flex-1 ${c}`}>{t}</Btn>)}</div>
+                <div className="flex gap-2">{[['m', 'ふつう', 'text-lg'], ['l', '大きい', 'text-2xl'], ['xl', 'とても大きい', 'text-3xl']].map(([v, t, c]) => <Btn key={v} aria-pressed={settings.textSize === v} onClick={() => onChange({ textSize: v })} className="flex-1 !px-1"><span className="block h-9 flex items-center justify-center" aria-hidden="true"><span className={c}>あ</span></span><span className="block text-xs whitespace-nowrap">{t}</span></Btn>)}</div>
             </fieldset>
             {byTeacher ? <p className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 font-bold leading-loose">{furi('いまは、{先生|せんせい}が えらんだ {用紙|ようし}を {使|つか}っています。')}</p>
                 : <PaperChoice value={settings} onChange={onChange} />}
@@ -258,7 +259,8 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     const [forSubmit, setForSubmit] = useState(false), [sending, setSending] = useState(false), [who, setWho] = useState(false);
     const [receipts, setReceipts] = useState(() => { const r = load(READ_RECEIPTS_KEY, {}); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; });
     const [rules, setRules] = useState({ state: 'none' }), [skipped, setSkipped] = useState([]);
-    const wide = useMedia('(min-width: 768px)'), short = useMedia('(max-height: 720px)'), install = useInstall();
+    // wide … 書くところと原稿用紙を、横にならべる   flat … 横に長くて低い画面（スマホの横向き、大きく拡大した Chromebook）
+    const roomy = useMedia('(min-width: 768px)'), flat = useMedia('(min-width: 560px) and (max-height: 560px)'), short = useMedia('(max-height: 720px)'), wide = roomy || flat, install = useInstall();
     const area = useRef(null), nameBox = useRef(null), titleBox = useRef(null), goTo = useRef(null);
     const sel = useRef([draft.content.length, draft.content.length]);      // 言葉を入れる場所。まだ本文にさわっていないときは、文の終わり
     const timer = useRef(0), dirtyAt = useRef(0), waiting = useRef(null), warned = useRef(false);
@@ -522,7 +524,22 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
         !locked && { icon: 'bi-clock-history', text: '{前|まえ}の文に もどす', run: () => { commit(); setOpen('history'); } },
         { icon: 'bi-trash3', text: 'ごみ{箱|ばこ}に 入れる', tone: 'danger', off: !hasWriting(draft), run: () => { commit(); trash(now.current.draft); } },
     ];
-    const writing = wide || tab === 'write', small = !!panel && (!wide || short);       // 道具を開いているあいだ、せまい画面では、題名の行をたたむ
+    // small … 道具を開いているあいだ、せまい画面では、題名の行をたたむ   fold … 学年・組と名前を、ボタン 1 つにまとめる
+    const writing = wide || tab === 'write', small = !!panel && (!wide || short), fold = !wide || flat;
+    const tools = {
+        marks: () => <Panel beside={flat} label="{先生|せんせい}から" onClose={() => setPanel(null)}>
+            <div className="space-y-2">
+                {deck.length > 0 && <MarkCard marks={deck} at={at} onAt={setAt} text={shown.content} onDone={fixMark} onGo={goMark} locked={locked} />}
+                {!cards.length && <p className="px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-300 font-bold text-emerald-900 leading-loose">{furi(marks.length ? '赤ペンは ぜんぶ 見ました！' : '赤ペンは ありません')}</p>}
+            </div>
+        </Panel>,
+        plan: () => <Panel beside={flat} label="{組|く}み{立|た}てメモ" onClose={() => setPanel(null)}><PlanPanel memo={draft.memo || { a: '', b: '', c: '' }} onChange={memo => edit({ memo })} onInsert={insert} locked={locked} /></Panel>,
+        words: () => <Panel beside={flat} label="ことばを さがす" onClose={() => setPanel(null)}><WordPanel onInsert={insert} locked={locked} /></Panel>,
+        check: () => <Panel beside={flat} label="{自分|じぶん}で 見なおす" onClose={() => setPanel(null)}><CheckPanel draft={shown} hints={hints} state={rules.state} at={at} onAt={setAt} onGo={goMark} band={band} locked={locked}
+            onSkip={m => setSkipped(x => [...x, m.comment + shown.content.slice(m.start, m.end)])} onCheck={(id, on) => edit({ checks: on ? [...draft.checks, id] : draft.checks.filter(x => x !== id) })} /></Panel>,
+        read: () => <Panel beside={flat} label="{読|よ}みかえす" onClose={() => setPanel(null)}><ReadPanel content={shown.content} tapped={tapped} rate={settings.voiceRate} onRate={voiceRate => setSettings({ ...settings, voiceRate })} onSpot={setSpot} /></Panel>,
+    };
+    const tool = panel && <React.Fragment key={panel}>{tools[panel]()}</React.Fragment>;
     return (
         <div className="flex-1 min-h-0 flex flex-col">
             <header className="shrink-0 flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 h-14 bg-white border-b-[3px] border-blue-700 kb-hide">
@@ -536,7 +553,7 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
                         {news.length ? <b className="absolute top-0 right-0 min-w-[20px] h-5 px-1 rounded-full bg-rose-700 text-white text-xs flex items-center justify-center">{news.length}</b> : null}
                     </Btn>
                 )}
-                {wide ? <>
+                {roomy ? <>
                     <Btn tone="ghost" icon="bi-gear" onClick={() => setOpen('settings')}>{furi('{設定|せってい}')}</Btn>
                     <Btn tone="plain" icon="bi-person-gear" onClick={goTeacher}>{furi('{先生用|せんせいよう}')}</Btn>
                 </> : <Menu label="メニュー" icon="bi-list" tone="ghost" className="text-2xl !px-0" items={[
@@ -547,8 +564,8 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
             {klass.theme && <p className="shrink-0 px-3 sm:px-4 py-1.5 bg-amber-100 border-b border-amber-300 text-amber-950 font-bold leading-relaxed whitespace-pre-line max-h-24 overflow-auto kb-hide"><i className="bi bi-megaphone-fill mr-2" aria-hidden="true"></i>{klass.theme}</p>}
             {!wide && <Tabs label="書くところと原稿用紙" value={tab} onChange={setTab} items={[['write', <><i className="bi bi-pencil" aria-hidden="true"></i><span>{furi('{書|か}く')}</span></>], ['paper', <><i className="bi bi-grid-3x3" aria-hidden="true"></i><span>{furi('{原稿用紙|げんこうようし}')}</span></>]]} className="shrink-0 m-1.5 mb-1 kb-hide" />}
 
-            <main className={`flex-1 min-h-0 flex ${wide ? 'gap-3 p-3' : ''}`}>
-                <section aria-label="作文を書くところ" className={`flex flex-col min-h-0 min-w-0 bg-white ${wide ? 'w-[44%] min-w-[350px] max-w-[600px] rounded-2xl border border-slate-300 overflow-hidden' : 'flex-1'}`}>
+            <main className={`flex-1 min-h-0 flex ${flat ? 'gap-2 p-1.5' : wide ? 'gap-3 p-3' : ''}`}>
+                <section aria-label="作文を書くところ" className={`flex flex-col min-h-0 min-w-0 bg-white ${wide ? `${flat ? 'w-1/2' : 'w-[44%] min-w-[350px]'} max-w-[600px] rounded-2xl border border-slate-300 ${flat ? 'overflow-y-auto' : 'overflow-hidden'}` : 'flex-1'}`}>
                     {draft.status !== 'draft' && !small && (
                         <p className={`shrink-0 flex items-center gap-2 px-3 py-1.5 text-sm font-bold leading-loose kb-hide ${draft.status === 'submitted' ? 'bg-blue-50 text-blue-900' : draft.status === 'completed' ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-950'}`}>
                             <StatusChip draft={draft} />
@@ -557,38 +574,28 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
                     )}
                     {writing && !small && (
                         <div className="shrink-0 px-3 pt-2 flex flex-wrap gap-2 kb-hide">
-                            <div className="flex-[1_1_200px] min-w-0 flex gap-2">
+                            <div className={`flex-[1_1_200px] min-w-0 flex gap-2 ${flat && who ? 'hidden' : ''}`}>
                                 <input ref={titleBox} type="text" readOnly={locked} value={draft.title} onChange={e => edit({ title: e.target.value })} aria-label="題名" placeholder="だいめい" autoComplete="off" className="field font-bold text-lg flex-1 min-w-0" />
-                                {!wide && !who && <Btn icon="bi-person-fill" onClick={() => setWho(true)} className={`max-w-[42%] text-sm ${draft.name ? '' : '!border-rose-400 !text-rose-800'}`}><span className="block truncate">{draft.name || furi('{名前|なまえ}')}</span></Btn>}
+                                {fold && !who && <Btn icon="bi-person-fill" onClick={() => setWho(true)} className={`max-w-[42%] text-sm ${draft.name ? '' : '!border-rose-400 !text-rose-800'}`}><span className="block truncate">{draft.name || furi('{名前|なまえ}')}</span></Btn>}
                             </div>
-                            {(wide || who) && (
+                            {(!fold || who) && (
                                 <div className="flex-[1_1_230px] flex gap-2">
                                     <input type="text" readOnly={locked} value={draft.class} onChange={e => edit({ class: e.target.value })} aria-label="学年・組" placeholder="3年1組" autoComplete="off" className="field !w-[40%]" />
                                     <input ref={nameBox} type="text" readOnly={locked} value={draft.name} onChange={e => edit({ name: e.target.value })} aria-label="名前" placeholder="なまえ" autoComplete="off" className="field flex-1 min-w-0" />
-                                    {!wide && <Btn onClick={() => setWho(false)}>OK</Btn>}
+                                    {fold && <Btn onClick={() => setWho(false)}>OK</Btn>}
                                 </div>
                             )}
                         </div>
                     )}
-                    <div role="group" aria-label="書くときの道具" className="shrink-0 flex gap-1 px-2 py-1.5 border-b border-slate-200">
+                    <div role="group" aria-label="書くときの道具" className={`shrink-0 flex gap-1 px-2 py-1.5 border-b border-slate-200 ${small || flat ? 'kb-hide' : ''}`}>
                         {(marks.length > 0 || draft.note || draft.stamp) && <Tool icon="bi-chat-left-text-fill" text="{先生|せんせい}から" badge={cards.filter(m => m.kind !== 'good').length} on={panel === 'marks'} onClick={() => choose('marks')} />}
                         <Tool icon="bi-list-ol" text="{組|く}み{立|た}て" on={panel === 'plan'} onClick={() => choose('plan')} />
                         <Tool icon="bi-chat-quote" text="ことば" on={panel === 'words'} onClick={() => choose('words')} />
                         <Tool icon="bi-search-heart" text="見なおす" on={panel === 'check'} onClick={() => choose('check')} />
                         <Tool icon="bi-volume-up" text="{読|よ}む" on={panel === 'read'} onClick={() => choose('read')} />
                     </div>
-                    {panel === 'marks' && <Panel label="{先生|せんせい}から" onClose={() => setPanel(null)}>
-                        <div className="space-y-2">
-                            {deck.length > 0 && <MarkCard marks={deck} at={at} onAt={setAt} text={shown.content} onDone={fixMark} onGo={goMark} locked={locked} />}
-                            {!cards.length && <p className="px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-300 font-bold text-emerald-900 leading-loose">{furi(marks.length ? '赤ペンは ぜんぶ 見ました！' : '赤ペンは ありません')}</p>}
-                        </div>
-                    </Panel>}
-                    {panel === 'plan' && <Panel label="{組|く}み{立|た}てメモ" onClose={() => setPanel(null)}><PlanPanel memo={draft.memo || { a: '', b: '', c: '' }} onChange={memo => edit({ memo })} onInsert={insert} locked={locked} /></Panel>}
-                    {panel === 'words' && <Panel label="ことばを さがす" onClose={() => setPanel(null)}><WordPanel onInsert={insert} locked={locked} /></Panel>}
-                    {panel === 'check' && <Panel label="{自分|じぶん}で 見なおす" onClose={() => setPanel(null)}><CheckPanel draft={shown} hints={hints} state={rules.state} at={at} onAt={setAt} onGo={goMark} band={band} locked={locked}
-                        onSkip={m => setSkipped(x => [...x, m.comment + shown.content.slice(m.start, m.end)])} onCheck={(id, on) => edit({ checks: on ? [...draft.checks, id] : draft.checks.filter(x => x !== id) })} /></Panel>}
-                    {panel === 'read' && <Panel label="{読|よ}みかえす" onClose={() => setPanel(null)}><ReadPanel content={shown.content} tapped={tapped} rate={settings.voiceRate} onRate={voiceRate => setSettings({ ...settings, voiceRate })} onSpot={setSpot} /></Panel>}
-                    <div className={`flex-1 shrink-0 basis-[96px] min-h-0 p-3 pb-0 flex ${writing ? '' : 'hidden'}`}>
+                    {!flat && tool}
+                    <div className={`write-area flex-1 shrink-0 min-h-0 flex ${flat ? 'basis-[82px] p-1.5 pb-0' : 'basis-[96px] p-3 pb-0'} ${writing ? '' : 'hidden'}`}>
                         <textarea ref={area} readOnly={locked} value={draft.content} aria-label="作文の本文" placeholder={wide ? 'ここに 書きましょう。右の 原稿用紙に、たて書きで 出ます。' : 'ここに 書きましょう。「原稿用紙」を おすと、たて書きで 見られます。'}
                             onChange={e => { sel.current = [e.target.selectionStart, e.target.selectionEnd]; setCaret(e.target.selectionStart); write(e.target.value); }}
                             onSelect={e => { sel.current = [e.target.selectionStart, e.target.selectionEnd]; setCaret(e.target.selectionStart); }} onKeyDown={keys}
@@ -614,7 +621,7 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
                             : <Btn tone="main" icon="bi-send" onClick={submit} disabled={sending} className="flex-1 text-lg">{sending ? 'おくっています…' : furi(draft.returnedAt ? 'もう一度 {提出|ていしゅつ}する' : '{提出|ていしゅつ}する')}</Btn>}
                     </div>
                 </section>
-                {wide && paperPane}
+                {flat && tool ? tool : wide && paperPane}
             </main>
 
             <ConnectModal isOpen={open === 'connect'} onClose={() => { setOpen(null); setForSubmit(false); onLinkUsed(); }} host={host} guest={guest} firstCode={linkCode} forSubmit={forSubmit}
