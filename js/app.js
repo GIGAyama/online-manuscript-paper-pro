@@ -1,24 +1,28 @@
 /* 生成物。手で編集しない（npm run build で作り直す） */
-const {
-  useState,
-  useEffect,
-  useRef,
-  useMemo,
-  useCallback,
-  memo
-} = React;
 const TEACHER_DB_KEY = 'genko_pro_teacher_db_v3';
 const STUDENT_DB_KEY = 'genko_pro_student_db_v3';
 const CLIENT_ID_KEY = 'genko_pro_client_id_v3';
 const SETTINGS_KEY = 'genko_pro_settings_v4';
 const AUTOSAVE_KEY = 'genko_pro_autosave_v4';
 const READ_RECEIPTS_KEY = 'genko_pro_read_receipts_v4';
+const HISTORY_KEY = 'genko_pro_history_v1';
+const PHRASES_KEY = 'genko_pro_phrases_v1';
+const CLASS_KEY = 'genko_pro_class_v1';
+const ROOM_KEY = 'genko_pro_room';
+const JOIN_KEY = 'genko_pro_join';
+const MODE_KEY = 'genko_pro_mode';
+const KINSOKU = ['school', 'oidashi', 'burasagari'];
+const TEXT_SIZES = ['m', 'l', 'xl'];
 const DEFAULT_SETTINGS = {
   charsPerLine: 20,
-  kinsokuMode: 'oidashi'
+  kinsokuMode: 'school',
+  goal: 0,
+  textSize: 'm',
+  voiceRate: 1
 };
 const DRAFT_STATUSES = ['draft', 'submitted', 'rework', 'completed', 'returned'];
 const RETURNED_STATUSES = ['rework', 'completed', 'returned'];
+const STAMPS = ['hanamaru', 'sakura', 'star', 'seen'];
 const LEGACY_API_KEY = 'gemini_api_key';
 const LEGACY_PASS_KEY = 'teacher_password';
 const TEACHER_PASS_HASH_KEY = 'teacher_password_hash';
@@ -50,24 +54,6 @@ const migrateLegacySecrets = async () => {
     } catch (e2) {}
   }
 };
-const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const ROOM_CODE_LENGTH = 10;
-const PEER_ID_PREFIX = 'genko-pro-';
-const generateRoomCode = () => {
-  const n = ROOM_CODE_ALPHABET.length;
-  const bytes = new Uint32Array(ROOM_CODE_LENGTH);
-  const c = window.crypto;
-  if (c && typeof c.getRandomValues === 'function') c.getRandomValues(bytes);else for (let i = 0; i < ROOM_CODE_LENGTH; i++) bytes[i] = Math.floor(Math.random() * 4294967296);
-  let code = '';
-  for (let i = 0; i < ROOM_CODE_LENGTH; i++) code += ROOM_CODE_ALPHABET[bytes[i] % n];
-  return code;
-};
-const normalizeRoomCode = raw => String(raw || '').toUpperCase().split('').filter(ch => ROOM_CODE_ALPHABET.indexOf(ch) >= 0).join('').slice(0, ROOM_CODE_LENGTH);
-const formatRoomCode = code => {
-  const c = normalizeRoomCode(code);
-  return c.length > 5 ? `${c.slice(0, 5)}-${c.slice(5)}` : c;
-};
-const peerIdForRoomCode = code => PEER_ID_PREFIX + normalizeRoomCode(code);
 const uuid = () => {
   const c = window.crypto || window.msCrypto;
   if (c && typeof c.randomUUID === 'function') return c.randomUUID();
@@ -90,7 +76,12 @@ const safeParse = (raw, fallback) => {
 const normalizeDraft = raw => {
   const d = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const str = v => typeof v === 'string' ? v : '';
-  return {
+  const memo = d.memo && typeof d.memo === 'object' ? {
+    a: str(d.memo.a),
+    b: str(d.memo.b),
+    c: str(d.memo.c)
+  } : undefined;
+  const out = {
     ...d,
     id: typeof d.id === 'string' && d.id ? d.id : uuid(),
     title: str(d.title),
@@ -98,197 +89,2152 @@ const normalizeDraft = raw => {
     name: str(d.name),
     content: str(d.content),
     status: DRAFT_STATUSES.includes(d.status) ? d.status : 'draft',
-    correction: d.correction === null || d.correction === undefined ? '' : d.correction
+    correction: d.correction === null || d.correction === undefined ? '' : d.correction,
+    note: str(d.note),
+    stamp: STAMPS.includes(d.stamp) ? d.stamp : '',
+    checks: Array.isArray(d.checks) ? d.checks.filter(x => typeof x === 'string') : []
   };
+  if (memo && (memo.a || memo.b || memo.c)) out.memo = memo;else delete out.memo;
+  if (d.paper && typeof d.paper === 'object') out.paper = paperOf(d.paper);else delete out.paper;
+  for (const k of ['deletedAt', 'returnedAt', 'teacherAt', 'gotAt', 'updatedTimestamp']) if (typeof out[k] !== 'number') delete out[k];
+  if (typeof out.returnedText !== 'string') delete out.returnedText;
+  return out;
 };
 const createEmptyDraft = () => normalizeDraft({
   id: uuid()
 });
+const hasWriting = d => !!(d && (d.content.trim() || d.title.trim() || d.memo));
 const normalizeSettings = raw => {
   const s = raw && typeof raw === 'object' ? raw : {};
+  const goal = Math.round(Number(s.goal));
   return {
     charsPerLine: s.charsPerLine === 15 ? 15 : 20,
-    kinsokuMode: s.kinsokuMode === 'burasagari' ? 'burasagari' : 'oidashi'
+    kinsokuMode: KINSOKU.includes(s.kinsokuMode) ? s.kinsokuMode : DEFAULT_SETTINGS.kinsokuMode,
+    goal: goal > 0 && goal <= 20000 ? goal : 0,
+    textSize: TEXT_SIZES.includes(s.textSize) ? s.textSize : 'm',
+    voiceRate: [0.7, 1].includes(s.voiceRate) ? s.voiceRate : 1
   };
 };
-const GLOBAL_STYLES = `
-  @media print {
-    body { background: white; margin: 0; padding: 0; }
-    body > #root > div > .no-print { display: none !important; }
-    body > #root > div > .print-only { display: block !important; position: absolute; left: 0; top: 0; width: 100%; background: white; z-index: 9999; }
-    @page { size: A4 landscape; margin: 0; }
+const paperOf = s => {
+  const n = normalizeSettings(s);
+  return {
+    charsPerLine: n.charsPerLine,
+    kinsokuMode: n.kinsokuMode
+  };
+};
+const addHistory = (list, item) => {
+  const all = (Array.isArray(list) ? list : []).filter(x => x && typeof x.text === 'string' && !(x.id === item.id && x.text === item.text));
+  const out = [],
+    per = {};
+  let sum = 0;
+  for (const x of item.text.trim() ? [item, ...all] : all) {
+    per[x.id] = (per[x.id] || 0) + 1;
+    sum += x.text.length;
+    if (per[x.id] <= 10 && out.length < 60 && sum <= 120000) out.push(x);
   }
-  @media screen { .print-only { display: none !important; } }
-  .vertical-rl { writing-mode: vertical-rl; text-orientation: mixed; }
-  .hide-scrollbar::-webkit-scrollbar { display: none; }
-  .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-  
-  @keyframes modalFadeIn { 0% { opacity: 0; transform: translateY(15px) scale(0.98); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
-  .animate-modal { animation: modalFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-  
-  @keyframes toastFadeIn { 0% { opacity: 0; transform: translate(-50%, 20px); } 100% { opacity: 1; transform: translate(-50%, 0); } }
-  .animate-toast { animation: toastFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-  
-  @keyframes miniToastFadeIn { 0% { opacity: 0; transform: translateX(20px); } 100% { opacity: 1; transform: translateX(0); } }
-  .animate-minitoast { animation: miniToastFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-
-  /* 本文入力欄の罫線。
-     1) 行の高さ(--line-h)と罫線の間隔を必ず同じ変数で駆動し、ズレを生まない。
-     2) 罫線は行ボックスの「真下」に描く（以前は行の先頭に描かれ文字に重なっていた）。
-     3) background-origin: content-box で padding 分だけ原点を下げ、1行目から位置を合わせる。
-     4) background-attachment: local でスクロール時も罫線が文字に追従する
-        （既定の scroll のままだと、スクロールした瞬間に罫線と文字が重なる）。
-     フォントサイズ・行間・padding はここで完結させる（Tailwind のユーティリティと
-     競合すると読み込み順によって値が入れ替わり、再びズレるため）。 */
-  .lined-textarea {
-      --line-h: 2.25rem;
-      --line-color: rgba(148, 163, 184, 0.45);
-      font-size: 1rem;
-      line-height: var(--line-h);
-      padding: 0.75rem 1rem;
-      background-image: linear-gradient(to bottom, transparent calc(var(--line-h) - 1px), var(--line-color) calc(var(--line-h) - 1px));
-      background-size: 100% var(--line-h);
-      background-origin: content-box;
-      background-attachment: local;
-      background-repeat: repeat;
+  return out;
+};
+const normalizeClassInfo = raw => {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  const goal = normalizeSettings(s).goal;
+  return {
+    theme: typeof s.theme === 'string' ? s.theme.slice(0, 200) : '',
+    goal,
+    paper: s.paper && typeof s.paper === 'object' ? paperOf(s.paper) : null
+  };
+};
+const save = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch (e) {
+    return false;
   }
-  @media screen and (min-width: 640px) {
-      .lined-textarea { --line-h: 2.5rem; font-size: 1.125rem; padding: 0.875rem 1rem; }
+};
+const load = (key, fallback) => {
+  try {
+    return safeParse(localStorage.getItem(key), fallback);
+  } catch (e) {
+    return fallback;
   }
-
-  .cell-highlighted { background-color: rgba(254, 240, 138, 0.6) !important; }
-
-  /* 画面高が低い端末（スマホ横向き等）ではフッターを隠して学習領域を広げる */
-  @media screen and (max-height: 500px) { .app-footer { display: none !important; } }
-  
-  @media print {
-    .print-page { width: 297mm; height: 210mm; page-break-after: always; position: relative; box-sizing: border-box; padding: 10mm; background: white; }
-    .print-layout-grid { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 16mm 1fr; border: 2px solid #2e7d32; }
-    .print-gyobi-area { border-left: 1px solid #2e7d32; border-right: 1px solid #2e7d32; display: flex; flex-direction: column; justify-content: center; align-items: center; color: #2e7d32; }
-    .gyobi-content { writing-mode: vertical-rl; display: flex; align-items: center; gap: 10mm; }
-    .gyobi-mark { border: 1px solid #2e7d32; width: 6mm; height: 10mm; border-radius: 50% 50% 0 0; margin-bottom: 5mm; }
-    .print-half-grid { display: flex; flex-direction: row-reverse; }
-    .print-line { flex: 1; display: flex; flex-direction: column; border-left: 1px solid rgba(46,125,50,0.4); }
-    .print-half-grid.right-side .print-line:first-child { border-right: none; }
-    .print-half-grid.left-side .print-line:first-child { border-right: none; }
-    .print-cell { flex: 1; border-bottom: 1px solid rgba(46,125,50,0.4); display: flex; align-items: center; justify-content: center; position: relative; writing-mode: vertical-rl; text-orientation: mixed; }
-    .hanging-chars-print { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; writing-mode: vertical-rl; font-size: 0.6em; margin-top: -2mm; line-height: 1; }
+};
+const loadDrafts = key => {
+  const raw = load(key, []);
+  return Array.isArray(raw) ? raw.map(normalizeDraft) : [];
+};
+const tabSet = (key, value) => {
+  try {
+    if (value === null) sessionStorage.removeItem(key);else sessionStorage.setItem(key, value);
+  } catch (e) {}
+};
+const tabGet = key => {
+  try {
+    return sessionStorage.getItem(key);
+  } catch (e) {
+    return null;
   }
-`;
+};
+const stampTime = () => ({
+  updatedAt: new Date().toLocaleString('ja-JP'),
+  updatedTimestamp: Date.now()
+});
+const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const ROOM_CODE_LENGTH = 10;
+const PEER_ID_PREFIX = 'genko-pro-';
+const generateRoomCode = () => {
+  const n = ROOM_CODE_ALPHABET.length;
+  const bytes = new Uint32Array(ROOM_CODE_LENGTH);
+  const c = window.crypto;
+  if (c && typeof c.getRandomValues === 'function') c.getRandomValues(bytes);else for (let i = 0; i < ROOM_CODE_LENGTH; i++) bytes[i] = Math.floor(Math.random() * 4294967296);
+  let code = '';
+  for (let i = 0; i < ROOM_CODE_LENGTH; i++) code += ROOM_CODE_ALPHABET[bytes[i] % n];
+  return code;
+};
+const normalizeRoomCode = raw => String(raw || '').toUpperCase().split('').filter(ch => ROOM_CODE_ALPHABET.indexOf(ch) >= 0).join('').slice(0, ROOM_CODE_LENGTH);
+const formatRoomCode = code => {
+  const c = normalizeRoomCode(code);
+  return c.length > 5 ? `${c.slice(0, 5)}-${c.slice(5)}` : c;
+};
+const peerIdForRoomCode = code => PEER_ID_PREFIX + normalizeRoomCode(code);
+const parseCorrectionData = (raw, fallbackText) => {
+  let parsed = raw;
+  while (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch (e) {
+      break;
+    }
+  }
+  if (!parsed) return {
+    baseText: fallbackText || '',
+    items: []
+  };
+  if (Array.isArray(parsed)) return {
+    baseText: fallbackText || '',
+    items: parsed
+  };
+  if (parsed.items && Array.isArray(parsed.items)) return {
+    baseText: parsed.baseText || fallbackText || '',
+    items: parsed.items
+  };
+  return {
+    baseText: fallbackText || '',
+    items: []
+  };
+};
+const mapIndex = (index, diffs) => {
+  if (typeof index !== 'number') return 0;
+  let oldIndex = 0;
+  let newIndex = 0;
+  for (let i = 0; i < diffs.length; i++) {
+    const [type, text] = diffs[i];
+    const len = text.length;
+    if (type === 0) {
+      if (oldIndex + len > index) return newIndex + (index - oldIndex);
+      oldIndex += len;
+      newIndex += len;
+    } else if (type === -1) {
+      if (oldIndex + len > index) return newIndex;
+      oldIndex += len;
+    } else if (type === 1) {
+      newIndex += len;
+    }
+  }
+  return newIndex;
+};
+const getAdjustedCorrections = (baseText, currentContent, items) => {
+  const safeItems = Array.isArray(items) ? items : [];
+  if (!baseText || safeItems.length === 0 || baseText === (currentContent || '')) return safeItems;
+  if (typeof window === 'undefined' || typeof window.diff_match_patch !== 'function') return safeItems;
+  try {
+    const dmp = new window.diff_match_patch();
+    const diffs = dmp.diff_main(baseText, currentContent || '');
+    dmp.diff_cleanupSemantic(diffs);
+    return safeItems.map(item => {
+      if (typeof item.start !== 'number' || typeof item.end !== 'number') return item;
+      const newStart = mapIndex(item.start, diffs);
+      const newEnd = mapIndex(item.end, diffs);
+      if (Number.isNaN(newStart) || Number.isNaN(newEnd)) return item;
+      return {
+        ...item,
+        start: newStart,
+        end: Math.max(newStart, newEnd)
+      };
+    });
+  } catch (error) {
+    return safeItems;
+  }
+};
+const marksOf = draft => {
+  const pc = parseCorrectionData(draft?.correction, draft?.content);
+  return getAdjustedCorrections(pc.baseText, draft?.content || '', pc.items).map((x, i) => ({
+    x,
+    i
+  })).sort((a, b) => (a.x.start || 0) - (b.x.start || 0) || a.i - b.i).map(({
+    x
+  }, i) => ({
+    ...x,
+    kind: kindOf(x),
+    no: i + 1
+  }));
+};
+const cleanComment = c => String(c || '').replace('【AI】', '');
+const kindOf = x => x && (x.kind === 'good' || x.kind === 'ask') ? x.kind : 'fix';
+const correctionAt = (list, idx, isTeacher) => list.reduce((m, c) => idx >= c.start && idx < c.end && (isTeacher || c.status !== 'resolved') && (!m || c.end - c.start < m.end - m.start) ? c : m, null);
+const SEGMENTER = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('ja', {
+  granularity: 'grapheme'
+}) : null;
+const splitChars = s => {
+  if (!/[\ud800-\udfff\u200d\ufe00-\ufe0f\u0300-\u036f\u3099\u309a]/.test(s)) return s.split('');
+  return SEGMENTER ? Array.from(SEGMENTER.segment(s), x => x.segment) : Array.from(s);
+};
+const NO_START = new Set(['、', '。', '」', '』', '）', 'っ', 'ゃ', 'ゅ', 'ょ', 'ッ', 'ャ', 'ュ', 'ョ', 'ー', ',', '.', ']', '}', '>', 'ぁ', 'ぃ', 'ぅ', 'ぇ', 'ぉ', 'ァ', 'ィ', 'ゥ', 'ェ', 'ォ', 'ヮ', 'ヵ', 'ヶ', '・', '？', '！', '‼', '⁇', '々']);
+const NO_START_SCHOOL = new Set(['、', '。', '，', '．', ',', '.', '」', '』', '）', ')', '】', '〕', '］', '}', '〉', '》', '？', '！', '?', '!', '‼', '⁇', '⁉']);
+const NO_END = new Set(['「', '『', '（', '(', '[', '{', '<', '【', '〔', '［']);
+const PAIRS = new Set(['。」', '。』', '。）', '、」', '、』', '、）', '！』', '！」', '？』', '？」']);
+const linesPerPageOf = charsPerLine => charsPerLine === 20 ? 20 : 16;
+const parseGenkoPaper = (title, className, name, content, settings) => {
+  const chars = settings.charsPerLine;
+  const mode = settings.kinsokuMode;
+  const lines = [];
+  const createEmptyLine = () => Array(chars).fill({
+    c: '',
+    idx: null
+  });
+  const titleParas = (title || '').split('\n');
+  titleParas.forEach(p => {
+    if (!p && lines.length === 0) return;
+    let line = createEmptyLine();
+    let cursor = 2;
+    splitChars(p).forEach(char => {
+      if (cursor >= chars) {
+        lines.push(line);
+        line = createEmptyLine();
+        cursor = 0;
+      }
+      line[cursor++] = {
+        c: char,
+        idx: null
+      };
+    });
+    lines.push(line);
+  });
+  if (lines.length === 0 && !title) lines.push(createEmptyLine());
+  const footerText = splitChars(`${className || ''} ${name || ''}`.trim());
+  if (footerText.length) {
+    let line = createEmptyLine();
+    let start = Math.max(0, chars - footerText.length - 1);
+    footerText.forEach((char, i) => {
+      if (start + i < chars) line[start + i] = {
+        c: char,
+        idx: null
+      };
+    });
+    lines.push(line);
+  }
+  const head = lines.length;
+  const paras = [];
+  let used = head;
+  let charGlobalIndex = 0;
+  (content || '').split('\n').forEach(p => {
+    paras.push({
+      at: charGlobalIndex,
+      line: lines.length
+    });
+    if (p === '') {
+      lines.push(createEmptyLine());
+      charGlobalIndex++;
+      return;
+    }
+    const pChars = splitChars(p);
+    let line = [];
+    let i = 0;
+    let at = charGlobalIndex;
+    const next = () => {
+      const pair = i < pChars.length - 1 ? pChars[i] + pChars[i + 1] : '';
+      return PAIRS.has(pair) ? {
+        char: pair,
+        step: 2
+      } : {
+        char: pChars[i],
+        step: 1
+      };
+    };
+    const take = ({
+      char,
+      step
+    }, to) => {
+      to.push({
+        c: char,
+        idx: at
+      });
+      at += char.length;
+      i += step;
+    };
+    while (i < pChars.length) {
+      const cur = next();
+      if (line.length === chars - 1 && NO_END.has(cur.char.charAt(0))) {
+        lines.push(line);
+        line = [];
+      }
+      take(cur, line);
+      if (line.length >= chars) {
+        if (mode === 'oidashi') {
+          if (i < pChars.length && NO_START.has(next().char.charAt(0))) {
+            const kicked = line.pop();
+            lines.push(line);
+            line = [kicked];
+            continue;
+          }
+        } else if (mode === 'school') {
+          const extra = [];
+          while (i < pChars.length && extra.length < 2 && NO_START_SCHOOL.has(next().char.charAt(0))) take(next(), extra);
+          if (extra.length) line[chars - 1] = {
+            ...line[chars - 1],
+            tail: extra.map(x => x.c).join('')
+          };
+        } else {
+          while (i < pChars.length && NO_START.has(next().char.charAt(0))) take(next(), line);
+        }
+        lines.push(line);
+        line = [];
+      }
+    }
+    if (line.length > 0) {
+      while (line.length < chars) line.push({
+        c: '',
+        idx: null
+      });
+      lines.push(line);
+    }
+    if (/\S/.test(p)) used = lines.length;
+    charGlobalIndex += p.length + 1;
+  });
+  if (lines.length === 0) lines.push(createEmptyLine());
+  return {
+    lines,
+    head,
+    paras,
+    used
+  };
+};
+const cellOf = ({
+  lines,
+  head,
+  paras
+}, at, chars) => {
+  let k = 0;
+  while (k + 1 < paras.length && paras[k + 1].at <= at) k++;
+  if (!paras[k]) return {
+    line: head,
+    row: 0
+  };
+  let last = null;
+  for (let l = paras[k].line; l < (paras[k + 1] ? paras[k + 1].line : lines.length); l++) for (let r = 0; r < lines[l].length; r++) {
+    const idx = lines[l][r].idx;
+    if (idx === null) continue;
+    if (idx >= at) return {
+      line: l,
+      row: Math.min(r, chars - 1)
+    };
+    last = {
+      line: l,
+      row: r
+    };
+  }
+  if (!last) return {
+    line: paras[k].line,
+    row: 0
+  };
+  return last.row + 1 < chars ? {
+    line: last.line,
+    row: last.row + 1
+  } : {
+    line: last.line + 1,
+    row: 0
+  };
+};
+const placeOf = ({
+  lines,
+  paras
+}, line, row, length) => {
+  const cells = lines[line];
+  if (!cells) return length;
+  if (cells[row] && cells[row].idx !== null) return cells[row].idx;
+  for (let r = Math.min(row, cells.length) - 1; r >= 0; r--) if (cells[r].idx !== null) return cells[r].idx + cells[r].c.length + (cells[r].tail || '').length;
+  const p = paras.find(x => x.line === line);
+  return p ? p.at : length;
+};
+const upright = c => /[!-~]/.test(c) ? c.replace(/[!-~]/g, x => String.fromCharCode(x.charCodeAt(0) + 0xfee0)) : c;
+const countChars = content => splitChars((content || '').replace(/[\s　]/g, '')).length;
+const sheetsOf = (used, perPage) => ({
+  sheets: Math.floor(used / perPage),
+  rows: used % perPage
+});
+const sentencesOf = content => {
+  const out = [];
+  const re = /[^。！？!?\n]*(?:[。！？!?]+[」』）]*|\n|$)/g;
+  let m;
+  while ((m = re.exec(content || '')) && (m[0] || m.index < content.length)) {
+    if (!m[0]) {
+      re.lastIndex++;
+      continue;
+    }
+    const lead = m[0].match(/^[\s　]*/)[0].length,
+      body = m[0].replace(/[\s　]+$/, '');
+    if (body.length > lead) out.push({
+      start: m.index + lead,
+      end: m.index + body.length
+    });
+  }
+  return out;
+};
+const withDone = (items, other) => {
+  const map = new Map(other.map(x => [x.id, x]));
+  return items.map(x => {
+    const y = map.get(x.id);
+    return y && y.comment === x.comment && y.status !== x.status ? {
+      ...x,
+      status: y.status
+    } : x;
+  });
+};
+const later = (a, b) => Math.max(a || 0, b || 0) || undefined;
+const fromTeacher = (mine, theirs) => {
+  if (!mine) return {
+    ...theirs,
+    deletedAt: undefined
+  };
+  const a = parseCorrectionData(mine.correction, mine.content),
+    b = parseCorrectionData(theirs.correction, theirs.content);
+  const fresh = RETURNED_STATUSES.includes(theirs.status) && (!theirs.returnedAt || theirs.returnedAt > (mine.returnedAt || 0));
+  return {
+    ...theirs,
+    ...mine,
+    correction: b.items.length || theirs.correction ? JSON.stringify({
+      baseText: b.baseText,
+      items: withDone(b.items, a.items)
+    }) : '',
+    note: theirs.note,
+    stamp: theirs.stamp,
+    teacherAt: theirs.teacherAt,
+    returnedText: theirs.returnedText,
+    returnedAt: later(mine.returnedAt, theirs.returnedAt),
+    status: fresh ? theirs.status : mine.status,
+    updatedAt: theirs.updatedAt || mine.updatedAt,
+    updatedTimestamp: later(mine.updatedTimestamp, theirs.updatedTimestamp)
+  };
+};
+const fromStudent = (mine, theirs) => {
+  if (!mine) return theirs;
+  let correction = theirs.correction;
+  if (mine.correction) {
+    const a = parseCorrectionData(mine.correction, mine.content),
+      b = parseCorrectionData(theirs.correction, theirs.content);
+    correction = JSON.stringify({
+      baseText: a.baseText,
+      items: withDone(a.items, b.items)
+    });
+  }
+  const unseen = (mine.returnedAt || 0) > (theirs.returnedAt || 0) && theirs.status !== 'submitted';
+  return {
+    ...mine,
+    ...theirs,
+    correction,
+    note: mine.note || theirs.note,
+    stamp: mine.stamp || theirs.stamp,
+    teacherAt: later(mine.teacherAt, theirs.teacherAt),
+    returnedAt: later(mine.returnedAt, theirs.returnedAt),
+    returnedText: mine.returnedText !== undefined ? mine.returnedText : theirs.returnedText,
+    gotAt: mine.gotAt,
+    status: unseen ? mine.status : theirs.status
+  };
+};
+const lastSeenText = d => typeof d.returnedText === 'string' ? d.returnedText : parseCorrectionData(d.correction, '').baseText;
+const pack = (baseText, items) => JSON.stringify({
+  baseText,
+  items: items.map(({
+    no,
+    ...x
+  }) => x)
+});
+const editMarks = (draft, adjusted, change) => {
+  const before = parseCorrectionData(draft.correction, '').baseText;
+  const out = {
+    ...draft,
+    correction: pack(draft.content, change(adjusted)),
+    teacherAt: Date.now()
+  };
+  if (before && before !== draft.content && out.returnedText === undefined) out.returnedText = before;
+  return out;
+};
+const giveBack = (draft, status, adjusted) => {
+  const out = {
+    ...draft,
+    status,
+    returnedAt: Date.now(),
+    teacherAt: Date.now(),
+    gotAt: undefined
+  };
+  out.correction = pack(draft.content, draft.correction ? adjusted : []);
+  out.returnedText = undefined;
+  return out;
+};
+const mergeLists = (mine, theirs) => {
+  const map = new Map(mine.map(d => [d.id, d]));
+  let added = 0,
+    renewed = 0;
+  for (const d of theirs) {
+    const m = map.get(d.id);
+    if (!m) {
+      map.set(d.id, d);
+      added++;
+    } else if (Math.max(d.updatedTimestamp || 0, d.teacherAt || 0) > Math.max(m.updatedTimestamp || 0, m.teacherAt || 0)) {
+      map.set(d.id, d);
+      renewed++;
+    }
+  }
+  return {
+    list: Array.from(map.values()),
+    added,
+    renewed
+  };
+};
+const say = (band, low, mid, high) => band === '低' ? low : band === '高' ? high ?? mid : mid;
+const habits = (content, sents, band) => {
+  const out = [];
+  const need = say(band, 99, 6, 4);
+  let run = [];
+  const close = () => {
+    if (run.length >= need) {
+      const x = run[run.length - 1];
+      out.push({
+        start: x.end - x.tail.length - 1,
+        end: x.end,
+        comment: say(band, '', `「〜${x.tail}。」で終わる文が、${run.length}つ続いているよ。ちがう終わり方も、ためしてみよう。`, `「〜${x.tail}。」で終わる文が、${run.length}つ続いています。ちがう終わり方も、ためしてみましょう。`)
+      });
+    }
+    run = [];
+  };
+  for (const x of sents) {
+    const m = !x.talk && !/[「『」』]/.test(x.s) && /(ました|でした|ます|です|だった|した|った|だ|る)。$/.exec(x.s);
+    if (!m) {
+      close();
+      continue;
+    }
+    if (run.length && run[0].tail !== m[1]) close();
+    run.push({
+      ...x,
+      tail: m[1]
+    });
+  }
+  close();
+  for (const [re, name, low, mid, high] of [[/(と)?(思|おも)いました/g, '思いました', 'どんな気もちだったか、ほかのことばも さがしてみよう。', 'どんな気持ちだったか、ほかの言い方もさがしてみよう。', 'どんな気持ちだったのか、ほかの言い方もさがしてみましょう。'], [/(すごく|とても)/g, '', 'どれくらいだったか、くわしく かけるかな。', 'どれくらいだったか、くわしく書けるかな。', 'どのくらいだったのか、くわしく書けるでしょうか。']]) {
+    const seen = {};
+    for (const m of (content || '').matchAll(re)) {
+      const key = name || m[1];
+      (seen[key] = seen[key] || []).push(m);
+    }
+    for (const [key, list] of Object.entries(seen)) if (list.length >= 3) {
+      const m = list[2];
+      out.push({
+        start: m.index,
+        end: m.index + m[0].length,
+        comment: say(band, `「${key}」が ${list.length}回 出てきたよ。${low}`, `「${key}」が${list.length}回出てきたよ。${mid}`, `「${key}」が${list.length}回出てきます。${high}`)
+      });
+    }
+  }
+  return out;
+};
+const selfCheck = ({
+  klass,
+  content
+}, R, words) => {
+  const band = R.bandOf(R.gradeOf(klass)),
+    sents = R.splitSentences(content || '');
+  const rules = new R.Rules(words),
+    out = [];
+  for (const x of sents) for (const h of rules.scan(x.s)) {
+    const mark = /^[、。]+$/.test(x.s.slice(h.a, h.z));
+    out.push({
+      start: x.start + h.a,
+      end: x.start + h.z,
+      comment: mark ? say(band, '「、」や「。」が、ならんでいるよ。', '「、」や「。」が、ならんでいるよ。', '「、」や「。」が、並んでいます。') : say(band, 'この字で いいかな？　こえに 出して、読みなおしてみよう。', 'この字でいいかな？　声に出して、読み直してみよう。', 'この字で正しいでしょうか。声に出して、読み直してみましょう。')
+    });
+  }
+  for (const f of R.formChecks(content || '', sents, band)) out.push({
+    start: f.start,
+    end: f.end,
+    comment: f.comment
+  });
+  out.push(...habits(content || '', sents, band));
+  out.sort((a, b) => a.start - b.start || a.end - b.end);
+  return out.filter((x, i) => !out.slice(0, i).some(y => x.start < y.end && y.start < x.end)).map((x, i) => ({
+    ...x,
+    id: 'k' + i,
+    kind: 'hint',
+    status: 'active'
+  }));
+};
+const CHECKLIST = {
+  低: [['name', 'だいめいと {名前|なまえ}を かいた'], ['indent', 'だんらくの はじめを、一マス あけた'], ['kagi', '{話|はな}したことばに「　」を つけた'], ['wo', '「は」「を」「へ」を 正しく つかった'], ['read', 'こえに 出して 読んだ']],
+  中: [['name', '{題名|だいめい}と {名前|なまえ}を書いた'], ['indent', 'だんらくの始めを、一マスあけた'], ['who', 'いつ・どこで・だれが・何をしたかが分かる'], ['kanji', '{習|なら}った{漢字|かんじ}を{使|つか}った'], ['read', '声に出して読み{返|かえ}した']],
+  高: [['name', '{題名|だいめい}と名前を書いた'], ['indent', '話のまとまりごとに、{段落|だんらく}を分けた'], ['point', 'いちばん{伝|つた}えたいことが、はっきりしている'], ['repeat', '同じ言葉や、同じ終わり方が続いていない'], ['kanji', '{習|なら}った漢字を{使|つか}った'], ['read', '声に出して読み返した']]
+};
+const WORD_BOX = [{
+  id: 'join',
+  name: 'つなぐ',
+  groups: [['{順番|じゅんばん}に', ['はじめに', 'まず', 'つぎに', 'それから', 'そのあと', 'やがて', 'しばらくすると', 'さいごに']], ['だから', ['だから', 'そのため', 'それで', 'なぜなら', 'というのも', 'すると']], ['でも', ['でも', 'しかし', 'けれども', 'ところが', 'それなのに', 'とはいえ']], ['つけたす', ['また', 'さらに', 'そのうえ', 'しかも', 'それに', 'もうひとつ']], ['まとめる', ['たとえば', 'つまり', 'このように', 'だからこそ', 'いちばん{大切|たいせつ}なのは']]]
+}, {
+  id: 'heart',
+  name: '{気|き}もち',
+  groups: [['うれしい・楽しい', ['うれしい', '楽しい', 'わくわくする', 'むねがおどる', '心がはずむ', 'ほこらしい', 'ほっとする', '気もちがいい', 'まんぞくする', 'てれくさい']], ['かなしい・さびしい', ['かなしい', 'さびしい', 'せつない', '心{細|ぼそ}い', 'がっかりする', 'しょんぼりする', 'むねがいたむ', 'なみだがこぼれる']], ['くやしい・{腹|はら}が立つ', ['くやしい', 'はらが立つ', 'むっとする', 'いらいらする', 'もどかしい', 'なっとくできない', 'あきらめきれない']], ['こわい・{心配|しんぱい}', ['こわい', '{心配|しんぱい}する', '{不安|ふあん}になる', 'どきどきする', 'ひやひやする', 'おそるおそる', 'きんちょうする', 'あせる']], ['おどろく・{感動|かんどう}', ['びっくりする', 'おどろく', '目を丸くする', '{息|いき}をのむ', '{感動|かんどう}する', '心にのこる', 'むねがいっぱいになる', 'あっけにとられる']]]
+}, {
+  id: 'look',
+  name: 'ようす',
+  groups: [['見た目', ['きらきら光る', 'ぴかぴか', 'まっ青な', 'あざやかな', 'ふんわりした', 'ごつごつした', '{小|こ}さくて丸い', '見上げるほど大きい', '{数|かぞ}えきれないほど']], ['音', ['しいんとした', 'ざわざわ', 'ぽつりぽつり', 'ざあざあ', 'がやがや', 'ひびきわたる', '耳をすます', 'かすかに聞こえる']], ['さわった{感|かん}じ', ['さらさら', 'ざらざら', 'つるつる', 'ふわふわ', 'ひんやり', 'ぬるぬる', 'ずっしり重い', 'びくともしない']], ['におい・{味|あじ}', ['あまい', 'すっぱい', 'こうばしい', 'つんとする', '口の中に広がる', 'ほんのりあまい', 'とろける', 'あつあつの']], ['{動|うご}き', ['そっと', 'ゆっくりと', 'いきおいよく', 'あわてて', '思いきり', 'いっせいに', 'じっと', 'くり{返|かえ}し']]]
+}, {
+  id: 'say',
+  name: '言いかえ',
+  groups: [['「言った」のかわりに', ['話した', 'たずねた', '答えた', 'さけんだ', 'つぶやいた', 'ささやいた', 'よびかけた', '{伝|つた}えた', 'うなずいた', 'はげましてくれた', '教えてくれた']], ['「思った」のかわりに', ['{感|かん}じた', '考えた', '気がついた', '心に決めた', '{願|ねが}った', 'なっとくした', 'ふしぎに思った', '{想像|そうぞう}した', '思い出した']], ['「すごい」のかわりに', ['すばらしい', 'みごとな', 'おどろくほど', '見たことがないほど', '思わず見とれるような', 'だれにも{負|ま}けない']], ['「楽しかった」のかわりに', ['{時間|じかん}をわすれた', 'わらいが止まらなかった', 'ずっと{続|つづ}けばいいのにと思った', 'もう一度やってみたくなった']]]
+}, {
+  id: 'frame',
+  name: '書き方',
+  groups: [['書き出し', ['「　　」と、声が聞こえました。', 'その日は、朝から', 'わたしには、わすれられない日があります。', 'ついに、この日がやってきました。', 'みなさんは、　　を知っていますか。', 'いちばん心にのこっているのは、']], ['くわしくする', ['まるで　　のように', '　　くらいの大きさの', 'なぜかというと、　　からです。', 'たとえば、　　です。', 'そのとき、わたしは']], ['おわり', ['この日のことを、ずっとわすれません。', 'これからは、　　したいです。', 'つぎは、　　にちょうせんします。', 'そう思うと、むねがいっぱいになりました。', 'みなさんも、ぜひ　　してみてください。']]]
+}];
+const PLAN_PARTS = [['a', 'はじめ', 'いつ・どこで・だれと。{何|なに}について書くか'], ['b', '{中|なか}', 'したこと・見たこと・聞いたこと・思ったことを、{順番|じゅんばん}に'], ['c', '{終|お}わり', 'いちばん思ったこと。これからのこと']];
+const PHRASES = {
+  fix: ['漢字で書けるかな？', '字をたしかめよう。', '一文が長いね。二つに分けてみよう。', 'ここで、だんらくを分けよう。', '「です・ます」にそろえよう。', 'だれがしたことか、書きたそう。', '同じ言葉が続いているよ。言いかえてみよう。'],
+  ask: ['そのとき、どんな気持ちだった？', 'どうして、そう思ったの？', 'もう少し、くわしく教えて。', 'どんなようすだったか、思い出して書いてみよう。', 'だれが、何と言ったのかな？', '読む人に、いちばん伝えたいことは何かな？'],
+  good: ['ようすが、よく伝わってくるよ！', '気持ちが、よく分かるね。', 'すてきな言葉をえらんだね。', '会話文が、生き生きしているね。', 'くわしく書けているね。', '書き出しが、すてきだね。', 'よく見て書いているね。']
+};
+const NOTES = ['最後まで、よくがんばって書けました。', '読んでいて、ようすが目にうかびました。', 'あなたらしい言葉が、たくさんありました。', '続きが読みたくなりました。', '直したところが、とてもよくなりました。', '赤ペンのところを直すと、もっとよくなります。'];
+const WORKS = [['見本 さくら', 'れい2年1組', 'あさがおの め', '　きのう、あさがおの めが 出ました。\nぼくは うれしくて、おかあさんお よびました。\n「見て見て。小さい めが 出たよ。と言いました。\n　おかあさんわ、「よかったね。」と 言いました。\n　はっぱは、ハートみたいな かたちでした。さわると、ちょとざらざらしていました。\n　はやく 花が さくといいなと 思いました。'], ['見本 はると', 'れい4年1組', '川のそうじ', '　土曜日に、町の人たちと川のそうじをしました。\n　川に着くと、草むらにペットボトルやビニールぶくろがたくさん落ちていて、ぼくはこんなにごみがあるとはしらなかったので、びっくりして、どこから拾えばいいのか分からなくて、しばらく立っていました。すると、となりのおじさんが、\n「まずは、自分の足もとからだよ。」\nと教えてくれました。そして、ぼくはふくろを持って歩きました。そして、空きかんを七つ拾いました。そして、さいごにみんなで集めたごみをならべました。\n　ごみは、ふくろに二十もありました。来月も参加したいと思いました。'], ['見本 ゆい', 'れい6年1組', '伝えるということ', '　私は、一年生に本の読み聞かせをする活動で、伝えることのむずかしさを知った。\n　初めて読んだ日、私は練習した通りに、すらすらと読むことができた。しかし、一年生は途中からよそ見を始めました。私は、何がいけなかったのか分からなかった。\n　次の週、私は読む速さを落とし、ページをめくる前に、一人一人の顔を見るようにした。すると、一番前の子が身を乗り出して、「それで、どうなるの。」と聞いてくれた。その一言が、今でも心に残っている。\n　伝えるとは、自分が上手に話すことではない。相手が受け取れるように、相手を見ることだ。私は、これからもこの気持ちを大切にしたい。']];
+const sampleDrafts = (now = Date.now()) => WORKS.map(([name, klass, title, content], i) => normalizeDraft({
+  id: `sample-${i + 1}`,
+  name,
+  class: klass,
+  title,
+  content,
+  status: 'submitted',
+  sample: true,
+  updatedAt: new Date(now - i * 60000).toLocaleString('ja-JP'),
+  updatedTimestamp: now - i * 60000
+}));
+const LINK_VERSION = 2;
+const PING = 15000;
+const SILENT = 45000;
+const WAITS = [1000, 2000, 4000, 8000, 15000, 30000];
+const NET = ['network', 'server-error', 'socket-error', 'socket-closed', 'ssl-unavailable', 'disconnected'];
+const waitFor = n => WAITS[Math.min(n, WAITS.length - 1)] * (0.7 + Math.random() * 0.6);
+const read = raw => {
+  const d = typeof raw === 'string' ? safeParse(raw, null) : raw;
+  return d && typeof d === 'object' && typeof d.type === 'string' ? d : null;
+};
+const drop = (x, how) => {
+  try {
+    x && x[how]();
+  } catch (e) {}
+};
+class RoomHost {
+  constructor(o) {
+    Object.assign(this, {
+      onRoom() {},
+      onGuests() {},
+      onMessage() {},
+      hello: () => null,
+      ...o
+    });
+    this.guests = new Map();
+    this.reset();
+  }
+  reset() {
+    this.peer = null;
+    this.code = '';
+    this.state = 'off';
+    this.changed = false;
+    this.tries = 0;
+    clearTimeout(this.timer);
+    clearInterval(this.beat);
+  }
+  say(state, why = '') {
+    this.state = state;
+    this.onRoom({
+      state,
+      code: this.code,
+      why,
+      changed: this.changed
+    });
+  }
+  tell() {
+    this.onGuests(Array.from(this.guests.values(), g => ({
+      key: g.key,
+      v: g.v
+    })));
+  }
+  open(code) {
+    this.close(true);
+    this.again = !!code;
+    this.code = code || generateRoomCode();
+    this.say('opening');
+    this.start();
+    this.swept = Date.now();
+    this.beat = setInterval(() => this.sweep(), PING);
+  }
+  start() {
+    const p = this.peer = new this.Peer(peerIdForRoomCode(this.code));
+    const mine = () => this.peer === p;
+    p.on('open', () => {
+      if (mine()) {
+        this.tries = 0;
+        this.say('open');
+      }
+    });
+    p.on('connection', c => {
+      if (mine()) this.welcome(c);
+    });
+    p.on('disconnected', () => {
+      if (mine() && !p.destroyed) this.retry(() => {
+        if (p.disconnected && !p.destroyed) p.reconnect();else if (p.destroyed) this.start();
+      });
+    });
+    p.on('error', e => {
+      if (!mine()) return;
+      if (e.type === 'unavailable-id') {
+        if (!p.destroyed) return;
+        if (this.again && this.tries < 12) {
+          this.retry(() => this.start(), 2500);
+          return;
+        }
+        if (this.again) this.changed = true;
+        this.again = false;
+        this.code = generateRoomCode();
+        this.retry(() => this.start(), 200);
+      } else if (e.type === 'browser-incompatible') {
+        this.close(true);
+        this.say('off', 'browser');
+      } else if (NET.includes(e.type) && p.destroyed) {
+        if (this.tries < 3) this.retry(() => this.start());else {
+          this.close(true);
+          this.say('off', 'net');
+        }
+      }
+    });
+  }
+  retry(fn, ms) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(fn, ms || waitFor(this.tries));
+    this.tries++;
+  }
+  welcome(conn) {
+    const meta = conn.metadata || {},
+      g = {
+        key: typeof meta.clientId === 'string' ? meta.clientId : conn.peer,
+        v: Number(meta.v) || 1,
+        conn,
+        at: Date.now()
+      };
+    const enter = () => {
+      const old = this.guests.get(g.key);
+      this.guests.set(g.key, g);
+      if (old && old.conn !== conn) drop(old.conn, 'close');
+      this.tell();
+    };
+    conn.on('open', () => {
+      enter();
+      const hi = this.hello();
+      if (hi) this.post(g, hi);
+    });
+    conn.on('data', raw => {
+      g.at = Date.now();
+      const d = read(raw);
+      if (!d) return;
+      if (d.type === 'ping') {
+        this.post(g, {
+          type: 'pong'
+        });
+        return;
+      }
+      if (d.type === 'sync_request' && typeof d.clientId === 'string' && d.clientId !== g.key) {
+        this.guests.delete(g.key);
+        g.key = d.clientId;
+        enter();
+      }
+      this.onMessage(d, g);
+    });
+    const gone = () => {
+      if (this.guests.get(g.key) === g) {
+        this.guests.delete(g.key);
+        this.tell();
+      }
+    };
+    conn.on('close', gone);
+    conn.on('error', gone);
+  }
+  sweep() {
+    const now = Date.now(),
+      late = now - this.swept > PING * 2;
+    this.swept = now;
+    for (const g of this.guests.values()) if (late) g.at = now;else if (g.v >= 2 && now - g.at > SILENT) {
+      this.guests.delete(g.key);
+      drop(g.conn, 'close');
+      this.tell();
+    }
+  }
+  post(g, data) {
+    if (!g || !g.conn.open) return false;
+    try {
+      g.conn.send(data);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  send(key, data) {
+    return this.post(this.guests.get(key), data);
+  }
+  all(data) {
+    let n = 0;
+    for (const g of this.guests.values()) if (this.post(g, data)) n++;
+    return n;
+  }
+  has(key) {
+    const g = this.guests.get(key);
+    return !!(g && g.conn.open);
+  }
+  versionOf(key) {
+    const g = this.guests.get(key);
+    return g ? g.v : 0;
+  }
+  close(quiet) {
+    const p = this.peer;
+    if (!quiet) this.all({
+      type: 'bye'
+    });
+    this.reset();
+    this.guests.clear();
+    if (quiet) drop(p, 'destroy');else setTimeout(() => drop(p, 'destroy'), 400);
+    this.tell();
+    if (!quiet) this.say('off');
+  }
+}
+class RoomGuest {
+  constructor(o) {
+    Object.assign(this, {
+      onState() {},
+      onMessage() {},
+      greet: () => [],
+      ...o
+    });
+    this.peer = null;
+    this.conn = null;
+    this.want = null;
+    this.state = 'off';
+  }
+  say(state, why = '') {
+    this.state = state;
+    this.onState({
+      state,
+      code: this.want ? this.want.code : '',
+      why
+    });
+  }
+  join(code) {
+    this.leave(true);
+    this.want = {
+      code: normalizeRoomCode(code),
+      first: true,
+      tries: 0,
+      since: Date.now()
+    };
+    this.call();
+  }
+  resume(code) {
+    this.leave(true);
+    this.want = {
+      code: normalizeRoomCode(code),
+      first: false,
+      tries: 0,
+      since: Date.now()
+    };
+    this.call();
+  }
+  leave(quiet) {
+    this.want = null;
+    this.hang();
+    drop(this.peer, 'destroy');
+    this.peer = null;
+    if (!quiet) this.say('off');
+  }
+  hang() {
+    clearTimeout(this.timer);
+    clearTimeout(this.wait);
+    clearInterval(this.beat);
+    const c = this.conn;
+    this.conn = null;
+    this.v = 1;
+    drop(c, 'close');
+  }
+  call() {
+    const w = this.want;
+    if (!w) return;
+    this.hang();
+    this.say(w.first ? 'calling' : 'again');
+    this.wait = setTimeout(() => this.fail('silent'), 15000);
+    const p = this.peer;
+    if (p && p.open && !p.disconnected && !p.destroyed) {
+      this.dial(p, w);
+      return;
+    }
+    drop(p, 'destroy');
+    const q = this.peer = new this.Peer();
+    q.on('open', () => {
+      if (this.peer === q && this.want === w && !this.conn) this.dial(q, w);
+    });
+    q.on('error', e => {
+      if (this.peer !== q || !this.want) return;
+      if (this.state === 'on' && this.conn && this.conn.open) return;
+      this.fail(e.type === 'peer-unavailable' ? 'nobody' : e.type === 'browser-incompatible' ? 'browser' : 'net');
+    });
+  }
+  dial(p, w) {
+    const c = this.conn = p.connect(peerIdForRoomCode(w.code), {
+      reliable: true,
+      metadata: {
+        clientId: this.clientId,
+        v: LINK_VERSION
+      }
+    });
+    if (!c) {
+      this.fail('net');
+      return;
+    }
+    const mine = () => this.conn === c;
+    c.on('open', () => {
+      if (!mine()) return;
+      clearTimeout(this.wait);
+      w.first = false;
+      w.tries = 0;
+      this.heard = this.since = Date.now();
+      this.say('on');
+      for (const m of this.greet()) this.send(m);
+      this.beat = setInterval(() => this.check(), PING);
+    });
+    c.on('data', raw => {
+      if (!mine()) return;
+      this.heard = Date.now();
+      const d = read(raw);
+      if (!d || d.type === 'pong') return;
+      if (d.type === 'room') this.v = Number(d.v) || 1;
+      if (d.type === 'bye') {
+        this.leave(true);
+        this.say('off', 'closed');
+        return;
+      }
+      this.onMessage(d);
+    });
+    const lost = () => {
+      if (mine()) {
+        w.since = Date.now();
+        this.fail('lost');
+      }
+    };
+    c.on('close', lost);
+    c.on('error', lost);
+  }
+  fail(why) {
+    const w = this.want;
+    this.hang();
+    if (!w) return;
+    if (w.first || why === 'browser' || Date.now() - w.since > 40 * 60000) {
+      this.want = null;
+      drop(this.peer, 'destroy');
+      this.peer = null;
+      this.say('off', why);
+      return;
+    }
+    this.say('again', why);
+    this.timer = setTimeout(() => this.call(), waitFor(w.tries++));
+  }
+  check() {
+    if (this.v >= 2 && Date.now() - this.heard > SILENT) {
+      if (this.want) this.want.since = Date.now();
+      this.fail('lost');
+      return;
+    }
+    this.send({
+      type: 'ping'
+    });
+  }
+  nudge() {
+    if (this.state === 'again') {
+      clearTimeout(this.timer);
+      if (this.want) this.want.tries = 0;
+      this.call();
+    } else if (this.state === 'on') {
+      this.send({
+        type: 'ping'
+      });
+      if (this.v < 2) return;
+      const c = this.conn,
+        at = this.heard;
+      setTimeout(() => {
+        if (this.conn === c && this.heard === at && this.state === 'on') {
+          if (this.want) this.want.since = Date.now();
+          this.fail('lost');
+        }
+      }, 5000);
+    }
+  }
+  send(data) {
+    const c = this.conn;
+    if (!c || !c.open) return false;
+    const m = data.type === 'submission' ? {
+      ...data,
+      data: {
+        ...data.data,
+        peerId: this.peer.id
+      }
+    } : data;
+    try {
+      c.send(m);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+}
+const {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useMemo,
+  useCallback,
+  useDeferredValue,
+  useId,
+  memo
+} = React;
 const Rb = ({
   t,
   r
-}) => React.createElement("span", {
-  className: "relative inline-block text-center align-baseline leading-none"
-}, t, React.createElement("span", {
-  className: "absolute bottom-full left-1/2 -translate-x-1/2 text-[0.55em] opacity-90 pointer-events-none font-bold tracking-normal leading-none whitespace-nowrap mb-[0.15em]",
-  style: {
-    letterSpacing: 'normal'
-  }
+}) => React.createElement("ruby", null, t, React.createElement("rt", {
+  "aria-hidden": "true"
 }, r));
-const isStandaloneApp = () => window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-const InstallButton = () => {
-  const [canInstall, setCanInstall] = useState(!!window.__deferredInstallPrompt);
-  const [installed, setInstalled] = useState(isStandaloneApp());
-  const [showIosHelp, setShowIosHelp] = useState(false);
+const furi = s => String(s).split(/(\{[^{}|]+\|[^{}|]+\})/).map((x, i) => {
+  const m = /^\{([^|]+)\|(.+)\}$/.exec(x);
+  return m ? React.createElement(Rb, {
+    key: i,
+    t: m[1],
+    r: m[2]
+  }) : x;
+});
+const plainText = s => String(s).replace(/\{([^{}|]+)\|[^{}|]+\}/g, '$1');
+const TONES = {
+  main: 'bg-blue-700 border-blue-700 text-white hover:bg-blue-800',
+  red: 'bg-rose-700 border-rose-700 text-white hover:bg-rose-800',
+  good: 'bg-emerald-700 border-emerald-700 text-white hover:bg-emerald-800',
+  dark: 'bg-slate-800 border-slate-800 text-white hover:bg-slate-700',
+  plain: 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50',
+  soft: 'bg-blue-50 border-blue-200 text-blue-800 hover:bg-blue-100',
+  ai: 'bg-amber-100 border-amber-300 text-amber-900 hover:bg-amber-200',
+  danger: 'bg-white border-rose-300 text-rose-700 hover:bg-rose-50',
+  ghost: 'bg-transparent border-transparent text-slate-600 hover:bg-slate-100'
+};
+const Btn = ({
+  tone = 'plain',
+  icon,
+  label,
+  children,
+  className = '',
+  ...rest
+}) => React.createElement("button", {
+  type: "button",
+  "aria-label": label,
+  title: label,
+  ...rest,
+  className: `btn ${TONES[tone]} ${className}`
+}, icon && React.createElement("i", {
+  className: `bi ${icon}`,
+  "aria-hidden": "true"
+}), children !== undefined && children !== null && React.createElement("span", {
+  className: "min-w-0"
+}, children));
+const useMedia = query => {
+  const [ok, setOk] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
-    const onReady = () => setCanInstall(true);
-    const onDone = () => {
-      setCanInstall(false);
-      setInstalled(true);
+    const m = window.matchMedia(query),
+      on = () => setOk(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, [query]);
+  return ok;
+};
+const useBox = init => {
+  const [, draw] = useState(0),
+    box = useRef(null);
+  if (!box.current) box.current = init();
+  const put = useCallback(patch => {
+    box.current = {
+      ...box.current,
+      ...patch
     };
-    window.addEventListener('pwa-installable', onReady);
-    window.addEventListener('pwa-installed', onDone);
-    return () => {
-      window.removeEventListener('pwa-installable', onReady);
-      window.removeEventListener('pwa-installed', onDone);
-    };
+    draw(n => n + 1);
   }, []);
-  const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
-  if (installed) return null;
-  if (!canInstall && !isIos) return null;
-  const handleClick = async () => {
-    if (isIos && !window.__deferredInstallPrompt) {
-      setShowIosHelp(true);
-      return;
-    }
-    const prompt = window.__deferredInstallPrompt;
-    if (!prompt) return;
-    window.__deferredInstallPrompt = null;
-    setCanInstall(false);
-    try {
-      await prompt.prompt();
-    } catch (e) {}
-  };
-  return React.createElement(React.Fragment, null, React.createElement("button", {
-    onClick: handleClick,
-    className: "flex items-center gap-1 sm:gap-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 sm:px-4 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-bold transition-all active:scale-95",
-    title: "\u3053\u306E\u30A2\u30D7\u30EA\u3092\u30DB\u30FC\u30E0\u753B\u9762\u306B\u8FFD\u52A0\u3059\u308B",
-    "aria-label": "\u3053\u306E\u30A2\u30D7\u30EA\u3092\u30DB\u30FC\u30E0\u753B\u9762\u306B\u8FFD\u52A0\u3059\u308B"
-  }, React.createElement("i", {
-    className: "bi bi-box-arrow-down text-base sm:text-lg -mt-0.5"
-  }), React.createElement("span", {
-    className: "hidden sm:inline"
-  }, React.createElement(Rb, {
-    t: "\u8FFD\u52A0",
-    r: "\u3064\u3044\u304B"
-  }))), showIosHelp && React.createElement("div", {
-    className: "fixed inset-0 z-[70] bg-black/40 flex items-center justify-center p-4",
+  return [box.current, put, box];
+};
+const upsert = (list, d) => list.some(x => x.id === d.id) ? list.map(x => x.id === d.id ? d : x) : [d, ...list];
+const isReturned = d => RETURNED_STATUSES.includes(d.status);
+const modalStack = [];
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]';
+const Modal = ({
+  isOpen,
+  onClose,
+  title,
+  children,
+  foot,
+  maxWidth = 'max-w-2xl',
+  keepOpen = false
+}) => {
+  const box = useRef(null),
+    id = useId();
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const me = {},
+      from = document.activeElement,
+      el = box.current;
+    modalStack.push(me);
+    if (el && !el.contains(document.activeElement)) (el.querySelector('[data-first]') || el).focus({
+      preventScroll: true
+    });
+    const onKey = e => {
+      if (modalStack[modalStack.length - 1] !== me || e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close.current();
+      } else if (e.key === 'Tab' && box.current) {
+        const all = Array.from(box.current.querySelectorAll(FOCUSABLE)).filter(x => x.offsetParent !== null);
+        if (!all.length) {
+          e.preventDefault();
+          return;
+        }
+        const first = all[0],
+          last = all[all.length - 1],
+          now = document.activeElement;
+        if (!box.current.contains(now)) {
+          e.preventDefault();
+          first.focus();
+        } else if (e.shiftKey && (now === first || now === box.current)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && now === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      modalStack.splice(modalStack.indexOf(me), 1);
+      if (from && from.isConnected && from !== document.body) from.focus({
+        preventScroll: true
+      });
+    };
+  }, [isOpen]);
+  if (!isOpen) return null;
+  return React.createElement("div", {
+    className: "fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-2 sm:p-4 no-print modal-area",
+    onMouseDown: keepOpen ? undefined : onClose
+  }, React.createElement("div", {
+    ref: box,
     role: "dialog",
     "aria-modal": "true",
-    "aria-labelledby": "ios-help-title",
-    onClick: () => setShowIosHelp(false)
+    "aria-labelledby": id,
+    tabIndex: -1,
+    className: `bg-white rounded-2xl shadow-2xl w-full ${maxWidth} flex flex-col max-h-full overflow-hidden animate-modal outline-none`,
+    onMouseDown: e => e.stopPropagation()
   }, React.createElement("div", {
-    className: "bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 animate-modal",
-    onClick: e => e.stopPropagation()
+    className: "flex justify-between items-center gap-2 pl-4 sm:pl-5 pr-2 py-2 border-b border-slate-200 bg-slate-50 shrink-0"
   }, React.createElement("h2", {
-    id: "ios-help-title",
-    className: "font-bold text-lg mb-3 text-slate-800"
-  }, "\u30DB\u30FC\u30E0", React.createElement(Rb, {
-    t: "\u753B\u9762",
-    r: "\u304C\u3081\u3093"
-  }), "\u306B", React.createElement(Rb, {
-    t: "\u8FFD\u52A0",
-    r: "\u3064\u3044\u304B"
-  }), "\u3059\u308B\u306B\u306F"), React.createElement("ol", {
-    className: "text-sm text-slate-600 leading-relaxed list-decimal pl-5 space-y-1"
-  }, React.createElement("li", null, "\u304C\u3081\u3093\u306E\u4E0B\uFF08\u307E\u305F\u306F\u4E0A\uFF09\u306B\u3042\u308B ", React.createElement("i", {
-    className: "bi bi-box-arrow-up"
-  }), "\uFF08\u5171\u6709\uFF09\u3092 \u304A\u3059"), React.createElement("li", null, "\u300C\u30DB\u30FC\u30E0\u753B\u9762\u306B\u8FFD\u52A0\u300D\u3092 \u3048\u3089\u3076"), React.createElement("li", null, "\u53F3\u4E0A\u306E\u300C\u8FFD\u52A0\u300D\u3092 \u304A\u3059")), React.createElement("button", {
-    onClick: () => setShowIosHelp(false),
-    className: "mt-4 w-full py-2 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 transition-colors"
-  }, "\u3068\u3058\u308B"))));
+    id: id,
+    className: "font-bold text-lg text-slate-800 min-w-0 py-1"
+  }, title), React.createElement(Btn, {
+    tone: "ghost",
+    icon: "bi-x-lg",
+    label: "\u9589\u3058\u308B",
+    onClick: onClose,
+    className: "shrink-0 text-lg"
+  })), React.createElement("div", {
+    className: "flex-1 min-h-0 overflow-auto p-4 sm:p-5"
+  }, children), foot && React.createElement("div", {
+    className: "shrink-0 flex flex-wrap justify-end gap-2 px-4 sm:px-5 py-3 border-t border-slate-200 bg-white"
+  }, foot)));
 };
+let askNow = null;
+const ask = q => new Promise(done => {
+  if (askNow) askNow({
+    ...q,
+    done
+  });else done(window.confirm(plainText(`${q.title}\n${q.text || ''}`)));
+});
+const AskHost = () => {
+  const [q, setQ] = useState(null);
+  useEffect(() => {
+    askNow = setQ;
+    return () => {
+      askNow = null;
+    };
+  }, []);
+  const answer = v => {
+    const done = q && q.done;
+    setQ(null);
+    if (done) done(v);
+  };
+  if (!q) return null;
+  return React.createElement(Modal, {
+    isOpen: true,
+    onClose: () => answer(false),
+    title: furi(q.title),
+    maxWidth: "max-w-md",
+    foot: React.createElement(React.Fragment, null, q.no !== null && React.createElement(Btn, {
+      onClick: () => answer(false),
+      className: "flex-1"
+    }, furi(q.no || 'やめる')), React.createElement(Btn, {
+      tone: q.tone || 'main',
+      "data-first": true,
+      onClick: () => answer(true),
+      className: "flex-1"
+    }, furi(q.yes || 'はい')))
+  }, React.createElement("p", {
+    className: "text-slate-700 leading-loose whitespace-pre-line"
+  }, furi(q.text || '')));
+};
+const Toast = ({
+  toast,
+  onClose
+}) => {
+  const text = toast ? plainText(toast.message) : '';
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(onClose, (toast.type === 'error' || toast.act ? 5500 : 2800) + text.length * 60);
+    return () => clearTimeout(t);
+  }, [toast && toast.id]);
+  return React.createElement("div", {
+    role: "status",
+    "aria-live": "polite",
+    className: "fixed inset-x-0 z-[150] flex justify-center px-3 pointer-events-none no-print toast-area"
+  }, toast && React.createElement("div", {
+    key: toast.id,
+    className: `pointer-events-auto flex items-center gap-3 pl-4 pr-2 py-1.5 rounded-2xl shadow-xl text-white font-bold max-w-[34rem] animate-toast ${toast.type === 'error' ? 'bg-rose-700' : toast.type === 'info' ? 'bg-blue-800' : 'bg-slate-800'}`
+  }, React.createElement("i", {
+    className: `bi ${toast.type === 'error' ? 'bi-exclamation-triangle-fill' : toast.type === 'info' ? 'bi-info-circle-fill' : 'bi-check-circle-fill text-emerald-300'} text-lg shrink-0`,
+    "aria-hidden": "true"
+  }), React.createElement("span", {
+    className: "min-w-0 py-1.5 leading-relaxed"
+  }, furi(toast.message)), toast.act && React.createElement("button", {
+    type: "button",
+    onClick: () => {
+      toast.act.run();
+      onClose();
+    },
+    className: "shrink-0 min-h-[44px] px-3 rounded-xl bg-white text-slate-900 font-bold"
+  }, furi(toast.act.label)), React.createElement("button", {
+    type: "button",
+    onClick: onClose,
+    "aria-label": "\u304A\u77E5\u3089\u305B\u3092\u9589\u3058\u308B",
+    className: "shrink-0 w-11 h-11 rounded-xl text-white hover:bg-white/20"
+  }, React.createElement("i", {
+    className: "bi bi-x-lg",
+    "aria-hidden": "true"
+  }))));
+};
+const Menu = ({
+  label,
+  icon = 'bi-three-dots',
+  items,
+  tone = 'plain',
+  className = '',
+  children
+}) => {
+  const [open, setOpen] = useState(false),
+    [spot, setSpot] = useState(null);
+  const root = useRef(null),
+    list = useRef(null);
+  useLayoutEffect(() => {
+    if (!open) {
+      setSpot(null);
+      return;
+    }
+    const b = root.current.getBoundingClientRect(),
+      m = list.current.getBoundingClientRect(),
+      W = window.innerWidth,
+      H = window.innerHeight,
+      down = H - b.bottom > m.height + 8 || H - b.bottom > b.top;
+    setSpot({
+      left: Math.max(8, Math.min(b.left + b.width / 2 < W / 2 ? b.left : b.right - m.width, W - m.width - 8)),
+      ...(down ? {
+        top: b.bottom + 4,
+        maxHeight: H - b.bottom - 12
+      } : {
+        bottom: H - b.top + 4,
+        maxHeight: b.top - 12
+      })
+    });
+    const first = list.current.querySelector('[role="menuitem"]:not([disabled])');
+    if (first) first.focus({
+      preventScroll: true
+    });
+  }, [open]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const shut = () => setOpen(false),
+      away = e => {
+        if (root.current && !root.current.contains(e.target)) shut();
+      };
+    const slid = e => {
+      if (!list.current || !list.current.contains(e.target)) shut();
+    };
+    const key = e => {
+      if (e.key === 'Tab') {
+        shut();
+        return;
+      }
+      if (!['Escape', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        shut();
+        const b = root.current.querySelector('button');
+        if (b) b.focus();
+        return;
+      }
+      const all = Array.from(list.current.querySelectorAll('[role="menuitem"]:not([disabled])')),
+        at = all.indexOf(document.activeElement);
+      const next = all[(at + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length];
+      if (next) next.focus();
+    };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', key, true);
+    document.addEventListener('scroll', slid, true);
+    window.addEventListener('resize', shut);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('keydown', key, true);
+      document.removeEventListener('scroll', slid, true);
+      window.removeEventListener('resize', shut);
+    };
+  }, [open]);
+  return React.createElement("div", {
+    ref: root,
+    className: "shrink-0"
+  }, React.createElement(Btn, {
+    tone: tone,
+    icon: icon,
+    label: label,
+    "aria-haspopup": "menu",
+    "aria-expanded": open,
+    onClick: () => setOpen(v => !v),
+    className: className
+  }, children), open && React.createElement("div", {
+    ref: list,
+    role: "menu",
+    "aria-label": label,
+    style: spot || {
+      visibility: 'hidden'
+    },
+    className: "fixed z-[120] w-max max-w-[calc(100vw-16px)] overflow-y-auto py-1 bg-white border border-slate-300 rounded-xl shadow-xl"
+  }, items.filter(Boolean).map((x, i) => React.createElement("button", {
+    key: i,
+    type: "button",
+    role: "menuitem",
+    disabled: x.off,
+    onClick: () => {
+      setOpen(false);
+      const b = root.current.querySelector('button');
+      if (b) b.focus({
+        preventScroll: true
+      });
+      x.run();
+    },
+    className: `w-full min-h-[44px] px-4 py-2 flex items-center gap-3 text-left font-bold enabled:hover:bg-slate-100 focus:bg-slate-100 disabled:text-slate-500 ${x.tone === 'danger' ? 'text-rose-700' : 'text-slate-700'}`
+  }, React.createElement("i", {
+    className: `bi ${x.icon} text-lg`,
+    "aria-hidden": "true"
+  }), React.createElement("span", null, furi(x.text))))));
+};
+const Tabs = ({
+  value,
+  onChange,
+  items,
+  label,
+  tone = 'blue',
+  className = ''
+}) => React.createElement("div", {
+  role: "tablist",
+  "aria-label": label,
+  className: `flex p-1 gap-1 rounded-xl bg-slate-200 ${className}`
+}, items.map(([v, show, name]) => React.createElement("button", {
+  key: v,
+  type: "button",
+  role: "tab",
+  "aria-selected": value === v,
+  "aria-label": name,
+  onClick: () => onChange(v),
+  className: `flex-1 min-h-[44px] px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 ${value === v ? tone === 'rose' ? 'bg-white text-rose-800 shadow-sm' : 'bg-white text-blue-800 shadow-sm' : 'text-slate-700 hover:bg-slate-100'}`
+}, show)));
+const fitHeight = el => {
+  if (el) {
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }
+};
+const Snippet = ({
+  text,
+  start,
+  end,
+  around = 12
+}) => React.createElement(React.Fragment, null, start > around ? '…' : '', text.slice(Math.max(0, start - around), start).replace(/\n/g, ' '), React.createElement("mark", {
+  className: "bg-amber-200 text-slate-900 font-bold rounded px-0.5"
+}, text.slice(start, end).replace(/\n/g, ' ')), text.slice(end, end + around).replace(/\n/g, ' '), end + around < text.length ? '…' : '');
+const STATUS = {
+  draft: ['{下書|したが}き', 'bg-slate-200 text-slate-800'],
+  submitted: ['{提出|ていしゅつ}ずみ', 'bg-blue-100 text-blue-900'],
+  rework: ['{再提出|さいていしゅつ}', 'bg-amber-200 text-amber-950'],
+  completed: ['{完了|かんりょう}', 'bg-emerald-100 text-emerald-900']
+};
+const statusOf = d => STATUS[d.status] || STATUS.rework;
+const StatusChip = ({
+  draft,
+  plain
+}) => {
+  const [text, color] = statusOf(draft);
+  return React.createElement("span", {
+    className: `inline-flex items-center shrink-0 px-2.5 py-1 rounded-full text-xs font-bold ${color}`
+  }, plain ? plainText(text) : furi(text));
+};
+const STAMP_NAMES = {
+  hanamaru: 'はなまる',
+  sakura: 'よくできました',
+  star: 'がんばったね',
+  seen: '見ました'
+};
+const ring = (n, r, at) => Array.from({
+  length: n
+}, (_, i) => {
+  const a = i / n * Math.PI * 2 - Math.PI / 2;
+  return at(50 + r * Math.cos(a), 50 + r * Math.sin(a), i * 360 / n, i);
+});
+const Stamp = ({
+  id,
+  size = 56
+}) => {
+  if (!STAMP_NAMES[id]) return null;
+  const red = '#d11f45';
+  const word = (t, y, s) => React.createElement("text", {
+    x: "50",
+    y: y,
+    textAnchor: "middle",
+    fontSize: s,
+    fontWeight: "700",
+    fill: red,
+    fontFamily: "\"Zen Maru Gothic\", sans-serif"
+  }, t);
+  return React.createElement("svg", {
+    viewBox: "0 0 100 100",
+    width: size,
+    height: size,
+    role: "img",
+    "aria-label": `スタンプ：${STAMP_NAMES[id]}`,
+    className: "shrink-0"
+  }, React.createElement("g", {
+    fill: "none",
+    stroke: red,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    transform: id === 'seen' ? 'rotate(-8 50 50)' : undefined
+  }, id === 'hanamaru' && React.createElement(React.Fragment, null, React.createElement("path", {
+    strokeWidth: "4.5",
+    d: "M50 52c-3-1-3-7 2-8 7-1 11 6 9 12-2 8-12 11-19 7-9-5-10-17-4-25 7-9 21-10 30-3 10 9 10 25 2 34-10 11-28 11-38 1-6-6-8-15-6-23"
+  }), React.createElement("path", {
+    strokeWidth: "4",
+    d: ring(8, 0, (_x, _y, _d, i) => {
+      const p = (k, r) => {
+        const a = (i + k) / 8 * Math.PI * 2;
+        return `${(50 + r * Math.cos(a)).toFixed(1)} ${(52 + r * Math.sin(a)).toFixed(1)}`;
+      };
+      return `${i ? '' : `M${p(0, 35)}`}Q${p(0.5, 57)} ${p(1, 35)}`;
+    }).join('')
+  })), id === 'sakura' && React.createElement(React.Fragment, null, React.createElement("g", {
+    strokeWidth: "3"
+  }, ring(5, 22, (x, y, d, i) => React.createElement("path", {
+    key: i,
+    transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${d})`,
+    d: "M0 21C-15 15-21-3-12-18Q-6-24 0-15Q6-24 12-18C21-3 15 15 0 21Z",
+    fill: "#fff1f3"
+  }))), React.createElement("circle", {
+    cx: "50",
+    cy: "50",
+    r: "25",
+    fill: "#fff",
+    stroke: "none"
+  })), id === 'star' && React.createElement("path", {
+    strokeWidth: "4",
+    fill: "#fff7e0",
+    d: ring(10, 1, (_x, _y, _d, i) => {
+      const r = i % 2 ? 23 : 46,
+        a = i / 10 * Math.PI * 2 - Math.PI / 2;
+      return `${i ? 'L' : 'M'}${(50 + r * Math.cos(a)).toFixed(1)} ${(52 + r * Math.sin(a)).toFixed(1)}`;
+    }).join('') + 'Z'
+  }), id === 'seen' && React.createElement(React.Fragment, null, React.createElement("rect", {
+    x: "8",
+    y: "24",
+    width: "84",
+    height: "52",
+    rx: "12",
+    strokeWidth: "4.5"
+  }), React.createElement("rect", {
+    x: "14",
+    y: "30",
+    width: "72",
+    height: "40",
+    rx: "8",
+    strokeWidth: "1.5"
+  }))), id === 'sakura' && React.createElement(React.Fragment, null, word('よく', 47, 14), word('できました', 61, 9.5)), id === 'star' && React.createElement(React.Fragment, null, word('がんばっ', 54, 10), word('たね', 66, 11)), id === 'seen' && word('見ました', 57.5, 18));
+};
+const isStandaloneApp = () => window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+const useInstall = () => {
+  const [can, setCan] = useState(!!window.__deferredInstallPrompt),
+    [done, setDone] = useState(isStandaloneApp()),
+    [help, setHelp] = useState(false);
+  useEffect(() => {
+    const ready = () => setCan(true),
+      ok = () => {
+        setCan(false);
+        setDone(true);
+      };
+    window.addEventListener('pwa-installable', ready);
+    window.addEventListener('pwa-installed', ok);
+    return () => {
+      window.removeEventListener('pwa-installable', ready);
+      window.removeEventListener('pwa-installed', ok);
+    };
+  }, []);
+  if (done || !can && !isIos()) return null;
+  const add = async () => {
+    const p = window.__deferredInstallPrompt;
+    if (!p) {
+      setHelp(true);
+      return;
+    }
+    window.__deferredInstallPrompt = null;
+    setCan(false);
+    try {
+      await p.prompt();
+    } catch (e) {}
+  };
+  return {
+    add,
+    help,
+    closeHelp: () => setHelp(false)
+  };
+};
+const InstallHelp = ({
+  install
+}) => React.createElement(Modal, {
+  isOpen: !!(install && install.help),
+  onClose: install ? install.closeHelp : () => {},
+  title: furi('ホーム{画面|がめん}に{追加|ついか}するには'),
+  maxWidth: "max-w-sm"
+}, React.createElement("ol", {
+  className: "list-decimal pl-6 space-y-2 leading-loose text-slate-700"
+}, React.createElement("li", null, "\u304C\u3081\u3093\u306E \u4E0B\uFF08\u307E\u305F\u306F \u4E0A\uFF09\u306B\u3042\u308B ", React.createElement("i", {
+  className: "bi bi-box-arrow-up",
+  "aria-label": "\u5171\u6709"
+}), " \u3092 \u304A\u3059"), React.createElement("li", null, "\u300C\u30DB\u30FC\u30E0\u753B\u9762\u306B\u8FFD\u52A0\u300D\u3092 \u3048\u3089\u3076"), React.createElement("li", null, "\u53F3\u4E0A\u306E\u300C\u8FFD\u52A0\u300D\u3092 \u304A\u3059")));
 const UpdateBanner = () => {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    const onReady = () => setReady(true);
-    window.addEventListener('pwa-update-ready', onReady);
-    return () => window.removeEventListener('pwa-update-ready', onReady);
+    const on = () => setReady(true);
+    window.addEventListener('pwa-update-ready', on);
+    return () => window.removeEventListener('pwa-update-ready', on);
   }, []);
   if (!ready) return null;
   return React.createElement("div", {
     role: "status",
-    "aria-live": "polite",
-    className: "fixed left-1/2 -translate-x-1/2 z-[80] bottom-[calc(1rem+var(--safe-b))] w-[min(92vw,26rem)] bg-slate-800 text-white rounded-xl shadow-2xl px-4 py-3 flex items-center gap-3 no-print"
+    className: "shrink-0 flex items-center gap-2 px-3 sm:px-4 py-1 bg-slate-800 text-white no-print kb-hide"
   }, React.createElement("i", {
-    className: "bi bi-arrow-clockwise text-xl flex-shrink-0"
+    className: "bi bi-arrow-clockwise text-lg shrink-0",
+    "aria-hidden": "true"
   }), React.createElement("span", {
-    className: "text-sm font-bold flex-1"
+    className: "text-sm font-bold flex-1 min-w-0"
   }, "\u3042\u305F\u3089\u3057\u3044 \u30D0\u30FC\u30B8\u30E7\u30F3\u304C \u3042\u308A\u307E\u3059"), React.createElement("button", {
+    type: "button",
     onClick: () => window.__pwaApplyUpdate(),
-    className: "flex-shrink-0 px-3 py-1.5 rounded-lg bg-white text-slate-800 text-sm font-bold hover:bg-slate-100 transition-colors"
+    className: "shrink-0 min-h-[44px] px-4 rounded-xl bg-white text-slate-900 text-sm font-bold hover:bg-slate-100"
   }, "\u3055\u3044\u3057\u3093\u306B \u3059\u308B"), React.createElement("button", {
+    type: "button",
     onClick: () => setReady(false),
     "aria-label": "\u3042\u3068\u306B\u3059\u308B",
-    className: "flex-shrink-0 px-2 text-white/70 hover:text-white transition-colors"
+    className: "shrink-0 w-11 h-11 rounded-xl text-white hover:bg-white/20"
   }, React.createElement("i", {
-    className: "bi bi-x-lg"
+    className: "bi bi-x-lg",
+    "aria-hidden": "true"
   })));
 };
+const downloadText = (name, text, type = 'application/json') => {
+  const url = URL.createObjectURL(new Blob([text], {
+    type
+  }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name.replace(/[\\/:*?"<>|\n\r\t]/g, '_');
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+const readFiles = files => Promise.all(Array.from(files).map(f => f.text().then(t => ({
+  name: f.name,
+  data: safeParse(t, null)
+}), () => ({
+  name: f.name,
+  data: null
+}))));
+const today = () => {
+  const d = new Date(),
+    z = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+};
+const ago = (ts, now = Date.now()) => {
+  const m = Math.floor((now - (ts || 0)) / 60000);
+  if (!ts || m < 0) return '';
+  return m < 1 ? 'たったいま' : m < 60 ? `${m}分前` : m < 1440 ? `${Math.floor(m / 60)}時間前` : m < 43200 ? `${Math.floor(m / 1440)}日前` : new Date(ts).toLocaleDateString('ja-JP');
+};
+const SEP = '\u0001',
+  SUB = '\u0002';
+const NONE = [];
+const PaperLine = memo(({
+  l,
+  text,
+  flags,
+  chars
+}) => {
+  const c = text ? text.split(SEP) : NONE,
+    f = flags ? flags.split(',') : NONE;
+  const cells = [];
+  for (let r = 0; r < chars; r++) {
+    const [ch, tail] = (c[r] || '').split(SUB),
+      [cls, no] = (f[r] || '').split('|');
+    cells.push(React.createElement("div", {
+      key: r,
+      className: cls ? `gc ${cls}` : 'gc',
+      "data-p": `${l}:${r}`
+    }, ch && React.createElement("span", {
+      className: ch.length > 1 && /[、。！？」』）]/.test(ch) ? 'two' : undefined
+    }, ch), tail && React.createElement("span", {
+      className: "tail"
+    }, tail), r === chars - 1 && c.length > chars && React.createElement("span", {
+      className: "out"
+    }, c.slice(chars).join('')), no && React.createElement("b", {
+      className: "mno"
+    }, no)));
+  }
+  return React.createElement("div", {
+    className: "gl"
+  }, cells);
+});
+const lineText = line => line.map(x => upright(x.c) + (x.tail ? SUB + x.tail : '')).join(SEP).replace(/\u0001+$/, '');
+const flagsOf = (lines, marks, pick, on, showDone) => {
+  if (!marks.length && !pick) return NONE;
+  const seen = new Set();
+  return lines.map(line => {
+    let any = false;
+    const out = line.map(x => {
+      if (x.idx === null) return '';
+      const m = marks.length ? correctionAt(marks, x.idx, showDone) : null;
+      const picked = pick && x.idx >= pick[0] && x.idx < pick[1];
+      if (!m && !picked) return '';
+      any = true;
+      const first = m && !seen.has(m.id);
+      if (first) seen.add(m.id);
+      return `${m ? `m m-${m.status === 'resolved' ? 'done' : m.kind}${m.id === on ? ' m-on' : ''}` : ''}${picked ? ' m-pick' : ''}${first ? `|${m.no || ''}` : ''}`;
+    });
+    return any ? out.join(',') : '';
+  });
+};
+const MIN_CELL = 22,
+  MAX_CELL = 46,
+  EDGE = 14;
+const GenkoPaper = ({
+  draft,
+  settings,
+  marks = NONE,
+  on = null,
+  pick = null,
+  caret = null,
+  look = null,
+  showDone = false,
+  onMark,
+  onPick,
+  onTap,
+  zoom = 1,
+  hideName = false,
+  label
+}) => {
+  const chars = settings.charsPerLine,
+    per = linesPerPageOf(chars);
+  const box = useRef(null);
+  const [cell, setCell] = useState(0);
+  const layout = useMemo(() => parseGenkoPaper(draft.title, hideName ? '' : draft.class, hideName ? '' : draft.name, draft.content, settings), [draft.title, draft.class, draft.name, draft.content, hideName, chars, settings.kinsokuMode]);
+  const texts = useMemo(() => layout.lines.map(lineText), [layout]);
+  const [drag, setDrag] = useState(null);
+  const dragRef = useRef(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const fit = () => {
+      const outside = settings.kinsokuMode === 'burasagari' ? 0.8 : 0.1;
+      const h = el.clientHeight - EDGE * 2 - 24;
+      setCell(Math.round(Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor(h / (chars + outside)))) * zoom));
+    };
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    fit();
+    return () => ro.disconnect();
+  }, [chars, zoom, settings.kinsokuMode]);
+  const target = look !== null ? look : caret;
+  const spot = target === null ? null : cellOf(layout, target, chars);
+  const spotKey = spot ? `${spot.line}:${spot.row}` : '';
+  useEffect(() => {
+    const el = box.current;
+    if (!spot || !cell) return;
+    const to = el.querySelector(`[data-p="${spot.line}:${Math.min(spot.row, chars - 1)}"]`);
+    if (!to) return;
+    const a = el.getBoundingClientRect(),
+      b = to.getBoundingClientRect(),
+      pad = cell * 1.5;
+    let dx = 0,
+      dy = 0;
+    if (b.left < a.left + pad) dx = b.left - (a.left + a.width * 0.45);else if (b.right > a.right - cell * 0.5) dx = b.right - (a.right - a.width * 0.45);
+    if (b.top < a.top) dy = b.top - a.top - pad;else if (b.bottom > a.bottom - 8) dy = b.bottom - a.bottom + pad;
+    if (dx || dy) el.scrollBy({
+      left: dx,
+      top: dy,
+      behavior: 'auto'
+    });
+  }, [spotKey, cell]);
+  useEffect(() => {
+    const el = box.current;
+    const wheel = e => {
+      if (e.ctrlKey || e.shiftKey || e.altKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollHeight > el.clientHeight + 2) return;
+      e.preventDefault();
+      el.scrollLeft -= e.deltaY;
+    };
+    el.addEventListener('wheel', wheel, {
+      passive: false
+    });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
+  const hit = e => {
+    const el = document.elementFromPoint(e.clientX, e.clientY),
+      g = el && el.closest && el.closest('.gc');
+    if (!g || !box.current.contains(g)) return null;
+    const [l, r] = g.dataset.p.split(':').map(Number);
+    return {
+      l,
+      r,
+      cell: (layout.lines[l] || NONE)[r] || null
+    };
+  };
+  const inText = h => h && h.cell && h.cell.idx !== null;
+  const down = e => {
+    if (!onPick || e.pointerType === 'mouse' && e.button !== 0) return;
+    const h = hit(e);
+    if (!inText(h)) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (err) {}
+    dragRef.current = [h.cell, h.cell];
+    setDrag(dragRef.current);
+  };
+  const move = e => {
+    if (!dragRef.current) return;
+    const h = hit(e);
+    if (inText(h) && h.cell !== dragRef.current[1]) {
+      dragRef.current = [dragRef.current[0], h.cell];
+      setDrag(dragRef.current);
+    }
+  };
+  const up = () => {
+    const d = dragRef.current;
+    if (!d) return;
+    dragRef.current = null;
+    setDrag(null);
+    const m = d[0] === d[1] && correctionAt(marks, d[0].idx, showDone);
+    if (m && onMark) {
+      onMark(m);
+      return;
+    }
+    const [a, z] = d[0].idx <= d[1].idx ? d : [d[1], d[0]];
+    onPick(a.idx, z.idx + z.c.length + (z.tail ? z.tail.length : 0));
+  };
+  const cancel = () => {
+    dragRef.current = null;
+    setDrag(null);
+  };
+  const click = e => {
+    if (onPick) return;
+    const h = hit(e);
+    if (!h) return;
+    const m = inText(h) && correctionAt(marks, h.cell.idx, showDone);
+    if (m && onMark) onMark(m);else if (onTap) onTap(h.l < layout.head ? 'title' : placeOf(layout, h.l, h.r, draft.content.length));
+  };
+  const range = drag ? [Math.min(drag[0].idx, drag[1].idx), Math.max(drag[0].idx + drag[0].c.length, drag[1].idx + drag[1].c.length)] : pick;
+  const flags = useMemo(() => flagsOf(layout.lines, marks, range, on, showDone), [layout, marks, range && range[0], range && range[1], on, showDone]);
+  const pages = Math.max(1, Math.ceil(Math.max(layout.used, layout.head, spot && caret !== null ? spot.line + 1 : 0) / per));
+  const caretAt = caret !== null && look === null ? spot : caret !== null ? cellOf(layout, caret, chars) : null;
+  return React.createElement("div", {
+    ref: box,
+    className: `paper-box absolute inset-0 ${onPick ? 'picking' : ''}`,
+    onPointerDown: down,
+    onPointerMove: move,
+    onPointerUp: up,
+    onPointerCancel: cancel,
+    onClick: click
+  }, React.createElement("div", {
+    className: "font-genko w-max mx-auto flex flex-row-reverse gap-4 select-none",
+    style: {
+      '--c': `${cell || MIN_CELL}px`,
+      padding: EDGE,
+      visibility: cell ? 'visible' : 'hidden'
+    },
+    "aria-hidden": label ? undefined : true,
+    role: label ? 'img' : undefined,
+    "aria-label": label
+  }, Array.from({
+    length: pages
+  }, (_, p) => React.createElement("div", {
+    key: p,
+    className: "relative"
+  }, React.createElement("p", {
+    className: "h-6 text-xs font-sans font-bold text-emerald-900 text-right"
+  }, p + 1, "\u307E\u3044\u76EE"), React.createElement("div", {
+    className: "sheet relative shadow-md"
+  }, Array.from({
+    length: per
+  }, (_x, i) => {
+    const l = p * per + i;
+    return React.createElement(PaperLine, {
+      key: i,
+      l: l,
+      text: texts[l] || '',
+      flags: flags[l] || '',
+      chars: chars
+    });
+  }), caretAt && Math.floor(caretAt.line / per) === p && React.createElement("div", {
+    className: "caret",
+    style: {
+      width: cell - 6,
+      right: caretAt.line % per * cell + 3,
+      top: Math.min(caretAt.row, chars) * cell - 1
+    }
+  }))))));
+};
+const PaperPane = ({
+  children,
+  tools,
+  className = '',
+  ...paper
+}) => {
+  const [zoom, setZoom] = useState(1);
+  return React.createElement("div", {
+    className: `relative min-w-0 min-h-0 bg-slate-200/70 overflow-hidden ${className}`
+  }, React.createElement(GenkoPaper, {
+    ...paper,
+    zoom: zoom
+  }), React.createElement("div", {
+    className: "absolute left-2 bottom-4 z-10 flex gap-1.5"
+  }, React.createElement(Btn, {
+    icon: "bi-zoom-out",
+    label: "\u539F\u7A3F\u7528\u7D19\u3092\u5C0F\u3055\u304F\u3059\u308B",
+    disabled: zoom <= 1,
+    onClick: () => setZoom(z => Math.max(1, +(z - 0.35).toFixed(2))),
+    className: "shadow-md"
+  }), React.createElement(Btn, {
+    icon: "bi-zoom-in",
+    label: "\u539F\u7A3F\u7528\u7D19\u3092\u5927\u304D\u304F\u3059\u308B",
+    disabled: zoom >= 2.4,
+    onClick: () => setZoom(z => Math.min(2.4, +(z + 0.35).toFixed(2))),
+    className: "shadow-md"
+  }), tools), children);
+};
+const DiffViewer = ({
+  before,
+  now
+}) => {
+  const parts = useMemo(() => {
+    try {
+      const dmp = new window.diff_match_patch(),
+        d = dmp.diff_main(before, now);
+      dmp.diff_cleanupSemantic(d);
+      return d;
+    } catch (e) {
+      return [[0, now]];
+    }
+  }, [before, now]);
+  const box = useRef(null);
+  return React.createElement("div", {
+    className: "absolute inset-0 flex flex-col bg-white"
+  }, React.createElement("p", {
+    className: "shrink-0 flex flex-wrap gap-x-5 gap-y-1 px-4 py-2 border-b border-slate-200 bg-slate-50 text-sm font-bold text-slate-700"
+  }, React.createElement("span", null, React.createElement("i", {
+    className: "inline-block w-4 h-4 align-[-3px] mr-1 bg-blue-100 border-r-[3px] border-blue-700",
+    "aria-hidden": "true"
+  }), "\u5150\u7AE5\u304C\u66F8\u304D\u8DB3\u3057\u305F\u3068\u3053\u308D"), React.createElement("span", null, React.createElement("i", {
+    className: "inline-block w-4 h-4 align-[-3px] mr-1 bg-rose-100 bg-[linear-gradient(transparent_45%,#881337_45%_58%,transparent_58%)]",
+    "aria-hidden": "true"
+  }), "\u5150\u7AE5\u304C\u6D88\u3057\u305F\u3068\u3053\u308D")), React.createElement("div", {
+    ref: box,
+    className: "paper-box relative flex-1 min-h-0 p-5"
+  }, React.createElement("div", {
+    className: "diff-text font-genko text-slate-800 h-full"
+  }, parts.map(([op, text], i) => op === 1 ? React.createElement("ins", {
+    key: i
+  }, text) : op === -1 ? React.createElement("del", {
+    key: i
+  }, text) : React.createElement("span", {
+    key: i
+  }, text)))));
+};
+const KinsokuSample = ({
+  mode
+}) => {
+  const {
+    lines
+  } = parseGenkoPaper('', '', '', '大きい木だ。つぎ', {
+    charsPerLine: 5,
+    kinsokuMode: mode
+  });
+  return React.createElement("span", {
+    "aria-hidden": "true",
+    className: "font-genko shrink-0 inline-flex flex-row-reverse border border-green-800 bg-[#fffdf6] mb-1",
+    style: {
+      '--c': '20px'
+    }
+  }, [1, 2].map(i => React.createElement(PaperLine, {
+    key: i,
+    l: i,
+    text: lineText(lines[i] || NONE),
+    flags: "",
+    chars: 5
+  })));
+};
+const KINSOKU_TEXT = {
+  school: ['{前|まえ}の行の いちばん下のマスに、いっしょに{書|か}く', '国語の{教科書|きょうかしょ}と同じ{書|か}き方'],
+  oidashi: ['{前|まえ}の字と いっしょに、つぎの行へ {送|おく}る', ''],
+  burasagari: ['マスの{外|そと}に、{小|ちい}さく出す', '']
+};
+const PaperChoice = ({
+  value,
+  onChange,
+  plain
+}) => {
+  const t = plain ? plainText : furi,
+    name = useId();
+  const row = 'flex items-center gap-3 min-h-[48px] px-3 py-1.5 rounded-xl border font-bold text-slate-800 cursor-pointer';
+  const look = on => `${row} ${on ? 'border-blue-700 bg-blue-50' : 'border-slate-300 hover:bg-slate-50'}`;
+  return React.createElement("div", {
+    className: "space-y-5"
+  }, React.createElement("fieldset", {
+    className: "space-y-2"
+  }, React.createElement("legend", {
+    className: "font-bold text-slate-800 mb-1"
+  }, t('{用紙|ようし}の大きさ')), [[20, '20字 × 20行（400字）', '3年生から'], [15, '15字 × 16行（240字）', '1・2年生に']].map(([n, text, who]) => React.createElement("label", {
+    key: n,
+    className: look(value.charsPerLine === n)
+  }, React.createElement("input", {
+    type: "radio",
+    name: `${name}c`,
+    checked: value.charsPerLine === n,
+    onChange: () => onChange({
+      charsPerLine: n
+    }),
+    className: "w-5 h-5 accent-blue-700 shrink-0"
+  }), React.createElement("span", null, text, React.createElement("span", {
+    className: "ml-2 text-sm font-normal text-slate-600"
+  }, who))))), React.createElement("fieldset", {
+    className: "space-y-2"
+  }, React.createElement("legend", {
+    className: "font-bold text-slate-800 mb-1"
+  }, t('行のはじめに「、」「。」が{来|く}るとき')), KINSOKU.map(k => React.createElement("label", {
+    key: k,
+    className: look(value.kinsokuMode === k)
+  }, React.createElement("input", {
+    type: "radio",
+    name: `${name}k`,
+    checked: value.kinsokuMode === k,
+    onChange: () => onChange({
+      kinsokuMode: k
+    }),
+    className: "w-5 h-5 accent-blue-700 shrink-0"
+  }), React.createElement("span", {
+    className: "flex-1 min-w-0 leading-relaxed"
+  }, t(KINSOKU_TEXT[k][0]), KINSOKU_TEXT[k][1] && React.createElement("span", {
+    className: "block text-sm font-normal text-slate-600"
+  }, t(KINSOKU_TEXT[k][1]))), React.createElement(KinsokuSample, {
+    mode: k
+  })))));
+};
+const KIND_NAMES = {
+  fix: 'なおす',
+  ask: '問いかけ',
+  good: 'よいところ'
+};
+const KIND_COLORS = {
+  fix: '#d11f45',
+  ask: '#1d4ed8',
+  good: '#c2410c'
+};
+const PrintHalf = ({
+  from,
+  lines,
+  chars,
+  flags
+}) => React.createElement("div", {
+  className: `print-half ${chars === 20 ? '' : 'few'}`
+}, Array.from({
+  length: linesPerPageOf(chars) / 2
+}, (_, i) => React.createElement(PaperLine, {
+  key: i,
+  l: from + i,
+  text: lineText(lines[from + i] || NONE),
+  flags: flags[from + i] || '',
+  chars: chars
+})));
+const layoutOf = (d, settings, opt) => parseGenkoPaper(d.title, opt.hideName ? '' : d.class, opt.hideName ? '' : d.name, d.content, settings);
+const pagesOf = ({
+  used,
+  head
+}, settings) => Math.max(1, Math.ceil(Math.max(used, head) / linesPerPageOf(settings.charsPerLine)));
+const PrintWork = ({
+  draft,
+  settings,
+  opt,
+  first = 1
+}) => {
+  const chars = settings.charsPerLine,
+    per = linesPerPageOf(chars),
+    layout = layoutOf(draft, settings, opt),
+    {
+      lines
+    } = layout,
+    pages = pagesOf(layout, settings);
+  const marks = opt.marks ? marksOf(draft) : NONE,
+    flags = flagsOf(lines, marks, null, null, true);
+  const who = opt.hideName ? '' : `${draft.class} ${draft.name}`.trim();
+  return React.createElement(React.Fragment, null, Array.from({
+    length: pages
+  }, (_, p) => React.createElement("div", {
+    key: p,
+    className: "print-page font-genko"
+  }, React.createElement("div", {
+    className: "print-grid"
+  }, React.createElement(PrintHalf, {
+    from: p * per + per / 2,
+    lines: lines,
+    chars: chars,
+    flags: flags
+  }), React.createElement("div", {
+    className: "print-mid"
+  }, React.createElement("div", null, React.createElement("i", null), React.createElement("span", {
+    className: "font-bold"
+  }, upright((draft.title || '無題').slice(0, 14))), p > 0 && who && React.createElement("span", {
+    className: "text-sm"
+  }, upright(who)), React.createElement("span", null, upright(String(first + p))))), React.createElement(PrintHalf, {
+    from: p * per,
+    lines: lines,
+    chars: chars,
+    flags: flags
+  })))), opt.marks && (marks.length > 0 || draft.note || draft.stamp) && React.createElement("div", {
+    className: "print-page print-notes",
+    style: {
+      height: 'auto',
+      minHeight: '209mm',
+      overflow: 'visible'
+    }
+  }, React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: '6mm',
+      marginBottom: '6mm'
+    }
+  }, React.createElement("div", {
+    style: {
+      flex: 1
+    }
+  }, React.createElement("p", {
+    style: {
+      fontSize: '14pt',
+      fontWeight: 700
+    }
+  }, "\u300C", draft.title || '無題', "\u300D\u3000", who), draft.note && React.createElement("p", {
+    style: {
+      marginTop: '2mm',
+      whiteSpace: 'pre-line'
+    }
+  }, draft.note)), draft.stamp && React.createElement(Stamp, {
+    id: draft.stamp,
+    size: 96
+  })), React.createElement("ol", null, marks.map(m => React.createElement("li", {
+    key: m.id
+  }, React.createElement("b", {
+    className: "no",
+    style: {
+      background: KIND_COLORS[m.kind]
+    }
+  }, m.no), React.createElement("b", null, "\u300C", draft.content.slice(m.start, m.end), "\u300D"), "\uFF08", KIND_NAMES[m.kind], "\uFF09\u3000", cleanComment(m.comment))))));
+};
+const PrintArea = memo(({
+  job
+}) => {
+  if (!job) return null;
+  const {
+      drafts,
+      opt
+    } = job,
+    paper = d => d.paper || job.settings,
+    first = [];
+  if (opt.index) drafts.reduce((at, d) => {
+    first.push(at);
+    return at + pagesOf(layoutOf(d, paper(d), opt), paper(d));
+  }, 1);
+  return React.createElement("div", {
+    className: "print-only"
+  }, opt.index && React.createElement("div", {
+    className: "print-page"
+  }, React.createElement("div", {
+    className: "print-index"
+  }, React.createElement("p", {
+    style: {
+      fontSize: '22pt',
+      marginLeft: '8mm'
+    }
+  }, "\u3082\u304F\u3058"), drafts.map((d, i) => React.createElement("p", {
+    key: d.id
+  }, React.createElement("span", null, upright(d.title || '無題')), React.createElement("i", null), !opt.hideName && React.createElement("span", null, d.name), React.createElement("span", null, upright(String(first[i]))))))), drafts.map((d, i) => React.createElement(PrintWork, {
+    key: d.id,
+    draft: d,
+    settings: paper(d),
+    opt: opt,
+    first: first[i]
+  })));
+});
 const AI = (() => {
   let worker = null,
     seq = 0,
@@ -376,675 +2322,6 @@ const keepAwake = () => {
   };
 };
 const formatMB = bytes => `約${Math.max(1, Math.round((bytes || 0) / 1048576))}MB`;
-const parseCorrectionData = (raw, fallbackText) => {
-  let parsed = raw;
-  while (typeof parsed === 'string') {
-    try {
-      parsed = JSON.parse(parsed);
-    } catch (e) {
-      break;
-    }
-  }
-  if (!parsed) return {
-    baseText: fallbackText || '',
-    items: []
-  };
-  if (Array.isArray(parsed)) return {
-    baseText: fallbackText || '',
-    items: parsed
-  };
-  if (parsed.items && Array.isArray(parsed.items)) return {
-    baseText: parsed.baseText || fallbackText || '',
-    items: parsed.items
-  };
-  return {
-    baseText: fallbackText || '',
-    items: []
-  };
-};
-const mapIndex = (index, diffs) => {
-  if (typeof index !== 'number') return 0;
-  let oldIndex = 0;
-  let newIndex = 0;
-  for (let i = 0; i < diffs.length; i++) {
-    const [type, text] = diffs[i];
-    const len = text.length;
-    if (type === 0) {
-      if (oldIndex + len > index) return newIndex + (index - oldIndex);
-      oldIndex += len;
-      newIndex += len;
-    } else if (type === -1) {
-      if (oldIndex + len > index) return newIndex;
-      oldIndex += len;
-    } else if (type === 1) {
-      newIndex += len;
-    }
-  }
-  return newIndex;
-};
-const getAdjustedCorrections = (baseText, currentContent, items) => {
-  const safeItems = Array.isArray(items) ? items : [];
-  if (!baseText || safeItems.length === 0) return safeItems;
-  if (typeof window.diff_match_patch !== 'function') return safeItems;
-  try {
-    const dmp = new window.diff_match_patch();
-    const diffs = dmp.diff_main(baseText, currentContent || '');
-    dmp.diff_cleanupSemantic(diffs);
-    return safeItems.map(item => {
-      if (typeof item.start !== 'number' || typeof item.end !== 'number') return item;
-      const newStart = mapIndex(item.start, diffs);
-      const newEnd = mapIndex(item.end, diffs);
-      if (Number.isNaN(newStart) || Number.isNaN(newEnd)) return item;
-      return {
-        ...item,
-        start: newStart,
-        end: Math.max(newStart, newEnd)
-      };
-    });
-  } catch (error) {
-    return safeItems;
-  }
-};
-const parseGenkoPaper = (title, className, name, content, settings) => {
-  const chars = settings.charsPerLine;
-  const mode = settings.kinsokuMode;
-  const lines = [];
-  const createEmptyLine = () => Array(chars).fill({
-    c: '',
-    idx: null
-  });
-  const titleParas = (title || '').split('\n');
-  titleParas.forEach(p => {
-    if (!p && lines.length === 0) return;
-    let line = createEmptyLine();
-    let cursor = 2;
-    p.split('').forEach(char => {
-      if (cursor >= chars) {
-        lines.push(line);
-        line = createEmptyLine();
-        cursor = 0;
-      }
-      line[cursor++] = {
-        c: char,
-        idx: null
-      };
-    });
-    lines.push(line);
-  });
-  if (lines.length === 0 && !title) lines.push(createEmptyLine());
-  const footerText = `${className || ''} ${name || ''}`.trim();
-  if (footerText) {
-    let line = createEmptyLine();
-    let start = Math.max(0, chars - footerText.length - 1);
-    footerText.split('').forEach((char, i) => {
-      if (start + i < chars) line[start + i] = {
-        c: char,
-        idx: null
-      };
-    });
-    lines.push(line);
-  }
-  const noStart = ['、', '。', '」', '』', '）', 'っ', 'ゃ', 'ゅ', 'ょ', 'ッ', 'ャ', 'ュ', 'ョ', 'ー', ',', '.', '」', '』', ']', '}', '>', 'ぁ', 'ぃ', 'ぅ', 'ぇ', 'ぉ', 'ァ', 'ィ', 'ゥ', 'ェ', 'ォ', 'ヮ', 'ヵ', 'ヶ', '・', '？', '！', '‼', '⁇', '々'];
-  const noEnd = ['「', '『', '（', '(', '[', '{', '<', '【', '〔', '［'];
-  const compressionPairs = ['。」', '。』', '。）', '、」', '、』', '、）', '！』', '！」', '？』', '？」'];
-  let charGlobalIndex = 0;
-  (content || '').split('\n').forEach(p => {
-    if (p === '') {
-      lines.push(createEmptyLine());
-      charGlobalIndex++;
-      return;
-    }
-    let line = [];
-    const pChars = p.split('');
-    let i = 0;
-    while (i < pChars.length) {
-      let char = pChars[i];
-      let charIdx = charGlobalIndex + i;
-      let step = 1;
-      if (i < pChars.length - 1) {
-        const pair = char + pChars[i + 1];
-        if (compressionPairs.includes(pair)) {
-          char = pair;
-          step = 2;
-        }
-      }
-      if (line.length === chars - 1) {
-        if (noEnd.includes(char.charAt(0))) {
-          lines.push(line);
-          line = [];
-          line.push({
-            c: char,
-            idx: charIdx
-          });
-          i += step;
-          continue;
-        }
-      }
-      line.push({
-        c: char,
-        idx: charIdx
-      });
-      i += step;
-      if (line.length >= chars) {
-        if (mode === 'oidashi') {
-          if (i < pChars.length) {
-            let nextChar = pChars[i];
-            let nextStep = 1;
-            if (i < pChars.length - 1) {
-              const nextPair = nextChar + pChars[i + 1];
-              if (compressionPairs.includes(nextPair)) {
-                nextChar = nextPair;
-                nextStep = 2;
-              }
-            }
-            if (noStart.includes(nextChar.charAt(0))) {
-              const kicked = line.pop();
-              lines.push(line);
-              line = [kicked];
-              continue;
-            }
-          }
-          lines.push(line);
-          line = [];
-        } else {
-          while (i < pChars.length) {
-            let nextChar = pChars[i];
-            let nextStep = 1;
-            if (i < pChars.length - 1) {
-              const nextPair = nextChar + pChars[i + 1];
-              if (compressionPairs.includes(nextPair)) {
-                nextChar = nextPair;
-                nextStep = 2;
-              }
-            }
-            if (noStart.includes(nextChar.charAt(0))) {
-              line.push({
-                c: nextChar,
-                idx: charGlobalIndex + i
-              });
-              i += nextStep;
-            } else {
-              break;
-            }
-          }
-          lines.push(line);
-          line = [];
-        }
-      }
-    }
-    if (line.length > 0) {
-      while (line.length < chars) line.push({
-        c: '',
-        idx: null
-      });
-      lines.push(line);
-    }
-    charGlobalIndex += pChars.length + 1;
-  });
-  if (lines.length === 0) lines.push(createEmptyLine());
-  return lines;
-};
-const GenkoCell = memo(({
-  charObj,
-  isLastLineChar,
-  hangingChars,
-  cellSize,
-  showCorrection,
-  isResolved,
-  onClickCorrection
-}) => {
-  let bgClass = '';
-  let afterElement = null;
-  if (showCorrection) {
-    bgClass = isResolved ? 'bg-emerald-50/50 cursor-pointer hover:bg-emerald-100' : 'bg-rose-50 cursor-pointer hover:bg-rose-100';
-    const color = isResolved ? 'bg-emerald-500' : 'bg-rose-500';
-    afterElement = React.createElement("div", {
-      className: `absolute top-0 right-[2px] bottom-0 w-[3px] rounded-full ${color} pointer-events-none`
-    });
-  }
-  return React.createElement("div", {
-    className: `genko-cell vertical-rl flex items-center justify-center border-b border-genkoLine relative flex-shrink-0 ${cellSize} ${isLastLineChar ? 'border-b-0' : ''} transition-colors duration-200 ${bgClass}`,
-    "data-idx": charObj.idx !== null ? charObj.idx : '',
-    onClick: e => {
-      if (showCorrection && onClickCorrection) {
-        e.stopPropagation();
-        onClickCorrection();
-      }
-    }
-  }, React.createElement("span", null, charObj.c), afterElement, hangingChars && React.createElement("div", {
-    className: "absolute top-full left-1/2 -translate-x-1/2 whitespace-nowrap vertical-rl text-[0.7em] leading-none mt-1 pointer-events-none z-10 text-black"
-  }, hangingChars));
-}, (prev, next) => {
-  return prev.charObj.c === next.charObj.c && prev.charObj.idx === next.charObj.idx && prev.showCorrection === next.showCorrection && prev.isResolved === next.isResolved && prev.hangingChars === next.hangingChars && prev.cellSize === next.cellSize;
-});
-const correctionAt = (list, idx, isTeacher) => list.reduce((m, c) => idx >= c.start && idx < c.end && (isTeacher || c.status !== 'resolved') && (!m || c.end - c.start < m.end - m.start) ? c : m, null);
-const GenkoLineComponent = memo(({
-  line,
-  charsPerLine,
-  cellSize,
-  isFirst,
-  isLast,
-  safeCorrections,
-  isTeacher,
-  onClickCorrection
-}) => {
-  return React.createElement("div", {
-    className: `flex flex-col flex-shrink-0 border-l border-genkoLine ${isFirst ? 'border-r border-genkoStrong' : ''} ${isLast ? 'border-l-genkoStrong' : ''}`
-  }, Array.from({
-    length: charsPerLine
-  }).map((_, j) => {
-    const charObj = line[j] || {
-      c: '',
-      idx: null
-    };
-    const idx = charObj.idx;
-    let correction = null;
-    if (idx !== null && safeCorrections.length > 0) {
-      correction = correctionAt(safeCorrections, idx, isTeacher);
-    }
-    const isResolved = correction?.status === 'resolved';
-    const showCorrection = !!(correction && (isTeacher || !isResolved));
-    const isLastLineChar = j === charsPerLine - 1;
-    const hangingChars = isLastLineChar && line.length > charsPerLine ? line.slice(charsPerLine).map(c => c.c).join('') : null;
-    return React.createElement(GenkoCell, {
-      key: j,
-      charObj: charObj,
-      isLastLineChar: isLastLineChar,
-      hangingChars: hangingChars,
-      cellSize: cellSize,
-      showCorrection: showCorrection,
-      isResolved: isResolved,
-      onClickCorrection: correction ? () => onClickCorrection(correction) : undefined
-    });
-  }));
-}, (prev, next) => {
-  if (prev.charsPerLine !== next.charsPerLine || prev.cellSize !== next.cellSize) return false;
-  const prevLineStr = prev.line.map(c => c.c + c.idx).join('');
-  const nextLineStr = next.line.map(c => c.c + c.idx).join('');
-  if (prevLineStr !== nextLineStr) return false;
-  const getLineCorrections = (line, corrections) => {
-    const minIdx = line.find(c => c.idx !== null)?.idx ?? 999999;
-    const maxIdx = line.slice().reverse().find(c => c.idx !== null)?.idx ?? -1;
-    return corrections.filter(c => c.end > minIdx && c.start <= maxIdx).map(c => c.id + c.status).join(',');
-  };
-  const prevCorStr = getLineCorrections(prev.line, prev.safeCorrections);
-  const nextCorStr = getLineCorrections(next.line, next.safeCorrections);
-  return prevCorStr === nextCorStr && prev.isTeacher === next.isTeacher;
-});
-const GenkoPaper = ({
-  draft,
-  settings,
-  corrections,
-  isTeacher,
-  onCorrectionAdded,
-  onClickCorrection
-}) => {
-  const lines = useMemo(() => parseGenkoPaper(draft?.title, draft?.class, draft?.name, draft?.content, settings), [draft, settings]);
-  const {
-    charsPerLine
-  } = settings;
-  const linesPerPage = charsPerLine === 20 ? 20 : 16;
-  const cellSize = charsPerLine === 20 ? 'w-[2.8rem] h-[2.8rem] text-[1.6rem]' : 'w-[3.6rem] h-[3.6rem] text-[2.0rem]';
-  const safeCorrections = Array.isArray(corrections) ? corrections : [];
-  const pageCount = Math.ceil(lines.length / linesPerPage) || 1;
-  const renderLen = pageCount * linesPerPage;
-  const dragRef = useRef({
-    isDragging: false,
-    startIdx: null,
-    currentIdx: null
-  });
-  const tapRef = useRef(null);
-  const paperRef = useRef(null);
-  const updateHighlightDOM = (start, end) => {
-    if (!paperRef.current) return;
-    const s = Math.min(start, end);
-    const e = Math.max(start, end);
-    const cells = paperRef.current.querySelectorAll('.genko-cell');
-    cells.forEach(cell => {
-      const idxStr = cell.getAttribute('data-idx');
-      if (!idxStr) return;
-      const i = parseInt(idxStr, 10);
-      if (i >= s && i <= e) cell.classList.add('cell-highlighted');else cell.classList.remove('cell-highlighted');
-    });
-  };
-  const clearHighlightDOM = () => {
-    if (!paperRef.current) return;
-    paperRef.current.querySelectorAll('.genko-cell.cell-highlighted').forEach(c => c.classList.remove('cell-highlighted'));
-  };
-  const cellFromPoint = e => {
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    return el ? el.closest('.genko-cell') : null;
-  };
-  const handlePointerDown = useCallback(e => {
-    if (!isTeacher) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    const cell = cellFromPoint(e);
-    if (!cell) return;
-    const idxStr = cell.getAttribute('data-idx');
-    if (!idxStr) return;
-    const idx = parseInt(idxStr, 10);
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch (err) {}
-    dragRef.current = {
-      isDragging: true,
-      startIdx: idx,
-      currentIdx: idx
-    };
-    updateHighlightDOM(idx, idx);
-  }, [isTeacher]);
-  const handlePointerMove = useCallback(e => {
-    if (!dragRef.current.isDragging) return;
-    const cell = cellFromPoint(e);
-    if (!cell) return;
-    const idxStr = cell.getAttribute('data-idx');
-    if (!idxStr) return;
-    const idx = parseInt(idxStr, 10);
-    if (dragRef.current.currentIdx !== idx) {
-      dragRef.current.currentIdx = idx;
-      updateHighlightDOM(dragRef.current.startIdx, idx);
-    }
-  }, []);
-  const handlePointerUp = useCallback(e => {
-    if (!dragRef.current.isDragging) return;
-    if (e) {
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch (err) {}
-    }
-    dragRef.current.isDragging = false;
-    const start = dragRef.current.startIdx;
-    const end = dragRef.current.currentIdx;
-    tapRef.current = start === end ? start : null;
-    if (start !== null && end !== null && onCorrectionAdded) {
-      onCorrectionAdded(Math.min(start, end), Math.max(start, end));
-    }
-    clearHighlightDOM();
-  }, [onCorrectionAdded]);
-  const handlePointerCancel = useCallback(e => {
-    if (!dragRef.current.isDragging) return;
-    if (e) {
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch (err) {}
-    }
-    dragRef.current.isDragging = false;
-    clearHighlightDOM();
-  }, []);
-  const handleClick = () => {
-    const cor = tapRef.current !== null && correctionAt(safeCorrections, tapRef.current, isTeacher);
-    tapRef.current = null;
-    if (cor && onClickCorrection) onClickCorrection(cor);
-  };
-  return React.createElement("div", {
-    ref: paperRef,
-    className: "flex flex-row-reverse p-10 gap-8 font-genko w-max text-slate-800 select-none bg-[#fffaf0]",
-    style: {
-      touchAction: isTeacher ? 'pan-x' : 'auto'
-    },
-    onClick: handleClick,
-    onPointerDown: handlePointerDown,
-    onPointerMove: handlePointerMove,
-    onPointerUp: handlePointerUp,
-    onPointerCancel: handlePointerCancel
-  }, React.createElement("div", {
-    className: "flex flex-row-reverse border-y border-genkoStrong bg-paper shadow-sm"
-  }, Array.from({
-    length: renderLen
-  }).map((_, i) => React.createElement(GenkoLineComponent, {
-    key: i,
-    line: lines[i] || [],
-    charsPerLine: charsPerLine,
-    cellSize: cellSize,
-    isFirst: i === 0,
-    isLast: i === renderLen - 1,
-    safeCorrections: safeCorrections,
-    isTeacher: isTeacher,
-    onClickCorrection: onClickCorrection
-  }))));
-};
-const DiffViewer = ({
-  draft,
-  settings
-}) => {
-  const parsedCorrections = parseCorrectionData(draft?.correction, draft?.content);
-  const oldText = parsedCorrections.baseText || '';
-  const newText = draft?.content || '';
-  const charsPerLine = settings?.charsPerLine || 20;
-  const viewerHeight = charsPerLine === 20 ? '700px' : '550px';
-  const viewerMinWidth = charsPerLine === 20 ? '500px' : '400px';
-  const getDiffElements = (oldText, newText) => {
-    if (!oldText || !newText || typeof window.diff_match_patch !== 'function') {
-      return (newText || '').split('\n').map((line, i) => React.createElement(React.Fragment, {
-        key: i
-      }, line, React.createElement("br", null)));
-    }
-    try {
-      const dmp = new window.diff_match_patch();
-      const diffs = dmp.diff_main(oldText, newText);
-      dmp.diff_cleanupSemantic(diffs);
-      let elements = [];
-      let key = 0;
-      diffs.forEach(diff => {
-        const [op, text] = diff;
-        const lines = text.split('\n');
-        lines.forEach((line, index) => {
-          if (line) {
-            if (op === 1) elements.push(React.createElement("span", {
-              key: key++,
-              className: "bg-blue-200/80 text-blue-900 rounded-sm px-0.5 mx-[1px] font-bold shadow-sm border border-blue-300/50"
-            }, line));else if (op === -1) elements.push(React.createElement("del", {
-              key: key++,
-              className: "bg-rose-200/80 text-rose-900 rounded-sm px-0.5 mx-[1px] line-through opacity-70 shadow-sm border border-rose-300/50"
-            }, line));else elements.push(React.createElement("span", {
-              key: key++
-            }, line));
-          }
-          if (index < lines.length - 1) elements.push(React.createElement("br", {
-            key: key++
-          }));
-        });
-      });
-      return elements;
-    } catch (e) {
-      return newText;
-    }
-  };
-  return React.createElement("div", {
-    className: "p-4 sm:p-10 font-genko flex justify-center items-center h-full w-full"
-  }, React.createElement("div", {
-    className: "relative bg-white shadow-xl border border-slate-200/60 flex flex-col",
-    style: {
-      height: viewerHeight,
-      minWidth: viewerMinWidth
-    }
-  }, React.createElement("div", {
-    className: "flex-1 overflow-auto p-6 sm:p-12 pb-20 hide-scrollbar",
-    style: {
-      direction: 'rtl'
-    }
-  }, React.createElement("div", {
-    className: "vertical-rl text-[1.1rem] sm:text-[1.25rem] text-slate-800 tracking-wide text-justify h-full w-max",
-    style: {
-      lineHeight: '2.2',
-      wordBreak: 'break-all',
-      direction: 'ltr'
-    }
-  }, getDiffElements(oldText, newText))), React.createElement("div", {
-    className: "absolute bottom-0 left-0 w-full px-4 py-3 border-t border-slate-100 bg-slate-50/90 backdrop-blur-sm flex justify-center gap-4 text-xs sm:text-sm font-sans tracking-wider text-slate-600"
-  }, React.createElement("span", {
-    className: "flex items-center gap-1 sm:gap-2"
-  }, React.createElement("div", {
-    className: "w-3 h-3 sm:w-4 sm:h-4 bg-blue-200 rounded-sm border border-blue-300 shadow-sm"
-  }), " ", React.createElement(Rb, {
-    t: "\u5150\u7AE5",
-    r: "\u3058\u3069\u3046"
-  }), "\u304C", React.createElement(Rb, {
-    t: "\u4FEE\u6B63",
-    r: "\u3057\u3085\u3046\u305B\u3044"
-  }), "\u30FB", React.createElement(Rb, {
-    t: "\u8FFD\u52A0",
-    r: "\u3064\u3044\u304B"
-  })), React.createElement("span", {
-    className: "flex items-center gap-1 sm:gap-2"
-  }, React.createElement("div", {
-    className: "w-3 h-3 sm:w-4 sm:h-4 bg-rose-200 rounded-sm border border-rose-300 shadow-sm"
-  }), " ", React.createElement(Rb, {
-    t: "\u5150\u7AE5",
-    r: "\u3058\u3069\u3046"
-  }), "\u304C", React.createElement(Rb, {
-    t: "\u524A\u9664",
-    r: "\u3055\u304F\u3058\u3087"
-  })))));
-};
-const ScalableWrapper = ({
-  children,
-  externalScrollRatio
-}) => {
-  const wrapperRef = useRef(null);
-  const containerRef = useRef(null);
-  const contentRef = useRef(null);
-  const [scale, setScale] = useState(1);
-  const [dims, setDims] = useState({
-    w: 0,
-    h: 0
-  });
-  useEffect(() => {
-    let reqId;
-    let timeoutId;
-    const updateScale = () => {
-      if (!containerRef.current || !contentRef.current) return;
-      const cs = window.getComputedStyle(containerRef.current);
-      const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
-      const availableH = containerRef.current.clientHeight - padY;
-      const firstChild = contentRef.current.firstElementChild;
-      if (!firstChild) return;
-      const originalW = firstChild.offsetWidth;
-      const originalH = firstChild.offsetHeight;
-      if (originalH > 10 && availableH > 10) {
-        let s = availableH / originalH;
-        if (s > 1.2) s = 1.2;
-        if (s < 0.1) s = 0.1;
-        setDims(prev => prev.w !== originalW || prev.h !== originalH ? {
-          w: originalW,
-          h: originalH
-        } : prev);
-        setScale(s);
-      }
-    };
-    const observer = new ResizeObserver(() => {
-      reqId = requestAnimationFrame(updateScale);
-    });
-    if (containerRef.current) observer.observe(containerRef.current);
-    if (contentRef.current && contentRef.current.firstElementChild) observer.observe(contentRef.current.firstElementChild);
-    updateScale();
-    timeoutId = setTimeout(updateScale, 100);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(reqId);
-      clearTimeout(timeoutId);
-    };
-  }, [children]);
-  useEffect(() => {
-    if (externalScrollRatio !== undefined && containerRef.current && dims.w > 0) {
-      const c = containerRef.current;
-      const maxScroll = c.scrollWidth - c.clientWidth;
-      if (maxScroll > 0) c.scrollLeft = -(maxScroll * externalScrollRatio);
-    }
-  }, [externalScrollRatio, dims.w, scale]);
-  useEffect(() => {
-    const wrapper = wrapperRef.current;
-    const container = containerRef.current;
-    if (!wrapper || !container) return;
-    const handleWheel = e => {
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-        e.preventDefault();
-        if (typeof container.scrollBy === 'function') container.scrollBy({
-          left: -e.deltaY,
-          behavior: 'auto'
-        });else container.scrollLeft -= e.deltaY;
-      }
-    };
-    wrapper.addEventListener('wheel', handleWheel, {
-      passive: false
-    });
-    return () => wrapper.removeEventListener('wheel', handleWheel);
-  }, []);
-  return React.createElement("div", {
-    ref: wrapperRef,
-    className: "absolute inset-0 bg-slate-100/50 overflow-hidden"
-  }, React.createElement("div", {
-    ref: containerRef,
-    className: "w-full h-full overflow-auto relative hide-scrollbar p-2 sm:p-6 scroll-smooth",
-    style: {
-      direction: 'rtl'
-    }
-  }, React.createElement("div", {
-    style: {
-      direction: 'ltr'
-    },
-    className: "flex-shrink-0 w-max h-max mx-auto"
-  }, React.createElement("div", {
-    style: {
-      width: dims.w > 0 ? dims.w * scale : '100%',
-      height: dims.h > 0 ? dims.h * scale : '100%',
-      minHeight: '100%',
-      position: 'relative'
-    }
-  }, React.createElement("div", {
-    ref: contentRef,
-    style: {
-      transform: `scale(${scale})`,
-      transformOrigin: 'top right',
-      position: 'absolute',
-      top: 0,
-      right: 0
-    },
-    className: "shadow-2xl rounded-sm inline-block"
-  }, children)))));
-};
-const Modal = ({
-  isOpen,
-  onClose,
-  title,
-  children,
-  maxWidth = 'max-w-2xl',
-  keepOpen = false
-}) => {
-  useEffect(() => {
-    const handleEsc = e => {
-      if (e.key === 'Escape') onClose();
-    };
-    if (isOpen) window.addEventListener('keydown', handleEsc);
-    return () => window.removeEventListener('keydown', handleEsc);
-  }, [isOpen, onClose]);
-  if (!isOpen) return null;
-  return React.createElement("div", {
-    className: "fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-2 sm:p-4 no-print transition-opacity",
-    onMouseDown: keepOpen ? undefined : onClose
-  }, React.createElement("div", {
-    className: `bg-white rounded-2xl shadow-2xl w-full ${maxWidth} flex flex-col max-h-[95vh] overflow-hidden transform transition-all animate-modal ring-1 ring-slate-900/5`,
-    onMouseDown: e => e.stopPropagation()
-  }, React.createElement("div", {
-    className: "flex justify-between items-center p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 shrink-0"
-  }, React.createElement("h3", {
-    className: "font-bold text-lg text-slate-800 pt-3 leading-loose"
-  }, title), React.createElement("button", {
-    onClick: onClose,
-    "aria-label": "\u9589\u3058\u308B",
-    className: "min-w-[44px] min-h-[44px] -my-1 -mr-2 hover:bg-slate-200 rounded-full text-slate-500 transition-all active:scale-90"
-  }, React.createElement("i", {
-    className: "bi bi-x-lg text-[20px]"
-  }))), React.createElement("div", {
-    className: "flex-1 overflow-auto p-4 sm:p-5"
-  }, children)));
-};
-const fitHeight = el => {
-  if (el) {
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + 2}px`;
-  }
-};
 const AiProgress = ({
   value,
   text
@@ -1055,7 +2332,7 @@ const AiProgress = ({
   className: "h-3 rounded-full bg-slate-200 overflow-hidden",
   "aria-hidden": "true"
 }, React.createElement("div", {
-  className: "h-full bg-amber-500 transition-all",
+  className: "h-full bg-amber-600 transition-all",
   style: {
     width: `${Math.round(Math.min(1, value || 0) * 100)}%`
   }
@@ -1115,7 +2392,7 @@ const AiPreparePanel = ({
   const remove = async () => {
     try {
       setSt(await AI.remove());
-      showToast('AI の部品を、この端末から消しました', 'success');
+      showToast('AI の部品を、この端末から消しました');
     } catch (e) {
       setError(e.message);
     }
@@ -1123,45 +2400,49 @@ const AiPreparePanel = ({
   return React.createElement("div", {
     className: "space-y-3"
   }, React.createElement("p", {
-    className: "text-sm text-slate-600 leading-relaxed"
+    className: "text-sm text-slate-700 leading-relaxed"
   }, "AI \u306F", React.createElement("b", null, "\u3053\u306E\u7AEF\u672B\u306E\u4E2D\u3060\u3051"), "\u3067\u52D5\u304D\u307E\u3059\u3002\u4F5C\u6587\u306F\u5916\u3078\u9001\u308A\u307E\u305B\u3093\u3002API\u30AD\u30FC\u3082\u3001\u56DE\u6570\u306E\u4E0A\u9650\u3082\u3001\u6599\u91D1\u3082\u3042\u308A\u307E\u305B\u3093\u3002\u306F\u3058\u3081\u306B 1 \u56DE\u3060\u3051\u3001AI \u306E\u90E8\u54C1", st && st.total ? `（${formatMB(st.total)}）` : '', "\u3092\u53D6\u308A\u3053\u307F\u307E\u3059\u3002\u305D\u306E\u3042\u3068\u306F\u3001\u30CD\u30C3\u30C8\u306B\u3064\u306A\u304C\u306A\u304F\u3066\u3082\u4F7F\u3048\u307E\u3059\u3002"), st && st.unsupported && React.createElement("p", {
-    className: "p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm font-bold text-amber-900"
+    className: "p-3 rounded-xl bg-amber-50 border border-amber-300 text-sm font-bold text-amber-900"
   }, "\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u3067\u306F AI \u3092\u52D5\u304B\u305B\u307E\u305B\u3093\u3002Chrome\u30FBEdge\u30FBSafari \u306A\u3069\u3092\u65B0\u3057\u304F\u3059\u308B\u304B\u3001\u30B7\u30FC\u30AF\u30EC\u30C3\u30C8\u3067\u306F\u306A\u3044\u3001\u3075\u3064\u3046\u306E\u30A6\u30A3\u30F3\u30C9\u30A6\u3067\u958B\u304D\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002"), error && React.createElement("p", {
     role: "alert",
-    className: "p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm font-bold text-rose-700"
+    className: "p-3 rounded-xl bg-rose-50 border border-rose-300 text-sm font-bold text-rose-800"
   }, error), run ? React.createElement(React.Fragment, null, React.createElement(AiProgress, {
     value: run.value,
     text: `取りこんでいます…　${run.text}`
-  }), React.createElement("button", {
+  }), React.createElement(Btn, {
     onClick: () => job.current && job.current.stop(),
-    className: "w-full min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95"
+    className: "w-full"
   }, "\u3084\u3081\u308B")) : st && st.ready ? React.createElement("div", {
     className: "flex flex-wrap items-center gap-3"
   }, React.createElement("span", {
-    className: "text-sm font-bold text-emerald-700"
+    className: "text-sm font-bold text-emerald-800"
   }, React.createElement("i", {
-    className: "bi bi-check-circle-fill mr-1"
-  }), "\u6E96\u5099\u305A\u307F\u3067\u3059"), React.createElement("button", {
+    className: "bi bi-check-circle-fill mr-1",
+    "aria-hidden": "true"
+  }), "\u6E96\u5099\u305A\u307F\u3067\u3059"), React.createElement(Btn, {
+    tone: "danger",
     onClick: remove,
-    className: "min-h-[44px] px-3 text-sm font-bold text-rose-600 hover:text-rose-700 underline"
-  }, "\u3053\u306E\u7AEF\u672B\u304B\u3089\u6D88\u3059")) : React.createElement("button", {
+    className: "text-sm"
+  }, "\u3053\u306E\u7AEF\u672B\u304B\u3089\u6D88\u3059")) : React.createElement(Btn, {
+    tone: "ai",
+    icon: "bi-magic",
     onClick: start,
     disabled: !st || st.unsupported,
-    className: "w-full min-h-[44px] py-2 bg-amber-700 text-white font-bold rounded-xl hover:bg-amber-800 transition-all active:scale-95 shadow-sm disabled:bg-slate-300 disabled:cursor-not-allowed"
+    className: "w-full"
   }, st && st.have ? '続きから準備する' : 'AI を準備する'), React.createElement("p", {
-    className: "text-xs text-slate-500 leading-relaxed"
+    className: "text-xs text-slate-600 leading-relaxed"
   }, "Google \u306E Gemma \u3068\u3001SB Intuitions \u306E\u65E5\u672C\u8A9E\u30E2\u30C7\u30EB\u3092\u3082\u3068\u306B\u3001\u4F5C\u6587\u6DFB\u524A\u3060\u3051\u306B\u7D5E\u3063\u3066\u4F5C\u308A\u76F4\u3057\u305F\u5C0F\u3055\u306A AI \u3067\u3059\u3002", React.createElement("a", {
     href: "./ai/NOTICE.txt",
     target: "_blank",
     rel: "noopener",
-    className: "underline text-blue-700"
+    className: "underline text-blue-800"
   }, "\u3082\u3068\u306B\u3057\u305F\u3082\u306E\u3068\u5229\u7528\u6761\u4EF6")));
 };
 const AI_KINDS = {
-  fix: ['なおす', 'bg-rose-100 text-rose-700'],
-  look: ['読み直す', 'bg-violet-100 text-violet-800'],
-  form: ['きまり', 'bg-amber-100 text-amber-800'],
-  ask: ['問いかけ', 'bg-blue-100 text-blue-700']
+  fix: ['なおす', 'bg-rose-100 text-rose-800'],
+  look: ['読み直す', 'bg-violet-100 text-violet-900'],
+  form: ['きまり', 'bg-amber-100 text-amber-900'],
+  ask: ['問いかけ', 'bg-blue-100 text-blue-800']
 };
 const AiReviewModal = ({
   entry,
@@ -1188,23 +2469,34 @@ const AiReviewModal = ({
     onClose: onClose,
     keepOpen: true,
     title: React.createElement(React.Fragment, null, React.createElement("i", {
-      className: "bi bi-magic text-amber-600 mr-2"
+      className: "bi bi-magic text-amber-700 mr-2",
+      "aria-hidden": "true"
     }), "AI\u306E\u63D0\u6848\u3092\u305F\u3057\u304B\u3081\u308B", total > 1 && React.createElement("span", {
-      className: "ml-2 text-sm text-slate-500"
-    }, position, " / ", total))
+      className: "ml-2 text-sm text-slate-600"
+    }, position, " / ", total)),
+    foot: React.createElement(React.Fragment, null, React.createElement(Btn, {
+      onClick: onSkip,
+      disabled: !open,
+      className: "flex-1"
+    }, position < total ? 'つけずに次へ' : 'つけない'), React.createElement(Btn, {
+      tone: "red",
+      onClick: () => onApply(chosen),
+      disabled: !open || chosen.length === 0,
+      className: "flex-1"
+    }, chosen.length, "\u4EF6\u3092\u3064\u3051\u308B", position < total ? '（次へ）' : ''))
   }, React.createElement("div", {
     className: "space-y-3"
   }, React.createElement("p", {
     className: "font-bold text-slate-800"
   }, entry.draft.name, "\u3000\u300C", entry.draft.title, "\u300D"), React.createElement("p", {
-    className: "text-sm text-slate-600 leading-relaxed"
+    className: "text-sm text-slate-700 leading-relaxed"
   }, "AI \u306F\u307E\u3061\u304C\u3048\u308B\u3053\u3068\u304C\u3042\u308A\u307E\u3059\u3002\u3064\u3051\u308B\u3082\u306E\u3060\u3051\u306B\u5370\u3092\u5165\u308C\u3066\u304F\u3060\u3055\u3044\uFF08AI \u306B\u81EA\u4FE1\u306E\u306A\u3044\u3082\u306E\u306F\u3001\u306F\u3058\u3081\u306F\u5370\u304C\u5165\u3063\u3066\u3044\u307E\u305B\u3093\uFF09\u3002\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u3053\u3053\u3067\u66F8\u304D\u76F4\u305B\u307E\u3059\u3002", React.createElement("b", null, "\u4E0B\u306E\u300C\u3064\u3051\u308B\u300D\u3092\u62BC\u3059\u307E\u3067\u3001\u5150\u7AE5\u306B\u306F\u5C4A\u304D\u307E\u305B\u3093\u3002")), React.createElement("ul", {
     className: "space-y-2"
   }, rows.map((r, i) => {
     const [label, color] = AI_KINDS[r.kind] || AI_KINDS.fix;
     return React.createElement("li", {
       key: i,
-      className: `flex gap-1 sm:gap-2 p-2 rounded-xl border ${r.on ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200 bg-slate-50'}`
+      className: `flex gap-1 sm:gap-2 p-2 rounded-xl border ${r.on ? 'border-amber-400 bg-amber-50/60' : 'border-slate-300 bg-slate-50'}`
     }, React.createElement("label", {
       className: "shrink-0 w-11 h-11 flex items-center justify-center cursor-pointer"
     }, React.createElement("input", {
@@ -1214,16 +2506,18 @@ const AiReviewModal = ({
         on: e.target.checked
       }),
       "aria-label": `「${text.slice(r.start, r.end)}」への提案をつける`,
-      className: "w-6 h-6 accent-amber-600 cursor-pointer"
+      className: "w-6 h-6 accent-amber-700 cursor-pointer"
     })), React.createElement("div", {
       className: "flex-1 min-w-0"
     }, React.createElement("p", {
-      className: "text-sm text-slate-600 leading-relaxed mb-1"
+      className: "text-sm text-slate-700 leading-relaxed mb-1"
     }, React.createElement("span", {
       className: `inline-block mr-2 px-2 py-0.5 rounded-full text-xs font-bold ${color}`
-    }, label), r.start > 12 ? '…' : '', text.slice(Math.max(0, r.start - 12), r.start).replace(/\n/g, ' '), React.createElement("mark", {
-      className: "bg-rose-100 text-rose-800 font-bold rounded px-0.5"
-    }, text.slice(r.start, r.end)), text.slice(r.end, r.end + 12).replace(/\n/g, ' '), r.end + 12 < text.length ? '…' : ''), React.createElement("textarea", {
+    }, label), React.createElement(Snippet, {
+      text: text,
+      start: r.start,
+      end: r.end
+    })), React.createElement("textarea", {
       ref: fitHeight,
       value: r.comment,
       onChange: e => change(i, {
@@ -1231,78 +2525,200 @@ const AiReviewModal = ({
       }),
       rows: 2,
       "aria-label": "\u5150\u7AE5\u306B\u898B\u305B\u308B\u30B3\u30E1\u30F3\u30C8",
-      className: "w-full p-2 bg-white border border-slate-300 rounded-lg text-slate-800 leading-relaxed outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 resize-y"
+      className: "field leading-relaxed resize-y"
     }), r.others && r.others.length > 0 && React.createElement("button", {
+      type: "button",
       onClick: () => change(i, {
         comment: r.others[0],
         others: [...r.others.slice(1), r.comment].filter(Boolean)
       }),
-      className: "min-h-[44px] px-2 text-sm font-bold text-blue-700 hover:text-blue-800 underline"
+      className: "min-h-[44px] px-2 text-sm font-bold text-blue-800 hover:text-blue-900 underline"
     }, React.createElement("i", {
-      className: "bi bi-arrow-repeat mr-1"
+      className: "bi bi-arrow-repeat mr-1",
+      "aria-hidden": "true"
     }), "\u3079\u3064\u306E\u554F\u3044\u304B\u3051\u306B\u3059\u308B")));
-  })), React.createElement("div", {
-    className: "sticky -bottom-4 sm:-bottom-5 -mx-4 sm:-mx-5 px-4 sm:px-5 py-3 bg-white border-t border-slate-200 flex gap-3"
-  }, React.createElement("button", {
-    onClick: onSkip,
-    disabled: !open,
-    className: "flex-1 min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95"
-  }, position < total ? 'つけずに次へ' : 'つけない'), React.createElement("button", {
-    onClick: () => onApply(chosen),
-    disabled: !open || chosen.length === 0,
-    className: "flex-1 min-h-[44px] bg-rose-600 text-white font-bold rounded-xl hover:bg-rose-700 transition-all active:scale-95 shadow-sm disabled:bg-slate-300 disabled:cursor-not-allowed"
-  }, chosen.length, "\u4EF6\u3092\u3064\u3051\u308B", position < total ? '（次へ）' : ''))));
+  }))));
+};
+const PeerJs = function (...a) {
+  return new window.Peer(...a);
+};
+const useRoom = h => {
+  const now = useRef(h);
+  now.current = h;
+  const [room, setRoom] = useState({
+    state: 'off',
+    code: '',
+    why: '',
+    changed: false
+  });
+  const [guests, setGuests] = useState([]);
+  const host = useRef(null);
+  if (!host.current) host.current = new RoomHost({
+    Peer: PeerJs,
+    onGuests: setGuests,
+    onRoom: r => {
+      setRoom(r);
+      if (r.state === 'open') tabSet(ROOM_KEY, r.code);
+      now.current.onRoom(r);
+    },
+    onMessage: (d, g) => now.current.onMessage(d, g),
+    hello: () => now.current.hello()
+  });
+  useEffect(() => {
+    const r = host.current,
+      code = tabGet(ROOM_KEY);
+    if (code) r.open(code);
+    const bye = () => r.close(true);
+    window.addEventListener('pagehide', bye);
+    return () => {
+      window.removeEventListener('pagehide', bye);
+      r.close(true);
+    };
+  }, []);
+  return {
+    room,
+    guests,
+    host: host.current,
+    open: () => {
+      tabSet(ROOM_KEY, null);
+      host.current.open();
+    },
+    close: () => {
+      tabSet(ROOM_KEY, null);
+      host.current.close();
+    }
+  };
+};
+const useGuest = (clientId, h) => {
+  const now = useRef(h);
+  now.current = h;
+  const [host, setHost] = useState({
+    state: 'off',
+    code: '',
+    why: ''
+  });
+  const last = useRef(host),
+    guest = useRef(null);
+  if (!guest.current) guest.current = new RoomGuest({
+    Peer: PeerJs,
+    clientId,
+    onMessage: d => now.current.onMessage(d),
+    greet: () => now.current.greet(),
+    onState: s => {
+      const before = last.current;
+      last.current = s;
+      setHost(s);
+      if (s.state === 'on') tabSet(JOIN_KEY, s.code);else if (s.state === 'off') tabSet(JOIN_KEY, null);
+      now.current.onHost(s, before);
+    }
+  });
+  useEffect(() => {
+    const g = guest.current,
+      code = tabGet(JOIN_KEY);
+    if (code) g.resume(code);
+    const nudge = () => {
+      if (document.visibilityState === 'visible') g.nudge();
+    };
+    const bye = () => {
+      const code2 = tabGet(JOIN_KEY);
+      g.leave(true);
+      tabSet(JOIN_KEY, code2);
+    };
+    window.addEventListener('online', nudge);
+    document.addEventListener('visibilitychange', nudge);
+    window.addEventListener('pagehide', bye);
+    return () => {
+      window.removeEventListener('online', nudge);
+      document.removeEventListener('visibilitychange', nudge);
+      window.removeEventListener('pagehide', bye);
+      g.leave(true);
+    };
+  }, []);
+  return {
+    host,
+    guest: guest.current
+  };
+};
+const WHY = {
+  nobody: '{先生|せんせい}の{画面|がめん}が 見つかりません。あいことばを たしかめて、もう一度 おしてください。',
+  silent: '{返事|へんじ}が ありません。学校のネットワークが 止めているのかもしれません。{先生|せんせい}に 知らせてください。',
+  net: 'インターネットに つながっていないようです。もう一度 ためしてください。',
+  browser: 'このブラウザでは つなげません。Chrome・Edge・Safari で 開いてください。',
+  lost: '{先生|せんせい}との つながりが 切れました。もう一度 つないでください。',
+  closed: '{先生|せんせい}が {部屋|へや}を とじました。{書|か}いたものは、この{端末|たんまつ}に のこっています。'
 };
 const ConnectModal = ({
   isOpen,
   onClose,
-  onConnect
+  host,
+  guest,
+  firstCode,
+  forSubmit,
+  onExport
 }) => {
   const [code, setCode] = useState('');
-  const isReady = code.length === ROOM_CODE_LENGTH;
-  const submit = () => {
-    if (isReady) {
-      onConnect(code);
-      onClose();
-    }
-  };
+  const ready = code.length === ROOM_CODE_LENGTH;
   useEffect(() => {
-    if (isOpen) setCode('');
-  }, [isOpen]);
+    if (isOpen) setCode(normalizeRoomCode(firstCode || ''));
+  }, [isOpen, firstCode]);
+  const busy = host.state === 'calling' || host.state === 'again';
+  const join = () => {
+    if (ready && !busy) guest.join(code);
+  };
   if (!isOpen) return null;
   return React.createElement(Modal, {
-    isOpen: isOpen,
+    isOpen: true,
     onClose: onClose,
     title: React.createElement(React.Fragment, null, React.createElement("i", {
-      className: "bi bi-link-45deg text-blue-500 mr-2"
-    }), React.createElement(Rb, {
-      t: "\u5148\u751F",
-      r: "\u305B\u3093\u305B\u3044"
-    }), "\u3068", React.createElement(Rb, {
-      t: "\u63A5\u7D9A",
-      r: "\u305B\u3064\u305E\u304F"
-    })),
-    maxWidth: "max-w-sm"
-  }, React.createElement("div", {
-    className: "p-2 text-center"
+      className: "bi bi-link-45deg text-blue-700 mr-1",
+      "aria-hidden": "true"
+    }), furi('{先生|せんせい}と つなぐ')),
+    maxWidth: "max-w-md"
+  }, host.state === 'on' ? React.createElement("div", {
+    className: "space-y-4 text-center"
   }, React.createElement("p", {
-    className: "mb-4 text-slate-600 font-bold leading-[2.5] pt-2"
-  }, React.createElement(Rb, {
-    t: "\u5148\u751F",
-    r: "\u305B\u3093\u305B\u3044"
-  }), "\u306E", React.createElement(Rb, {
-    t: "\u753B\u9762",
-    r: "\u304C\u3081\u3093"
-  }), "\u306B", React.createElement(Rb, {
-    t: "\u8868\u793A",
-    r: "\u3072\u3087\u3046\u3058"
-  }), "\u3055\u308C\u3066\u3044\u308B", React.createElement("br", null), "\u3042\u3044\u3053\u3068\u3070\uFF08", ROOM_CODE_LENGTH, React.createElement(Rb, {
-    t: "\u6587\u5B57",
-    r: "\u3082\u3058"
-  }), "\uFF09\u3092", React.createElement(Rb, {
-    t: "\u5165\u529B",
-    r: "\u306B\u3085\u3046\u308A\u3087\u304F"
-  }), "\u3057\u3066\u304F\u3060\u3055\u3044"), React.createElement("input", {
+    className: "text-lg font-bold text-emerald-800 leading-loose"
+  }, React.createElement("i", {
+    className: "bi bi-check-circle-fill mr-2",
+    "aria-hidden": "true"
+  }), furi('{先生|せんせい}と つながっています')), React.createElement("p", {
+    className: "text-slate-700 leading-loose"
+  }, furi('{書|か}いている文は、{先生|せんせい}の{画面|がめん}にも とどきます。')), React.createElement(Btn, {
+    onClick: () => {
+      guest.leave();
+      onClose();
+    },
+    className: "w-full"
+  }, "\u3064\u306A\u3050\u306E\u3092 \u3084\u3081\u308B")) : busy ? React.createElement("div", {
+    className: "space-y-4 text-center",
+    role: "status"
+  }, React.createElement("p", {
+    className: "text-lg font-bold text-blue-900 leading-loose"
+  }, React.createElement("i", {
+    className: "bi bi-arrow-repeat inline-block mr-2 animate-spin",
+    "aria-hidden": "true"
+  }), host.state === 'calling' ? 'つないでいます…' : furi('つなぎ{直|なお}しています…')), React.createElement("p", {
+    className: "text-2xl font-mono font-bold tracking-widest text-slate-700"
+  }, formatRoomCode(host.code)), host.state === 'again' && React.createElement("p", {
+    className: "text-slate-700 leading-loose"
+  }, furi('そのまま {書|か}いていて だいじょうぶです。')), React.createElement(Btn, {
+    onClick: () => guest.leave(),
+    className: "w-full"
+  }, "\u3084\u3081\u308B")) : React.createElement("form", {
+    className: "space-y-4",
+    onSubmit: e => {
+      e.preventDefault();
+      join();
+    }
+  }, forSubmit && React.createElement("p", {
+    className: "p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 font-bold leading-loose"
+  }, furi('{提出|ていしゅつ}するには、{先生|せんせい}と つなぎます。つながったら、そのまま{提出|ていしゅつ}できます。')), host.why && WHY[host.why] && React.createElement("p", {
+    role: "alert",
+    className: "p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 font-bold leading-loose"
+  }, furi(WHY[host.why])), React.createElement("label", {
+    className: "block text-slate-800 font-bold leading-loose"
+  }, furi(`{先生|せんせい}の{画面|がめん}に 出ている あいことば（${ROOM_CODE_LENGTH}{文字|もじ}）`), React.createElement("input", {
+    "data-first": true,
     type: "text",
     inputMode: "text",
     autoCapitalize: "characters",
@@ -1310,1035 +2726,2745 @@ const ConnectModal = ({
     spellCheck: false,
     value: formatRoomCode(code),
     onChange: e => setCode(normalizeRoomCode(e.target.value)),
-    onKeyDown: e => {
-      if (e.key === 'Enter') submit();
-    },
-    className: "text-center text-2xl sm:text-3xl font-bold tracking-[0.2em] w-full py-4 border-2 border-blue-200 rounded-xl mb-2 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100 transition-all text-slate-800 bg-slate-50/50 font-mono",
-    placeholder: "ABC23-KM7PQ",
-    autoFocus: true
+    "aria-label": "\u3042\u3044\u3053\u3068\u3070",
+    className: "field mt-1 !min-h-[64px] text-center text-2xl sm:text-3xl font-mono font-bold tracking-[0.12em]",
+    placeholder: "ABC23-KM7PQ"
+  })), React.createElement("p", {
+    className: "text-sm text-slate-700 leading-loose"
+  }, furi('{小|ちい}さい{文字|もじ}でも、「-」が なくても だいじょうぶ。'), React.createElement("b", null, "0 \u3068 O\u30011 \u3068 I \u3068 L \u306F ", furi('{使|つか}いません'), "\u3002"), !ready && React.createElement("span", {
+    className: "ml-1 text-blue-900 font-bold"
+  }, "\u3042\u3068 ", ROOM_CODE_LENGTH - code.length, " ", furi('{文字|もじ}'))), React.createElement(Btn, {
+    tone: "main",
+    type: "submit",
+    disabled: !ready,
+    className: "w-full !min-h-[52px] text-lg"
+  }, "\u3064\u306A\u3050"), forSubmit && React.createElement("p", {
+    className: "pt-3 border-t border-slate-200 text-sm text-slate-700 leading-loose"
+  }, furi('つながらないときは、ファイルにして {先生|せんせい}に わたせます。'), React.createElement(Btn, {
+    icon: "bi-download",
+    onClick: onExport,
+    className: "w-full mt-1"
+  }, "\u30D5\u30A1\u30A4\u30EB\u306B \u3059\u308B"))));
+};
+const QrCode = ({
+  text,
+  className
+}) => {
+  const {
+    size,
+    d
+  } = useMemo(() => {
+    const q = window.makeQr(text);
+    let path = '';
+    for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.get(x, y)) path += `M${x} ${y}h1v1h-1z`;
+    return {
+      size: q.size,
+      d: path
+    };
+  }, [text]);
+  return React.createElement("svg", {
+    viewBox: `-4 -4 ${size + 8} ${size + 8}`,
+    shapeRendering: "crispEdges",
+    role: "img",
+    "aria-label": "\u3064\u306A\u3050\u305F\u3081\u306E\u4E8C\u6B21\u5143\u30B3\u30FC\u30C9",
+    className: className
+  }, React.createElement("rect", {
+    x: "-4",
+    y: "-4",
+    width: size + 8,
+    height: size + 8,
+    fill: "#fff"
+  }), React.createElement("path", {
+    d: d,
+    fill: "#000"
+  }));
+};
+const roomLink = code => `${window.location.origin}${window.location.pathname}#room=${code}`;
+const takeRoomFromLink = () => {
+  const m = /^#room=([A-Za-z0-9-]+)$/.exec(window.location.hash || ''),
+    code = m ? normalizeRoomCode(m[1]) : '';
+  if (m) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  return code.length === ROOM_CODE_LENGTH ? code : '';
+};
+const copyText = async text => {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {}
+  const a = document.createElement('textarea');
+  a.value = text;
+  a.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(a);
+  a.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch (e) {}
+  a.remove();
+  return ok;
+};
+const RoomBoard = ({
+  code,
+  opening,
+  count,
+  theme,
+  onClose,
+  toast
+}) => {
+  const link = roomLink(code),
+    root = useRef(null);
+  useEffect(() => {
+    if (root.current) root.current.focus();
+    const k = e => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  return React.createElement("div", {
+    ref: root,
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-label": "\u3042\u3044\u3053\u3068\u3070\u3092\u5927\u304D\u304F\u6620\u3059",
+    tabIndex: -1,
+    className: "fixed inset-0 z-[110] bg-white flex flex-col p-4 sm:p-8 overflow-auto no-print outline-none"
+  }, React.createElement("div", {
+    className: "flex items-start gap-3"
+  }, React.createElement("p", {
+    className: "flex-1 min-w-0 text-xl sm:text-3xl font-bold text-slate-900 leading-relaxed"
+  }, theme || React.createElement(React.Fragment, null, "\u300C", furi('{先生|せんせい}と つなぐ'), "\u300D\u3092 \u304A\u3057\u3066\u3001\u3053\u306E \u3042\u3044\u3053\u3068\u3070\u3092 \u5165\u308C\u307E\u3057\u3087\u3046")), React.createElement(Btn, {
+    icon: "bi-x-lg",
+    label: "\u9589\u3058\u308B",
+    onClick: onClose,
+    className: "shrink-0"
+  })), React.createElement("div", {
+    className: "board flex-1 flex flex-col items-center justify-center gap-6 py-4"
+  }, React.createElement("div", {
+    className: "text-center"
+  }, theme && React.createElement("p", {
+    className: "mb-2 text-lg sm:text-2xl font-bold text-slate-700"
+  }, "\u300C", furi('{先生|せんせい}と つなぐ'), "\u300D\u3092 \u304A\u3057\u3066\u3001\u3042\u3044\u3053\u3068\u3070\u3092 \u5165\u308C\u307E\u3057\u3087\u3046"), React.createElement("p", {
+    className: `board-code font-mono font-bold leading-none whitespace-nowrap ${opening ? 'text-slate-400' : 'text-blue-900'}`
+  }, formatRoomCode(code)), opening && React.createElement("p", {
+    role: "status",
+    className: "mt-3 text-lg font-bold text-slate-700"
+  }, React.createElement("i", {
+    className: "bi bi-arrow-repeat inline-block mr-2 animate-spin",
+    "aria-hidden": "true"
+  }), "\u90E8\u5C4B\u3092\u958B\u3044\u3066\u3044\u307E\u3059\u2026"), React.createElement("p", {
+    className: "mt-5 text-base sm:text-xl text-slate-700"
+  }, "0 \u3068 O\u30011 \u3068 I \u3068 L \u306F\u4F7F\u3063\u3066\u3044\u307E\u305B\u3093")), React.createElement("div", {
+    className: "text-center shrink-0"
+  }, React.createElement(QrCode, {
+    text: link,
+    className: "board-qr mx-auto border border-slate-300 rounded-xl"
   }), React.createElement("p", {
-    className: "text-xs text-slate-500 mb-6 leading-relaxed"
-  }, React.createElement(Rb, {
-    t: "\u5C0F",
-    r: "\u3061\u3044"
-  }), "\u3055\u3044", React.createElement(Rb, {
-    t: "\u6587\u5B57",
-    r: "\u3082\u3058"
-  }), "\u3067\u3082\u3001\u307E\u3093", React.createElement(Rb, {
-    t: "\u4E2D",
-    r: "\u306A\u304B"
-  }), "\u306E\u300C-\u300D\u3092", React.createElement(Rb, {
-    t: "\u5165",
-    r: "\u3044"
-  }), "\u308C\u306A\u304F\u3066\u3082 \u3060\u3044\u3058\u3087\u3046\u3076\u3067\u3059\u3002", React.createElement("br", null), React.createElement("b", null, "0\u3068O\u30011\u3068I\u3068L \u306F \u3064\u304B\u3044\u307E\u305B\u3093\u3002"), "\uFF08\u3042\u3068 ", Math.max(0, ROOM_CODE_LENGTH - code.length), " ", React.createElement(Rb, {
-    t: "\u6587\u5B57",
-    r: "\u3082\u3058"
-  }), "\uFF09"), React.createElement("button", {
+    className: "mt-2 text-base sm:text-lg font-bold text-slate-700"
+  }, "\u30AB\u30E1\u30E9\u3067 \u8AAD\u307F\u3068\u3063\u3066\u3082 \u3064\u306A\u3052\u307E\u3059"))), React.createElement("div", {
+    className: "flex flex-wrap items-center justify-center gap-4"
+  }, React.createElement("p", {
+    className: "text-2xl sm:text-3xl font-bold text-emerald-800",
+    role: "status"
+  }, React.createElement("i", {
+    className: "bi bi-people-fill mr-2",
+    "aria-hidden": "true"
+  }), count, "\u4EBA \u3064\u306A\u304C\u3063\u3066\u3044\u307E\u3059"), React.createElement(Btn, {
+    icon: "bi-copy",
+    onClick: async () => toast((await copyText(link)) ? 'つなぐためのリンクをコピーしました。クラスルームなどに貼れます' : 'コピーできませんでした', 'info')
+  }, "\u30EA\u30F3\u30AF\u3092\u30B3\u30D4\u30FC")));
+};
+const GOALS = [0, 100, 200, 300, 400, 600, 800, 1200, 1600];
+const GoalPicker = ({
+  value,
+  onChange,
+  plain
+}) => {
+  const [own, setOwn] = useState(value && !GOALS.includes(value) ? String(value) : '');
+  return React.createElement("div", {
+    className: "space-y-2"
+  }, React.createElement("div", {
+    className: "flex flex-wrap gap-2"
+  }, GOALS.map(n => React.createElement(Btn, {
+    key: n,
+    "aria-pressed": value === n,
+    onClick: () => {
+      setOwn('');
+      onChange(n);
+    },
+    className: "flex-1 !min-w-[84px] !px-1 whitespace-nowrap"
+  }, n ? `${n}${plain ? '字' : ''}` : 'なし'))), React.createElement("label", {
+    className: "flex items-center gap-2 text-slate-700 font-bold"
+  }, plain ? 'ほかの字数' : furi('ほかの{字数|じすう}'), React.createElement("input", {
+    type: "number",
+    inputMode: "numeric",
+    min: "1",
+    max: "20000",
+    value: own,
+    onChange: e => {
+      setOwn(e.target.value);
+      onChange(normalizeSettings({
+        goal: e.target.value
+      }).goal);
+    },
+    className: "field !w-28"
+  }), "\u5B57"));
+};
+const ClassModal = ({
+  isOpen,
+  onClose,
+  info,
+  settings,
+  count,
+  onSend
+}) => {
+  const [form, setForm] = useState(info);
+  useEffect(() => {
+    if (isOpen) setForm(info);
+  }, [isOpen]);
+  const paper = form.paper;
+  const set = v => setForm(f => ({
+    ...f,
+    ...v
+  }));
+  return React.createElement(Modal, {
+    isOpen: isOpen,
+    onClose: onClose,
+    title: "\u30AF\u30E9\u30B9\u3078\u914D\u308B\uFF08\u304A\u984C\u30FB\u3081\u3042\u3066\u30FB\u7528\u7D19\uFF09",
+    maxWidth: "max-w-lg",
+    foot: React.createElement(React.Fragment, null, React.createElement(Btn, {
+      onClick: () => {
+        const none = normalizeClassInfo(null);
+        setForm(none);
+        onSend(none);
+        onClose();
+      },
+      className: "flex-1"
+    }, "\u914D\u308B\u306E\u3092\u3084\u3081\u308B"), React.createElement(Btn, {
+      tone: "red",
+      onClick: () => {
+        onSend(normalizeClassInfo(form));
+        onClose();
+      },
+      className: "flex-1"
+    }, count > 0 ? `${count}人に配る` : 'これで配る'))
+  }, React.createElement("div", {
+    className: "space-y-5"
+  }, React.createElement("label", {
+    className: "block font-bold text-slate-800"
+  }, "\u304A\u984C\u30FB\u304A\u77E5\u3089\u305B\uFF08\u5150\u7AE5\u306E\u753B\u9762\u306E\u4E0A\u306B\u51FA\u307E\u3059\uFF09", React.createElement("textarea", {
+    "data-first": true,
+    rows: 2,
+    maxLength: 200,
+    value: form.theme,
+    onChange: e => set({
+      theme: e.target.value
+    }),
+    placeholder: "\u4F8B\uFF1A\u3044\u3061\u3070\u3093\u5FC3\u306B\u6B8B\u3063\u305F\u3053\u3068\u3092\u3001\u304F\u308F\u3057\u304F\u66F8\u3053\u3046",
+    className: "field mt-1 leading-relaxed"
+  })), React.createElement("div", null, React.createElement("p", {
+    className: "font-bold text-slate-800 mb-1"
+  }, "\u3081\u3042\u3066\u306E\u5B57\u6570"), React.createElement(GoalPicker, {
+    value: form.goal,
+    onChange: goal => set({
+      goal
+    }),
+    plain: true
+  })), React.createElement("div", null, React.createElement("label", {
+    className: "flex items-center gap-3 min-h-[44px] font-bold text-slate-800 cursor-pointer"
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: !!paper,
+    onChange: e => set({
+      paper: e.target.checked ? {
+        charsPerLine: settings.charsPerLine,
+        kinsokuMode: settings.kinsokuMode
+      } : null
+    }),
+    className: "w-6 h-6 accent-rose-700"
+  }), "\u7528\u7D19\u3092\u3001\u307F\u3093\u306A\u540C\u3058\u306B\u3059\u308B"), paper && React.createElement("div", {
+    className: "mt-2"
+  }, React.createElement(PaperChoice, {
+    value: paper,
+    onChange: v => set({
+      paper: {
+        ...paper,
+        ...v
+      }
+    }),
+    plain: true
+  }))), React.createElement("p", {
+    className: "text-sm text-slate-700 leading-relaxed"
+  }, "\u3042\u3068\u304B\u3089\u3064\u306A\u3044\u3060\u5150\u7AE5\u306B\u3082\u3001\u540C\u3058\u3082\u306E\u304C\u5C4A\u304D\u307E\u3059\u3002")));
+};
+const TRASH_DAYS = 30;
+const isLocked = d => d.status === 'submitted' || d.status === 'completed';
+const withReturnTime = d => isReturned(d) && !d.returnedAt ? {
+  ...d,
+  returnedAt: d.updatedTimestamp || 1
+} : d;
+let checker = null;
+const loadChecker = () => checker || (checker = Promise.all([import(new URL('./ai/rules.js', document.baseURI).href), fetch('./ai/words.json').then(r => r.json())]).then(([rules, words]) => ({
+  rules,
+  words
+})).catch(e => {
+  checker = null;
+  throw e;
+}));
+const Tool = ({
+  icon,
+  text,
+  on,
+  badge,
+  onClick
+}) => React.createElement("button", {
+  type: "button",
+  "aria-pressed": on,
+  onClick: onClick,
+  className: "tool"
+}, React.createElement("i", {
+  className: `bi ${icon}`,
+  "aria-hidden": "true"
+}), React.createElement("span", null, furi(text)), badge > 0 && React.createElement("b", {
+  className: "tool-no"
+}, badge));
+const Panel = ({
+  label,
+  onClose,
+  children
+}) => React.createElement("section", {
+  "aria-label": plainText(label),
+  className: "shrink min-h-0 max-h-[52%] max-md:max-h-[58%] flex flex-col border-b border-slate-200 bg-slate-50 animate-modal"
+}, React.createElement("div", {
+  className: "shrink-0 flex items-center pl-3 pr-1 pt-1"
+}, React.createElement("h2", {
+  className: "flex-1 font-bold text-slate-800"
+}, furi(label)), React.createElement(Btn, {
+  tone: "ghost",
+  icon: "bi-chevron-up",
+  onClick: onClose,
+  className: "text-sm"
+}, "\u3068\u3058\u308B")), React.createElement("div", {
+  className: "min-h-0 overflow-y-auto px-3 pb-3"
+}, children));
+const KIND_WORDS = {
+  note: ['ひとこと', null],
+  fix: ['{直|なお}そう', 'なおした'],
+  ask: ['{先生|せんせい}からの{問|と}いかけ', '{書|か}きたした'],
+  good: ['ここが すてき！', null],
+  hint: ['もう一度 {読|よ}んでみよう', 'これで いい']
+};
+const MarkCard = ({
+  marks,
+  at,
+  onAt,
+  text,
+  onDone,
+  onGo,
+  locked
+}) => {
+  const m = marks[Math.min(at, marks.length - 1)],
+    i = marks.indexOf(m),
+    [name, done] = KIND_WORDS[m.kind],
+    note = m.kind === 'note';
+  return React.createElement("div", {
+    className: "rounded-xl border border-slate-300 bg-white"
+  }, React.createElement("div", {
+    className: "flex items-center gap-2 pl-3 border-b border-slate-200"
+  }, note ? React.createElement("i", {
+    className: "bi bi-chat-heart-fill text-rose-700",
+    "aria-hidden": "true"
+  }) : React.createElement("b", {
+    className: `no-badge bg-${m.kind}`
+  }, m.no), React.createElement("span", {
+    className: "flex-1 min-w-0 font-bold text-sm"
+  }, furi(name)), React.createElement("span", {
+    className: "text-sm text-slate-700 whitespace-nowrap"
+  }, i + 1, " / ", marks.length), React.createElement(Btn, {
+    tone: "ghost",
+    icon: "bi-chevron-left",
+    label: "\u524D\u306E\u30B3\u30E1\u30F3\u30C8",
+    disabled: i <= 0,
+    onClick: () => onAt(i - 1),
+    className: "!px-0"
+  }), React.createElement(Btn, {
+    tone: "ghost",
+    icon: "bi-chevron-right",
+    label: "\u6B21\u306E\u30B3\u30E1\u30F3\u30C8",
+    disabled: i >= marks.length - 1,
+    onClick: () => onAt(i + 1),
+    className: "!px-0"
+  })), note ? React.createElement("div", {
+    className: "flex items-center gap-3 px-3 py-2",
+    "aria-live": "polite"
+  }, m.stamp && React.createElement(Stamp, {
+    id: m.stamp,
+    size: 64
+  }), m.text && React.createElement("p", {
+    className: "font-bold text-slate-900 leading-relaxed whitespace-pre-line"
+  }, m.text)) : React.createElement("div", {
+    className: "px-3 py-2 space-y-1",
+    "aria-live": "polite"
+  }, React.createElement("p", {
+    className: "text-sm text-slate-700 leading-relaxed"
+  }, React.createElement(Snippet, {
+    text: text,
+    start: m.start,
+    end: m.end
+  })), React.createElement("p", {
+    className: "font-bold text-slate-900 leading-relaxed whitespace-pre-line"
+  }, cleanComment(m.comment))), !locked && !note && React.createElement("div", {
+    className: "flex gap-2 px-3 pb-2"
+  }, m.kind !== 'good' && React.createElement(Btn, {
+    icon: "bi-pencil",
+    onClick: () => onGo(m),
+    className: "flex-1"
+  }, furi('ここを {直|なお}す')), done && React.createElement(Btn, {
+    tone: m.kind === 'hint' ? 'plain' : 'good',
+    icon: "bi-check-lg",
+    onClick: () => onDone(m),
+    className: "flex-1"
+  }, furi(done))));
+};
+const PlanPanel = ({
+  memo,
+  onChange,
+  onInsert,
+  locked
+}) => React.createElement("div", {
+  className: "space-y-2"
+}, React.createElement("p", {
+  className: "text-sm text-slate-700 leading-loose"
+}, furi('{書|か}く前に、かんたんに メモしよう。ここは 作文には 入りません。')), PLAN_PARTS.map(([k, name, hint]) => React.createElement("div", {
+  key: k,
+  className: "flex gap-2 items-start"
+}, React.createElement("label", {
+  className: "flex-1 min-w-0 font-bold text-slate-800"
+}, furi(name), React.createElement("textarea", {
+  rows: 2,
+  readOnly: locked,
+  value: memo[k],
+  onChange: e => onChange({
+    ...memo,
+    [k]: e.target.value
+  }),
+  placeholder: plainText(hint),
+  className: "field block leading-relaxed resize-y"
+})), !locked && memo[k].trim() && React.createElement(Btn, {
+  tone: "soft",
+  icon: "bi-arrow-down",
+  label: `「${plainText(name)}」のメモを、作文に入れる`,
+  onClick: () => onInsert(memo[k].trim()),
+  className: "mt-7"
+}))));
+const WordPanel = ({
+  onInsert,
+  locked
+}) => {
+  const [tab, setTab] = useState(WORD_BOX[0].id),
+    box = WORD_BOX.find(b => b.id === tab);
+  return React.createElement("div", null, React.createElement(Tabs, {
+    label: "\u3053\u3068\u3070\u306E\u7A2E\u985E",
+    value: tab,
+    onChange: setTab,
+    items: WORD_BOX.map(b => [b.id, React.createElement("span", {
+      className: "text-sm"
+    }, furi(b.name)), plainText(b.name)]),
+    className: "flex-wrap [&>button]:!px-2"
+  }), box.groups.map(([name, words]) => React.createElement("div", {
+    key: name,
+    className: "mt-2"
+  }, React.createElement("h3", {
+    className: "text-sm font-bold text-slate-700"
+  }, furi(name)), React.createElement("div", {
+    className: "flex flex-wrap gap-1.5 mt-1"
+  }, words.map(w => React.createElement(Btn, {
+    key: w,
+    disabled: locked,
+    onClick: () => onInsert(plainText(w)),
+    className: "!px-3 !font-medium"
+  }, furi(w)))))));
+};
+const CheckPanel = ({
+  draft,
+  hints,
+  state,
+  at,
+  onAt,
+  onGo,
+  onSkip,
+  onCheck,
+  band,
+  locked
+}) => React.createElement("div", {
+  className: "space-y-3"
+}, state === 'fail' ? React.createElement("p", {
+  role: "alert",
+  className: "font-bold text-rose-800"
+}, furi('{調|しら}べる{部品|ぶひん}を {読|よ}みこめませんでした。ネットに つないで、もう一度 ためしてください。')) : state !== 'ready' ? React.createElement("p", {
+  className: "text-slate-700"
+}, furi('{調|しら}べています…')) : !draft.content.trim() ? React.createElement("p", {
+  className: "text-slate-700 leading-loose"
+}, furi('作文を {書|か}いてから、つかってね。')) : hints.length ? React.createElement(MarkCard, {
+  marks: hints,
+  at: at,
+  onAt: onAt,
+  text: draft.content,
+  onGo: onGo,
+  onDone: onSkip,
+  locked: locked
+}) : React.createElement("p", {
+  className: "p-3 rounded-xl bg-emerald-50 border border-emerald-300 font-bold text-emerald-900 leading-loose"
+}, React.createElement("i", {
+  className: "bi bi-check-circle-fill mr-2",
+  "aria-hidden": "true"
+}), furi('{気|き}になるところは 見つかりませんでした。下の たしかめも やってみよう。')), React.createElement("fieldset", null, React.createElement("legend", {
+  className: "font-bold text-slate-800"
+}, furi('{自分|じぶん}で たしかめよう')), CHECKLIST[band].map(([id, text]) => React.createElement("label", {
+  key: id,
+  className: "flex items-center gap-3 min-h-[44px] cursor-pointer text-slate-800"
+}, React.createElement("input", {
+  type: "checkbox",
+  checked: draft.checks.includes(id),
+  onChange: e => onCheck(id, e.target.checked),
+  className: "w-6 h-6 accent-emerald-700 shrink-0"
+}), React.createElement("span", {
+  className: "leading-loose"
+}, furi(text))))));
+const localVoice = () => {
+  const all = window.speechSynthesis ? window.speechSynthesis.getVoices().filter(v => v.localService && /^ja/i.test(v.lang)) : [];
+  return all.find(v => v.default) || all[0] || null;
+};
+const ReadPanel = ({
+  content,
+  tapped,
+  rate,
+  onRate,
+  onSpot
+}) => {
+  const sents = useMemo(() => sentencesOf(content), [content]);
+  const [voice, setVoice] = useState(localVoice),
+    [i, setI] = useState(0),
+    [playing, setPlaying] = useState(false);
+  const now = sents[Math.min(i, sents.length - 1)] || null,
+    talk = useRef(null),
+    first = useRef(true);
+  useEffect(() => {
+    const s = window.speechSynthesis;
+    if (!s || !s.addEventListener) return undefined;
+    const on = () => setVoice(localVoice());
+    s.addEventListener('voiceschanged', on);
+    return () => s.removeEventListener('voiceschanged', on);
+  }, []);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const k = sents.findIndex(x => tapped < x.end);
+    if (tapped !== null && k >= 0) setI(k);
+  }, [tapped]);
+  useEffect(() => {
+    onSpot(now ? [now.start, now.end] : null);
+  }, [now && now.start, now && now.end]);
+  useEffect(() => () => onSpot(null), []);
+  useEffect(() => {
+    setPlaying(false);
+  }, [content]);
+  useEffect(() => {
+    if (!playing || !voice || !now) return undefined;
+    const s = window.speechSynthesis,
+      u = talk.current = new SpeechSynthesisUtterance(content.slice(now.start, now.end));
+    let alive = true;
+    u.lang = voice.lang;
+    u.voice = voice;
+    u.rate = rate;
+    u.onend = () => {
+      if (alive) {
+        if (i + 1 < sents.length) setI(i + 1);else {
+          setPlaying(false);
+          setI(0);
+        }
+      }
+    };
+    u.onerror = () => {
+      if (alive) setPlaying(false);
+    };
+    s.cancel();
+    s.speak(u);
+    return () => {
+      alive = false;
+      s.cancel();
+    };
+  }, [playing, i, rate, voice]);
+  if (!now) return React.createElement("p", {
+    className: "text-slate-700 leading-loose"
+  }, furi('作文を {書|か}いてから、つかってね。'));
+  return React.createElement("div", {
+    className: "space-y-2"
+  }, !voice && React.createElement("p", {
+    className: "text-sm text-slate-700 leading-loose"
+  }, furi('この{端末|たんまつ}には、{読|よ}み上げの{声|こえ}が 入っていません。色のついた文を、{自分|じぶん}で {声|こえ}に出して {読|よ}んでみよう。')), React.createElement("p", {
+    className: "p-3 rounded-xl bg-white border border-slate-300 font-bold leading-loose",
+    "aria-live": "off"
+  }, content.slice(now.start, now.end)), React.createElement("div", {
+    className: "flex flex-wrap items-center gap-2"
+  }, React.createElement(Btn, {
+    icon: "bi-chevron-left",
+    label: "\u524D\u306E\u6587",
+    disabled: i <= 0,
+    onClick: () => setI(i - 1)
+  }), voice && React.createElement(Btn, {
+    tone: "main",
+    icon: playing ? 'bi-stop-fill' : 'bi-play-fill',
+    onClick: () => setPlaying(p => !p),
+    className: "flex-1 min-w-[7rem]"
+  }, playing ? 'とめる' : furi('{読|よ}む')), React.createElement(Btn, {
+    icon: "bi-chevron-right",
+    label: "\u6B21\u306E\u6587",
+    disabled: i >= sents.length - 1,
+    onClick: () => setI(i + 1),
+    className: voice ? '' : 'flex-1'
+  }, voice ? null : furi('つぎの文')), React.createElement("span", {
+    className: "text-sm text-slate-700"
+  }, Math.min(i, sents.length - 1) + 1, " / ", sents.length), voice && React.createElement(Btn, {
+    "aria-pressed": rate < 1,
+    onClick: () => onRate(rate < 1 ? 1 : 0.7)
+  }, "\u3086\u3063\u304F\u308A")));
+};
+const WorksModal = ({
+  isOpen,
+  onClose,
+  list,
+  currentId,
+  isNew,
+  onOpen,
+  onNew,
+  onCopy,
+  onExport,
+  onTrash,
+  onRestore,
+  onEmpty,
+  onFiles
+}) => {
+  const [pick, setTab] = useState('works'),
+    [q, setQ] = useState(''),
+    file = useRef(null);
+  useEffect(() => {
+    if (isOpen) {
+      setTab('works');
+      setQ('');
+    }
+  }, [isOpen]);
+  const alive = list.filter(d => !d.deletedAt),
+    trash = list.filter(d => d.deletedAt),
+    tab = trash.length ? pick : 'works';
+  const word = q.trim().toLowerCase();
+  const rows = (tab === 'works' ? alive : trash).filter(d => !word || `${d.title}\n${d.content}`.toLowerCase().includes(word)).sort((a, b) => tab === 'works' ? (b.updatedTimestamp || 0) - (a.updatedTimestamp || 0) : b.deletedAt - a.deletedAt);
+  return React.createElement(Modal, {
+    isOpen: isOpen,
+    onClose: onClose,
+    title: furi('わたしの {作品|さくひん}'),
+    maxWidth: "max-w-xl",
+    foot: React.createElement(React.Fragment, null, React.createElement("input", {
+      ref: file,
+      type: "file",
+      accept: ".json,application/json",
+      multiple: true,
+      hidden: true,
+      onChange: async e => {
+        const files = await readFiles(e.target.files);
+        e.target.value = '';
+        onFiles(files);
+      }
+    }), React.createElement(Btn, {
+      icon: "bi-file-earmark-arrow-up",
+      onClick: () => file.current.click(),
+      className: "flex-1"
+    }, furi('ファイルを {開|ひら}く')), React.createElement(Btn, {
+      tone: "main",
+      icon: "bi-plus-lg",
+      onClick: onNew,
+      className: "flex-1"
+    }, furi('{新|あたら}しく {書|か}く')))
+  }, trash.length > 0 && React.createElement(Tabs, {
+    label: "\u4F5C\u54C1\u3068\u3054\u307F\u7BB1",
+    value: tab,
+    onChange: setTab,
+    items: [['works', React.createElement("span", null, furi(`{作品|さくひん}（${alive.length}）`))], ['trash', React.createElement("span", null, furi(`ごみ{箱|ばこ}（${trash.length}）`))]],
+    className: "mb-3"
+  }), alive.length > 5 && tab === 'works' && React.createElement("input", {
+    type: "search",
+    value: q,
+    onChange: e => setQ(e.target.value),
+    placeholder: "\u984C\u540D\u3084\u3001\u4E2D\u306E\u8A00\u8449\u3067\u3055\u304C\u3059",
+    "aria-label": "\u4F5C\u54C1\u3092\u3055\u304C\u3059",
+    className: "field mb-3"
+  }), rows.length === 0 && React.createElement("p", {
+    className: "py-8 text-center text-slate-700 leading-loose"
+  }, word ? furi('見つかりませんでした') : tab === 'works' ? furi('まだ {作品|さくひん}が ありません。{書|か}いたものは、ここに ならびます。') : furi('ごみ{箱|ばこ}は からっぽです')), React.createElement("ul", {
+    className: "space-y-2"
+  }, rows.map(d => React.createElement("li", {
+    key: d.id,
+    className: `flex items-center gap-1 rounded-xl border pr-1 ${d.id === currentId ? 'border-blue-700 bg-blue-50' : 'border-slate-300'}`
+  }, React.createElement("button", {
+    type: "button",
+    disabled: tab === 'trash',
+    onClick: () => onOpen(d),
+    className: "flex-1 min-w-0 px-3 py-2 text-left rounded-xl enabled:hover:bg-blue-50"
+  }, React.createElement("span", {
+    className: "flex items-center gap-2 flex-wrap"
+  }, React.createElement("b", {
+    className: "text-slate-900 text-lg break-all"
+  }, d.title || 'だいめい なし'), React.createElement(StatusChip, {
+    draft: d
+  }), isNew(d) && React.createElement("b", {
+    className: "px-2 py-0.5 rounded-full bg-rose-700 text-white text-xs"
+  }, "NEW")), React.createElement("span", {
+    className: "block text-sm text-slate-700 truncate"
+  }, countChars(d.content), "\u5B57\u3000", d.content.trim().slice(0, 30)), React.createElement("span", {
+    className: "block text-sm text-slate-600"
+  }, tab === 'trash' ? `あと${Math.max(1, TRASH_DAYS - Math.floor((Date.now() - d.deletedAt) / 86400000))}日で消えます` : ago(d.updatedTimestamp))), tab === 'trash' ? React.createElement(Btn, {
+    onClick: () => onRestore(d)
+  }, "\u3082\u3069\u3059") : React.createElement(Menu, {
+    label: `「${d.title || 'だいめい なし'}」の ほかの操作`,
+    tone: "ghost",
+    items: [{
+      icon: 'bi-files',
+      text: 'コピーして {新|あたら}しく {書|か}く',
+      run: () => onCopy(d)
+    }, {
+      icon: 'bi-download',
+      text: 'ファイルに する',
+      run: () => onExport(d)
+    }, {
+      icon: 'bi-trash3',
+      text: 'ごみ{箱|ばこ}に 入れる',
+      tone: 'danger',
+      run: () => onTrash(d)
+    }]
+  })))), tab === 'trash' && trash.length > 0 && React.createElement(Btn, {
+    tone: "danger",
+    icon: "bi-trash3",
+    onClick: onEmpty,
+    className: "w-full mt-3"
+  }, furi('ごみ{箱|ばこ}を からに する')));
+};
+const HistoryModal = ({
+  isOpen,
+  onClose,
+  items,
+  onPick
+}) => React.createElement(Modal, {
+  isOpen: isOpen,
+  onClose: onClose,
+  title: furi('{前|まえ}の文に もどす'),
+  maxWidth: "max-w-lg"
+}, items.length === 0 ? React.createElement("p", {
+  className: "py-6 text-center text-slate-700 leading-loose"
+}, furi('まだ {控|ひか}えが ありません。{書|か}いていると、ときどき じどうで とっておきます。')) : React.createElement(React.Fragment, null, React.createElement("p", {
+  className: "mb-3 text-slate-700 leading-loose"
+}, furi('えらぶと、作文が そのときの文に もどります。いまの文も、ここに のこります。')), React.createElement("ul", {
+  className: "space-y-2"
+}, items.map((x, i) => React.createElement("li", {
+  key: i
+}, React.createElement("button", {
+  type: "button",
+  onClick: () => onPick(x),
+  className: "w-full min-h-[44px] px-3 py-2 text-left rounded-xl border border-slate-300 hover:bg-blue-50"
+}, React.createElement("b", null, ago(x.at)), React.createElement("span", {
+  className: "ml-2 text-sm"
+}, countChars(x.text), "\u5B57"), React.createElement("span", {
+  className: "block text-sm text-slate-700 line-clamp-2"
+}, "\u2026", x.text.trim().slice(-70))))))));
+const StudentSettings = ({
+  isOpen,
+  onClose,
+  settings,
+  onChange,
+  byTeacher,
+  install
+}) => React.createElement(Modal, {
+  isOpen: isOpen,
+  onClose: onClose,
+  title: React.createElement(React.Fragment, null, React.createElement("i", {
+    className: "bi bi-gear mr-2 text-slate-600",
+    "aria-hidden": "true"
+  }), furi('{設定|せってい}')),
+  maxWidth: "max-w-lg",
+  foot: React.createElement(Btn, {
+    tone: "main",
+    onClick: onClose,
+    className: "flex-1"
+  }, furi('とじる'))
+}, React.createElement("div", {
+  className: "space-y-6"
+}, React.createElement("fieldset", null, React.createElement("legend", {
+  className: "font-bold text-slate-800 mb-1"
+}, furi('{書|か}くところの 字の大きさ')), React.createElement("div", {
+  className: "flex gap-2"
+}, [['m', 'ふつう', 'text-base'], ['l', '大きい', 'text-xl'], ['xl', 'とても大きい', 'text-2xl']].map(([v, t, c]) => React.createElement(Btn, {
+  key: v,
+  "aria-pressed": settings.textSize === v,
+  onClick: () => onChange({
+    textSize: v
+  }),
+  className: `flex-1 ${c}`
+}, t)))), byTeacher ? React.createElement("p", {
+  className: "p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 font-bold leading-loose"
+}, furi('いまは、{先生|せんせい}が えらんだ {用紙|ようし}を {使|つか}っています。')) : React.createElement(PaperChoice, {
+  value: settings,
+  onChange: onChange
+}), React.createElement("fieldset", null, React.createElement("legend", {
+  className: "font-bold text-slate-800 mb-1"
+}, furi('めあての{字数|じすう}')), React.createElement(GoalPicker, {
+  value: settings.goal,
+  onChange: goal => onChange({
+    goal
+  })
+})), install && React.createElement("div", null, React.createElement("p", {
+  className: "font-bold text-slate-800 mb-1"
+}, furi('ホーム{画面|がめん}に {置|お}く')), React.createElement(Btn, {
+  tone: "soft",
+  icon: "bi-download",
+  onClick: install.add,
+  className: "w-full"
+}, furi('アプリとして {入|い}れる')))));
+const LINK_LOOK = {
+  off: ['main', 'bi-link-45deg', '{先生|せんせい}と つなぐ'],
+  calling: ['soft', 'bi-arrow-repeat animate-spin', 'つないでいます'],
+  on: ['on', 'bi-check-circle-fill', 'つながっています'],
+  again: ['ai', 'bi-arrow-repeat animate-spin', 'つなぎ{直|なお}しています']
+};
+const StudentApp = ({
+  hidden,
+  settings,
+  setSettings,
+  toast,
+  print,
+  printTarget,
+  goTeacher,
+  clientId,
+  linkCode,
+  onLinkUsed
+}) => {
+  const [s, put, now] = useBox(() => {
+    const saved = load(AUTOSAVE_KEY, null);
+    const list = loadDrafts(STUDENT_DB_KEY).filter(d => !d.deletedAt || Date.now() - d.deletedAt < TRASH_DAYS * 86400000).map(withReturnTime);
+    const draft = saved ? withReturnTime(normalizeDraft(saved)) : createEmptyDraft();
+    return {
+      list,
+      draft,
+      saved: !hasWriting(draft)
+    };
+  });
+  const {
+    draft,
+    list
+  } = s;
+  const [klass, setKlass] = useState(() => normalizeClassInfo(null));
+  const [open, setOpen] = useState(null);
+  const [panel, setPanel] = useState(null);
+  const [tab, setTab] = useState('write');
+  const [caret, setCaret] = useState(null),
+    [tapped, setTapped] = useState(null),
+    [at, setAt] = useState(0),
+    [spot, setSpot] = useState(null);
+  const [forSubmit, setForSubmit] = useState(false),
+    [sending, setSending] = useState(false),
+    [who, setWho] = useState(false);
+  const [receipts, setReceipts] = useState(() => {
+    const r = load(READ_RECEIPTS_KEY, {});
+    return r && typeof r === 'object' && !Array.isArray(r) ? r : {};
+  });
+  const [rules, setRules] = useState({
+      state: 'none'
+    }),
+    [skipped, setSkipped] = useState([]);
+  const wide = useMedia('(min-width: 768px)'),
+    short = useMedia('(max-height: 720px)'),
+    install = useInstall();
+  const area = useRef(null),
+    nameBox = useRef(null),
+    titleBox = useRef(null),
+    goTo = useRef(null);
+  const sel = useRef([draft.content.length, draft.content.length]);
+  const timer = useRef(0),
+    dirtyAt = useRef(0),
+    waiting = useRef(null),
+    warned = useRef(false);
+  const past = useRef({
+    back: [],
+    fwd: [],
+    at: 0
+  });
+  const paper = useMemo(() => ({
+    ...settings,
+    ...(klass.paper || {})
+  }), [settings, klass]);
+  const locked = isLocked(draft) || sending,
+    goal = klass.goal || settings.goal;
+  const isNew = d => isReturned(d) && !d.deletedAt && receipts[d.id] !== d.returnedAt;
+  const news = list.filter(isNew);
+  const keep = (key, value) => {
+    if (save(key, value) || warned.current) return;
+    warned.current = true;
+    toast('この{端末|たんまつ}に しまえませんでした。いらない{作品|さくひん}を へらすか、ファイルに してください。', 'error');
+  };
+  const store = () => {
+    keep(AUTOSAVE_KEY, now.current.draft);
+    keep(STUDENT_DB_KEY, now.current.list);
+  };
+  const remember = text => {
+    const d = now.current.draft;
+    save(HISTORY_KEY, addHistory(load(HISTORY_KEY, []), {
+      id: d.id,
+      at: Date.now(),
+      text
+    }));
+  };
+  const commit = () => {
+    clearTimeout(timer.current);
+    dirtyAt.current = 0;
+    if (now.current.saved) return;
+    const d = {
+      ...now.current.draft,
+      ...stampTime(),
+      clientId,
+      paper: paperOf(paper)
+    };
+    put({
+      draft: d,
+      list: hasWriting(d) || now.current.list.some(x => x.id === d.id) ? upsert(now.current.list, d) : now.current.list,
+      saved: true
+    });
+    store();
+    const last = load(HISTORY_KEY, []).find(x => x.id === d.id);
+    if (d.content.length > 20 && (!last || Date.now() - last.at > 180000 && last.text !== d.content)) remember(d.content);
+    guest.send({
+      type: 'submission',
+      data: d
+    });
+  };
+  const edit = patch => {
+    const d = now.current.draft;
+    if (isLocked(d) || sending) return;
+    put({
+      draft: {
+        ...d,
+        ...patch
+      },
+      saved: false
+    });
+    keep(AUTOSAVE_KEY, now.current.draft);
+    dirtyAt.current = dirtyAt.current || Date.now();
+    clearTimeout(timer.current);
+    timer.current = setTimeout(commit, Math.min(600, Math.max(0, dirtyAt.current + 4000 - Date.now())));
+  };
+  const write = content => {
+    const before = now.current.draft.content,
+      p = past.current,
+      t = Date.now(),
+      last = p.back[p.back.length - 1];
+    if (last === undefined || t - p.at > 1200 || Math.abs(before.length - last.length) >= 20 || before.length - content.length >= 10) {
+      if (last !== before) p.back.push(before);
+      if (p.back.length > 200) p.back.shift();
+    }
+    p.at = t;
+    p.fwd = [];
+    if (before.length - content.length >= 30) remember(before);
+    edit({
+      content
+    });
+  };
+  const step = (from, to) => {
+    const p = past.current,
+      text = p[from].pop();
+    if (text === undefined || isLocked(now.current.draft)) return;
+    const cur = now.current.draft.content;
+    p[to].push(cur);
+    p.at = 0;
+    let z = 0;
+    while (z < Math.min(text.length, cur.length) && text[text.length - 1 - z] === cur[cur.length - 1 - z]) z++;
+    moveCaret(text.length - z);
+    edit({
+      content: text
+    });
+  };
+  const moveCaret = (a, z = a, focus = false) => {
+    sel.current = [a, z];
+    setCaret(a);
+    goTo.current = {
+      a,
+      z,
+      focus
+    };
+  };
+  useLayoutEffect(() => {
+    const g = goTo.current,
+      el = area.current;
+    if (!g || !el) return;
+    goTo.current = null;
+    const has = document.activeElement === el;
+    if (g.focus && !has) el.focus({
+      preventScroll: true
+    });
+    if (g.focus || has) el.setSelectionRange(g.a, g.z);
+    if (g.focus) el.scrollTop = Math.max(0, el.scrollHeight * (g.a / Math.max(1, el.value.length)) - el.clientHeight / 2);
+  });
+  const insert = word => {
+    const text = now.current.draft.content,
+      [a, z] = [Math.min(sel.current[0], text.length), Math.min(sel.current[1], text.length)];
+    const blank = word.indexOf('　　');
+    moveCaret(a + (blank < 0 ? word.length : blank), a + (blank < 0 ? word.length : blank + 2), wide && window.matchMedia('(pointer: fine)').matches);
+    write(text.slice(0, a) + word + text.slice(z));
+  };
+  const show = (d, keepPanel) => {
+    commit();
+    past.current = {
+      back: [],
+      fwd: [],
+      at: 0
+    };
+    put({
+      draft: d,
+      saved: true
+    });
+    keep(AUTOSAVE_KEY, d);
+    setCaret(null);
+    sel.current = [d.content.length, d.content.length];
+    setAt(0);
+    setSkipped([]);
+    setOpen(null);
+    setTab('write');
+    if (!keepPanel) setPanel(isReturned(d) ? 'marks' : null);
+  };
+  const read = d => {
+    if (!isReturned(d) || receipts[d.id] === d.returnedAt) return;
+    setReceipts(r => {
+      const n = {
+        ...r,
+        [d.id]: d.returnedAt
+      };
+      save(READ_RECEIPTS_KEY, n);
+      return n;
+    });
+  };
+  const openWork = d => {
+    show(d);
+    read(d);
+  };
+  const startNew = () => {
+    const from = now.current.draft;
+    if (!hasWriting(from)) {
+      setOpen(null);
+      setTab('write');
+      setTimeout(() => titleBox.current && titleBox.current.focus(), 50);
+      return;
+    }
+    show({
+      ...createEmptyDraft(),
+      class: from.class,
+      name: from.name
+    });
+    toast('{新|あたら}しい {用紙|ようし}です。さっきの {作品|さくひん}は「{作品|さくひん}」に あります。', 'success', {
+      label: 'もどる',
+      run: () => {
+        const d = now.current.list.find(x => x.id === from.id);
+        if (d) openWork(d);
+      }
+    });
+    setTimeout(() => titleBox.current && titleBox.current.focus(), 50);
+  };
+  const copy = d => {
+    const c = normalizeDraft({
+      id: uuid(),
+      title: d.title,
+      class: d.class,
+      name: d.name,
+      content: d.content,
+      memo: d.memo
+    });
+    show(c);
+    put({
+      saved: false
+    });
+    commit();
+    toast('コピーしました。{新|あたら}しい {作品|さくひん}として {書|か}けます。');
+  };
+  const setList = (id, patch) => {
+    put({
+      list: now.current.list.map(x => x.id === id ? {
+        ...x,
+        ...patch
+      } : x)
+    });
+    store();
+  };
+  const trash = d => {
+    commit();
+    setList(d.id, {
+      deletedAt: Date.now()
+    });
+    if (now.current.draft.id === d.id) {
+      const o = open;
+      show({
+        ...createEmptyDraft(),
+        class: d.class,
+        name: d.name
+      });
+      setOpen(o);
+    }
+    toast(`「${d.title || 'だいめい なし'}」を ごみ{箱|ばこ}に 入れました`, 'success', {
+      label: 'もどす',
+      run: () => setList(d.id, {
+        deletedAt: undefined
+      })
+    });
+  };
+  const emptyTrash = async () => {
+    if (!(await ask({
+      title: 'ごみ{箱|ばこ}を からに しますか？',
+      text: '{中|なか}の {作品|さくひん}は、もう もどせません。',
+      yes: 'からに する',
+      tone: 'red'
+    }))) return;
+    put({
+      list: now.current.list.filter(d => !d.deletedAt)
+    });
+    store();
+  };
+  const exportWork = d => {
+    downloadText(`${d.name || 'なまえなし'}_${d.title || '作文'}.json`, JSON.stringify(d, null, 2));
+    toast('ファイルに しました。ダウンロードの フォルダーに あります。');
+  };
+  const takeFiles = files => {
+    const works = files.flatMap(f => f.data && Array.isArray(f.data.drafts) ? f.data.drafts : [f.data]).filter(d => d && typeof d === 'object' && typeof d.content === 'string').map(d => withReturnTime(normalizeDraft(d)));
+    if (!works.length) {
+      toast('この ファイルは {開|ひら}けませんでした', 'error');
+      return;
+    }
+    commit();
+    const merged = works.map(d => {
+      const mine = now.current.list.find(x => x.id === d.id);
+      return {
+        ...fromTeacher(mine, d),
+        deletedAt: undefined
+      };
+    });
+    put({
+      list: merged.reduce(upsert, now.current.list)
+    });
+    store();
+    openWork(merged[0]);
+    toast(works.length > 1 ? `${works.length}こ {読|よ}みこみました` : '{読|よ}みこみました');
+  };
+  const takeReturn = raw => {
+    const theirs = withReturnTime(normalizeDraft(raw)),
+      mine = now.current.draft.id === theirs.id ? now.current.draft : now.current.list.find(x => x.id === theirs.id);
+    const active = now.current.draft.id === theirs.id,
+      d = fromTeacher(mine, theirs);
+    const back = isReturned(d) && d.returnedAt !== (mine && mine.returnedAt);
+    if (back) d.deletedAt = undefined;
+    const more = parseCorrectionData(d.correction, '').items.length > parseCorrectionData(mine && mine.correction, '').items.length;
+    put({
+      list: upsert(now.current.list, d),
+      ...(active ? {
+        draft: d
+      } : {})
+    });
+    store();
+    if (d.returnedAt) guest.send({
+      type: 'got',
+      id: d.id,
+      at: theirs.returnedAt || 0
+    });
+    if (back && active) {
+      setPanel('marks');
+      setAt(0);
+      read(d);
+      toast(d.status === 'completed' ? '{先生|せんせい}が 見おわりました。「{完了|かんりょう}」です！' : '{先生|せんせい}から {返|かえ}ってきました。赤ペンを 見てみよう。', 'info');
+    } else if (back) toast(`「${d.title || 'だいめい なし'}」が {先生|せんせい}から {返|かえ}ってきました`, 'info', {
+      label: '見る',
+      run: () => {
+        const x = now.current.list.find(y => y.id === d.id);
+        if (x) openWork(x);
+      }
+    });else if (active && more && panel !== 'marks') toast('{先生|せんせい}が 赤ペンを {入|い}れました', 'info', {
+      label: '見る',
+      run: () => setPanel('marks')
+    });
+  };
+  const {
+    host,
+    guest
+  } = useGuest(clientId, {
+    greet: () => {
+      commit();
+      const info = {},
+        teacherInfo = {},
+        d = now.current.draft;
+      for (const x of now.current.list) {
+        info[x.id] = x.updatedTimestamp || 0;
+        teacherInfo[x.id] = x.teacherAt || x.returnedAt || 0;
+      }
+      return [{
+        type: 'sync_request',
+        clientId,
+        draftsInfo: info,
+        teacherInfo
+      }, ...(hasWriting(d) || d.name ? [{
+        type: 'submission',
+        data: {
+          ...d,
+          clientId,
+          paper: paperOf(paper),
+          updatedTimestamp: d.updatedTimestamp || Date.now()
+        }
+      }] : [])];
+    },
+    onMessage: m => {
+      if (m.type === 'return') takeReturn(m.data);else if (m.type === 'room') setKlass(normalizeClassInfo(m));else if (m.type === 'ack' && waiting.current && waiting.current.id === m.id) waiting.current.done(true);
+    },
+    onHost: (h, before) => {
+      if (h.state === 'on') {
+        if (forSubmit) {
+          setForSubmit(false);
+          setOpen(null);
+          sendWork();
+        } else if (before.state === 'calling') {
+          setOpen(null);
+          toast('{先生|せんせい}と つながりました！');
+        }
+      } else if (h.state === 'again' && before.state === 'on') toast('つながりが {切|き}れました。つなぎ{直|なお}しています。そのまま {書|か}いていて だいじょうぶです。', 'info');else if (h.state === 'off' && h.why && open !== 'connect') toast(WHY[h.why] || WHY.lost, h.why === 'closed' ? 'info' : 'error');
+    }
+  });
+  const deliver = async d => {
+    const m = {
+      type: 'submission',
+      data: d
+    };
+    if (guest.v < 2) await new Promise(r => setTimeout(r, Math.max(0, 1500 - (Date.now() - guest.since))));
+    if (!guest.send(m)) return false;
+    if (guest.v < 2) return true;
+    return new Promise(done => {
+      const again = setTimeout(() => guest.send(m), 4000),
+        end = setTimeout(() => finish(false), 10000);
+      const finish = ok => {
+        clearTimeout(again);
+        clearTimeout(end);
+        waiting.current = null;
+        done(ok);
+      };
+      waiting.current = {
+        id: d.id,
+        done: finish
+      };
+    });
+  };
+  const sendWork = async () => {
+    commit();
+    const d = {
+      ...now.current.draft,
+      status: 'submitted',
+      ...stampTime(),
+      clientId,
+      paper: paperOf(paper)
+    };
+    setSending(true);
+    setPanel(null);
+    const ok = await deliver(d);
+    setSending(false);
+    if (!ok) {
+      guest.nudge();
+      toast('{先生|せんせい}から {返事|へんじ}が ありません。少し まってから、もう一度「{提出|ていしゅつ}する」を おしてください。', 'error');
+      return;
+    }
+    put({
+      draft: now.current.draft.id === d.id ? {
+        ...now.current.draft,
+        status: 'submitted',
+        updatedAt: d.updatedAt,
+        updatedTimestamp: d.updatedTimestamp
+      } : now.current.draft,
+      list: upsert(now.current.list, d)
+    });
+    store();
+    remember(d.content);
+    toast('{先生|せんせい}に とどきました！');
+  };
+  const submit = async () => {
+    commit();
+    const d = now.current.draft;
+    if (!d.name.trim()) {
+      setWho(true);
+      setTab('write');
+      setTimeout(() => nameBox.current && nameBox.current.focus(), 50);
+      toast('{名前|なまえ}を {書|か}いてから {提出|ていしゅつ}しよう', 'error');
+      return;
+    }
+    if (!d.content.trim()) {
+      toast('作文が まだ {書|か}かれていません', 'error');
+      return;
+    }
+    const rest = marksOf(d).filter(m => m.status !== 'resolved' && m.kind === 'fix').length;
+    if (!(await ask({
+      title: '{提出|ていしゅつ}しますか？',
+      text: `${rest ? `「なおした」を おしていない 赤ペンが ${rest}こ あります。\n` : ''}{先生|せんせい}が 見おわるまで、{直|なお}せなくなります。\n（「{取|と}り{消|け}す」を おせば、また {直|なお}せます）`,
+      yes: '{提出|ていしゅつ}する',
+      no: 'まだ'
+    }))) return;
+    if (guest.state === 'on') sendWork();else {
+      setForSubmit(true);
+      setOpen('connect');
+    }
+  };
+  const takeBack = async () => {
+    if (!(await ask({
+      title: '{提出|ていしゅつ}を {取|と}り{消|け}しますか？',
+      text: 'また {書|か}き{直|なお}せるように なります。{直|なお}したら、もう一度 {提出|ていしゅつ}しましょう。',
+      yes: '{取|と}り{消|け}す',
+      no: 'そのまま'
+    }))) return;
+    const d = now.current.draft;
+    if (d.status !== 'submitted') return;
+    put({
+      draft: {
+        ...d,
+        status: d.returnedAt ? 'rework' : 'draft'
+      },
+      saved: false
+    });
+    commit();
+    toast('{直|なお}せるように なりました');
+  };
+  const shown = useDeferredValue(draft),
+    shownCaret = useDeferredValue(caret);
+  const marks = useMemo(() => marksOf(shown), [shown.correction, shown.content]);
+  const cards = useMemo(() => marks.filter(m => m.status !== 'resolved'), [marks]);
+  const checking = panel === 'check' && rules.state === 'ready';
+  const hints = useMemo(() => (checking && shown.content.trim() ? selfCheck({
+    klass: shown.class,
+    content: shown.content
+  }, rules.rules, rules.words) : []).filter(h => !skipped.includes(h.comment + shown.content.slice(h.start, h.end))).map((h, i) => ({
+    ...h,
+    no: i + 1
+  })), [checking, shown.content, shown.class, skipped]);
+  const band = rules.state === 'ready' ? rules.rules.bandOf(rules.rules.gradeOf(draft.class)) : '中';
+  useEffect(() => {
+    if (panel !== 'check' || rules.state === 'ready') return;
+    setRules({
+      state: 'load'
+    });
+    loadChecker().then(r => setRules({
+      state: 'ready',
+      ...r
+    }), () => setRules({
+      state: 'fail'
+    }));
+  }, [panel]);
+  const deck = useMemo(() => isReturned(shown) && (shown.note || shown.stamp) ? [{
+    id: 'note',
+    kind: 'note',
+    text: shown.note,
+    stamp: shown.stamp
+  }, ...cards] : cards, [cards, shown.note, shown.stamp, shown.status]);
+  const seen = panel === 'check' ? hints : deck,
+    card = panel === 'check' || panel === 'marks' ? seen[Math.min(at, seen.length - 1)] : null;
+  const lit = card && card.kind !== 'note' ? card : null;
+  const fixMark = m => {
+    const mark = done => {
+      const d = now.current.draft,
+        pc = parseCorrectionData(d.correction, d.content);
+      edit({
+        correction: JSON.stringify({
+          baseText: pc.baseText,
+          items: pc.items.map(x => x.id === m.id ? {
+            ...x,
+            status: done ? 'resolved' : 'active'
+          } : x)
+        })
+      });
+    };
+    mark(true);
+    toast(cards.length > 1 ? '「なおした」に しました' : 'ぜんぶ 見ました！ もう一度 {提出|ていしゅつ}しましょう。', 'success', {
+      label: 'もどす',
+      run: () => mark(false)
+    });
+  };
+  const goMark = m => {
+    setTab('write');
+    moveCaret(m.start, m.end, true);
+  };
+  const choose = p => {
+    setPanel(panel === p ? null : p);
+    setAt(0);
+  };
+  const latest = useRef({});
+  latest.current = {
+    commit,
+    step
+  };
+  useEffect(() => {
+    if (!now.current.saved) latest.current.commit();
+    const flush = () => latest.current.commit(),
+      away = () => {
+        if (document.visibilityState === 'hidden') latest.current.commit();
+      };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', away);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', away);
+    };
+  }, []);
+  useEffect(() => {
+    if (hidden) commit();
+  }, [hidden]);
+  useEffect(() => {
+    if (linkCode) setOpen('connect');
+  }, [linkCode]);
+  printTarget.current.student = () => ({
+    drafts: [now.current.draft],
+    settings: paper,
+    opt: {}
+  });
+  const keys = e => {
+    if (e.nativeEvent.isComposing || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' || k === 'y') {
+      e.preventDefault();
+      if (k === 'y' || e.shiftKey) step('fwd', 'back');else step('back', 'fwd');
+    }
+  };
+  useEffect(() => {
+    if (hidden) return undefined;
+    const on = e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        latest.current.commit();
+        toast('ほぞんしました（{書|か}いたものは、いつも じどうで ほぞんされます）');
+      }
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [hidden]);
+  const count = useMemo(() => countChars(shown.content), [shown.content]);
+  const size = useMemo(() => sheetsOf(parseGenkoPaper(shown.title, shown.class, shown.name, shown.content, paper).used, linesPerPageOf(paper.charsPerLine)), [shown.title, shown.class, shown.name, shown.content, paper]);
+  const paperPane = useMemo(() => React.createElement(PaperPane, {
+    draft: shown,
+    settings: paper,
+    marks: panel === 'check' ? hints : cards,
+    on: lit ? lit.id : null,
+    pick: spot,
+    look: lit ? lit.start : spot ? spot[0] : null,
+    caret: isLocked(shown) ? null : shownCaret,
+    label: `原稿用紙。題名「${shown.title}」`,
+    onMark: m => {
+      const p = panel === 'check' ? 'check' : 'marks';
+      setPanel(p);
+      setAt(seen.findIndex(x => x.id === m.id));
+    },
+    onTap: p => {
+      if (p === 'title') {
+        if (titleBox.current) titleBox.current.focus();
+        return;
+      }
+      setTapped(p);
+      moveCaret(p, p, wide && panel !== 'read');
+    },
+    tools: React.createElement(Btn, {
+      icon: "bi-printer",
+      label: "\u5370\u5237\u3059\u308B",
+      onClick: () => print(printTarget.current.student()),
+      className: "shadow-md"
+    }),
+    className: wide ? 'flex-1 rounded-2xl border border-slate-300' : 'flex-1'
+  }), [shown, paper, seen, lit, spot, shownCaret, panel, wide]);
+  if (hidden) return null;
+  const [linkTone, linkIcon, linkText] = LINK_LOOK[host.state];
+  const more = [{
+    icon: 'bi-printer',
+    text: '{印刷|いんさつ}する',
+    run: () => print(printTarget.current.student())
+  }, {
+    icon: 'bi-download',
+    text: 'ファイルに する',
+    run: () => {
+      commit();
+      exportWork(now.current.draft);
+    }
+  }, {
+    icon: 'bi-copy',
+    text: '文を コピーする',
+    off: !draft.content,
+    run: async () => toast((await copyText(`${draft.title}\n${draft.content}`)) ? '文を コピーしました' : 'コピーできませんでした')
+  }, {
+    icon: 'bi-files',
+    text: 'コピーして {新|あたら}しく {書|か}く',
+    off: !hasWriting(draft),
+    run: () => {
+      commit();
+      copy(now.current.draft);
+    }
+  }, !locked && {
+    icon: 'bi-clock-history',
+    text: '{前|まえ}の文に もどす',
+    run: () => {
+      commit();
+      setOpen('history');
+    }
+  }, {
+    icon: 'bi-trash3',
+    text: 'ごみ{箱|ばこ}に 入れる',
+    tone: 'danger',
+    off: !hasWriting(draft),
+    run: () => {
+      commit();
+      trash(now.current.draft);
+    }
+  }];
+  const writing = wide || tab === 'write',
+    small = !!panel && (!wide || short);
+  return React.createElement("div", {
+    className: "flex-1 min-h-0 flex flex-col"
+  }, React.createElement("header", {
+    className: "shrink-0 flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 h-14 bg-white border-b-[3px] border-blue-700 kb-hide"
+  }, React.createElement("h1", {
+    className: "flex items-center gap-2 min-w-0 font-bold text-blue-800 mr-auto"
+  }, React.createElement("span", {
+    className: "shrink-0 w-9 h-9 rounded-xl bg-blue-700 text-white text-xl flex items-center justify-center"
+  }, React.createElement("i", {
+    className: "bi bi-pencil-square",
+    "aria-hidden": "true"
+  })), React.createElement("span", {
+    className: "truncate text-lg max-sm:sr-only"
+  }, React.createElement("span", {
+    className: "max-md:hidden"
+  }, "\u30AA\u30F3\u30E9\u30A4\u30F3"), "\u539F\u7A3F\u7528\u7D19")), React.createElement(Btn, {
+    tone: linkTone === 'on' ? 'plain' : linkTone,
+    icon: linkIcon,
+    onClick: () => setOpen('connect'),
+    className: linkTone === 'on' ? '!bg-emerald-50 !border-emerald-600 !text-emerald-900' : ''
+  }, furi(linkText)), list.some(d => isReturned(d) && !d.deletedAt) && React.createElement(Btn, {
+    tone: "ghost",
+    label: news.length ? `先生から返ってきた作品が ${news.length}こ あります` : '先生から返ってきた作品',
+    icon: "bi-bell-fill",
+    onClick: () => news.length === 1 ? openWork(news[0]) : setOpen('works'),
+    className: "relative text-xl !text-amber-700 !px-0"
+  }, news.length ? React.createElement("b", {
+    className: "absolute top-0 right-0 min-w-[20px] h-5 px-1 rounded-full bg-rose-700 text-white text-xs flex items-center justify-center"
+  }, news.length) : null), wide ? React.createElement(React.Fragment, null, React.createElement(Btn, {
+    tone: "ghost",
+    icon: "bi-gear",
+    onClick: () => setOpen('settings')
+  }, furi('{設定|せってい}')), React.createElement(Btn, {
+    tone: "plain",
+    icon: "bi-person-gear",
+    onClick: goTeacher
+  }, furi('{先生用|せんせいよう}'))) : React.createElement(Menu, {
+    label: "\u30E1\u30CB\u30E5\u30FC",
+    icon: "bi-list",
+    tone: "ghost",
+    className: "text-2xl !px-0",
+    items: [{
+      icon: 'bi-gear',
+      text: '{設定|せってい}',
+      run: () => setOpen('settings')
+    }, {
+      icon: 'bi-person-gear',
+      text: '{先生用|せんせいよう}の {画面|がめん}',
+      run: goTeacher
+    }]
+  })), klass.theme && React.createElement("p", {
+    className: "shrink-0 px-3 sm:px-4 py-1.5 bg-amber-100 border-b border-amber-300 text-amber-950 font-bold leading-relaxed whitespace-pre-line max-h-24 overflow-auto kb-hide"
+  }, React.createElement("i", {
+    className: "bi bi-megaphone-fill mr-2",
+    "aria-hidden": "true"
+  }), klass.theme), !wide && React.createElement(Tabs, {
+    label: "\u66F8\u304F\u3068\u3053\u308D\u3068\u539F\u7A3F\u7528\u7D19",
+    value: tab,
+    onChange: setTab,
+    items: [['write', React.createElement(React.Fragment, null, React.createElement("i", {
+      className: "bi bi-pencil",
+      "aria-hidden": "true"
+    }), React.createElement("span", null, furi('{書|か}く')))], ['paper', React.createElement(React.Fragment, null, React.createElement("i", {
+      className: "bi bi-grid-3x3",
+      "aria-hidden": "true"
+    }), React.createElement("span", null, furi('{原稿用紙|げんこうようし}')))]],
+    className: "shrink-0 m-1.5 mb-1 kb-hide"
+  }), React.createElement("main", {
+    className: `flex-1 min-h-0 flex ${wide ? 'gap-3 p-3' : ''}`
+  }, React.createElement("section", {
+    "aria-label": "\u4F5C\u6587\u3092\u66F8\u304F\u3068\u3053\u308D",
+    className: `flex flex-col min-h-0 min-w-0 bg-white ${wide ? 'w-[44%] min-w-[350px] max-w-[600px] rounded-2xl border border-slate-300 overflow-hidden' : 'flex-1'}`
+  }, draft.status !== 'draft' && !small && React.createElement("p", {
+    className: `shrink-0 flex items-center gap-2 px-3 py-1.5 text-sm font-bold leading-loose kb-hide ${draft.status === 'submitted' ? 'bg-blue-50 text-blue-900' : draft.status === 'completed' ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-950'}`
+  }, React.createElement(StatusChip, {
+    draft: draft
+  }), React.createElement("span", {
+    className: "min-w-0"
+  }, furi(draft.status === 'submitted' ? '{先生|せんせい}が 見るのを まっています' : draft.status === 'completed' ? 'よく がんばりました！' : '赤ペンを 見て、{直|なお}そう'))), writing && !small && React.createElement("div", {
+    className: "shrink-0 px-3 pt-2 flex flex-wrap gap-2 kb-hide"
+  }, React.createElement("div", {
+    className: "flex-[1_1_200px] min-w-0 flex gap-2"
+  }, React.createElement("input", {
+    ref: titleBox,
+    type: "text",
+    readOnly: locked,
+    value: draft.title,
+    onChange: e => edit({
+      title: e.target.value
+    }),
+    "aria-label": "\u984C\u540D",
+    placeholder: "\u3060\u3044\u3081\u3044",
+    autoComplete: "off",
+    className: "field font-bold text-lg flex-1 min-w-0"
+  }), !wide && !who && React.createElement(Btn, {
+    icon: "bi-person-fill",
+    onClick: () => setWho(true),
+    className: `max-w-[42%] text-sm ${draft.name ? '' : '!border-rose-400 !text-rose-800'}`
+  }, React.createElement("span", {
+    className: "block truncate"
+  }, draft.name || furi('{名前|なまえ}')))), (wide || who) && React.createElement("div", {
+    className: "flex-[1_1_230px] flex gap-2"
+  }, React.createElement("input", {
+    type: "text",
+    readOnly: locked,
+    value: draft.class,
+    onChange: e => edit({
+      class: e.target.value
+    }),
+    "aria-label": "\u5B66\u5E74\u30FB\u7D44",
+    placeholder: "3\u5E741\u7D44",
+    autoComplete: "off",
+    className: "field !w-[40%]"
+  }), React.createElement("input", {
+    ref: nameBox,
+    type: "text",
+    readOnly: locked,
+    value: draft.name,
+    onChange: e => edit({
+      name: e.target.value
+    }),
+    "aria-label": "\u540D\u524D",
+    placeholder: "\u306A\u307E\u3048",
+    autoComplete: "off",
+    className: "field flex-1 min-w-0"
+  }), !wide && React.createElement(Btn, {
+    onClick: () => setWho(false)
+  }, "OK"))), React.createElement("div", {
+    role: "group",
+    "aria-label": "\u66F8\u304F\u3068\u304D\u306E\u9053\u5177",
+    className: "shrink-0 flex gap-1 px-2 py-1.5 border-b border-slate-200"
+  }, (marks.length > 0 || draft.note || draft.stamp) && React.createElement(Tool, {
+    icon: "bi-chat-left-text-fill",
+    text: "{\u5148\u751F|\u305B\u3093\u305B\u3044}\u304B\u3089",
+    badge: cards.filter(m => m.kind !== 'good').length,
+    on: panel === 'marks',
+    onClick: () => choose('marks')
+  }), React.createElement(Tool, {
+    icon: "bi-list-ol",
+    text: "{\u7D44|\u304F}\u307F{\u7ACB|\u305F}\u3066",
+    on: panel === 'plan',
+    onClick: () => choose('plan')
+  }), React.createElement(Tool, {
+    icon: "bi-chat-quote",
+    text: "\u3053\u3068\u3070",
+    on: panel === 'words',
+    onClick: () => choose('words')
+  }), React.createElement(Tool, {
+    icon: "bi-search-heart",
+    text: "\u898B\u306A\u304A\u3059",
+    on: panel === 'check',
+    onClick: () => choose('check')
+  }), React.createElement(Tool, {
+    icon: "bi-volume-up",
+    text: "{\u8AAD|\u3088}\u3080",
+    on: panel === 'read',
+    onClick: () => choose('read')
+  })), panel === 'marks' && React.createElement(Panel, {
+    label: "{\u5148\u751F|\u305B\u3093\u305B\u3044}\u304B\u3089",
+    onClose: () => setPanel(null)
+  }, React.createElement("div", {
+    className: "space-y-2"
+  }, deck.length > 0 && React.createElement(MarkCard, {
+    marks: deck,
+    at: at,
+    onAt: setAt,
+    text: shown.content,
+    onDone: fixMark,
+    onGo: goMark,
+    locked: locked
+  }), !cards.length && React.createElement("p", {
+    className: "px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-300 font-bold text-emerald-900 leading-loose"
+  }, furi(marks.length ? '赤ペンは ぜんぶ 見ました！' : '赤ペンは ありません')))), panel === 'plan' && React.createElement(Panel, {
+    label: "{\u7D44|\u304F}\u307F{\u7ACB|\u305F}\u3066\u30E1\u30E2",
+    onClose: () => setPanel(null)
+  }, React.createElement(PlanPanel, {
+    memo: draft.memo || {
+      a: '',
+      b: '',
+      c: ''
+    },
+    onChange: memo => edit({
+      memo
+    }),
+    onInsert: insert,
+    locked: locked
+  })), panel === 'words' && React.createElement(Panel, {
+    label: "\u3053\u3068\u3070\u3092 \u3055\u304C\u3059",
+    onClose: () => setPanel(null)
+  }, React.createElement(WordPanel, {
+    onInsert: insert,
+    locked: locked
+  })), panel === 'check' && React.createElement(Panel, {
+    label: "{\u81EA\u5206|\u3058\u3076\u3093}\u3067 \u898B\u306A\u304A\u3059",
+    onClose: () => setPanel(null)
+  }, React.createElement(CheckPanel, {
+    draft: shown,
+    hints: hints,
+    state: rules.state,
+    at: at,
+    onAt: setAt,
+    onGo: goMark,
+    band: band,
+    locked: locked,
+    onSkip: m => setSkipped(x => [...x, m.comment + shown.content.slice(m.start, m.end)]),
+    onCheck: (id, on) => edit({
+      checks: on ? [...draft.checks, id] : draft.checks.filter(x => x !== id)
+    })
+  })), panel === 'read' && React.createElement(Panel, {
+    label: "{\u8AAD|\u3088}\u307F\u304B\u3048\u3059",
+    onClose: () => setPanel(null)
+  }, React.createElement(ReadPanel, {
+    content: shown.content,
+    tapped: tapped,
+    rate: settings.voiceRate,
+    onRate: voiceRate => setSettings({
+      ...settings,
+      voiceRate
+    }),
+    onSpot: setSpot
+  })), React.createElement("div", {
+    className: `flex-1 shrink-0 basis-[96px] min-h-0 p-3 pb-0 flex ${writing ? '' : 'hidden'}`
+  }, React.createElement("textarea", {
+    ref: area,
+    readOnly: locked,
+    value: draft.content,
+    "aria-label": "\u4F5C\u6587\u306E\u672C\u6587",
+    placeholder: wide ? 'ここに 書きましょう。右の 原稿用紙に、たて書きで 出ます。' : 'ここに 書きましょう。「原稿用紙」を おすと、たて書きで 見られます。',
+    onChange: e => {
+      sel.current = [e.target.selectionStart, e.target.selectionEnd];
+      setCaret(e.target.selectionStart);
+      write(e.target.value);
+    },
+    onSelect: e => {
+      sel.current = [e.target.selectionStart, e.target.selectionEnd];
+      setCaret(e.target.selectionStart);
+    },
+    onKeyDown: keys,
+    className: `lined-textarea flex-1 min-w-0 size-${settings.textSize}`
+  })), !writing && paperPane, goal > 0 && React.createElement("div", {
+    className: "shrink-0 mx-3 mt-2 h-2 rounded-full bg-slate-200 overflow-hidden",
+    "aria-hidden": "true"
+  }, React.createElement("div", {
+    className: `h-full ${count >= goal ? 'bg-emerald-600' : 'bg-blue-600'}`,
+    style: {
+      width: `${Math.min(100, count / goal * 100)}%`
+    }
+  })), React.createElement("div", {
+    className: "shrink-0 flex items-center gap-1 pl-3 pr-2 min-h-[44px]"
+  }, React.createElement("p", {
+    className: "flex-1 min-w-0 text-sm text-slate-700 leading-snug"
+  }, React.createElement("b", {
+    className: "text-lg text-slate-900"
+  }, count), "\u5B57", goal > 0 ? React.createElement("b", {
+    className: count >= goal ? 'ml-2 text-emerald-800' : 'ml-2 text-blue-900'
+  }, count >= goal ? `めあての ${goal}字を こえました！` : `めあてまで あと ${goal - count}字`) : React.createElement("span", {
+    className: "ml-2"
+  }, size.sheets > 0 && `${size.sheets}まいと `, size.rows, "\u884C")), !small && React.createElement("span", {
+    className: "text-xs text-slate-600 whitespace-nowrap",
+    role: "status"
+  }, s.saved ? React.createElement(React.Fragment, null, React.createElement("i", {
+    className: "bi bi-check-lg",
+    "aria-hidden": "true"
+  }), " \u307B\u305E\u3093\u305A\u307F") : 'ほぞんしています'), React.createElement(Btn, {
+    tone: "ghost",
+    icon: "bi-arrow-counterclockwise",
+    label: "\u3082\u3069\u3059",
+    disabled: locked || !past.current.back.length,
+    onClick: () => step('back', 'fwd'),
+    className: "!px-0 text-lg"
+  }), React.createElement(Btn, {
+    tone: "ghost",
+    icon: "bi-arrow-clockwise",
+    label: "\u3084\u308A\u76F4\u3059",
+    disabled: locked || !past.current.fwd.length,
+    onClick: () => step('fwd', 'back'),
+    className: "!px-0 text-lg"
+  })), React.createElement("div", {
+    className: "shrink-0 flex gap-2 p-2 border-t border-slate-200 bg-slate-50 kb-hide"
+  }, React.createElement(Btn, {
+    icon: "bi-folder2-open",
+    onClick: () => {
+      commit();
+      setOpen('works');
+    }
+  }, furi('{作品|さくひん}')), React.createElement(Menu, {
+    label: "\u307B\u304B\u306E\u64CD\u4F5C",
+    items: more
+  }), draft.status === 'completed' ? React.createElement(Btn, {
+    tone: "good",
+    icon: "bi-files",
+    onClick: () => copy(draft),
+    className: "flex-1"
+  }, furi('コピーして {新|あたら}しく {書|か}く')) : draft.status === 'submitted' ? React.createElement(Btn, {
+    tone: "soft",
+    icon: "bi-arrow-return-left",
+    onClick: takeBack,
+    className: "flex-1"
+  }, furi('{提出|ていしゅつ}を {取|と}り{消|け}す')) : React.createElement(Btn, {
+    tone: "main",
+    icon: "bi-send",
     onClick: submit,
-    disabled: !isReady,
-    className: "w-full py-3.5 bg-blue-500 text-white text-lg font-bold rounded-xl disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-blue-600 hover:shadow-lg transition-all active:scale-95 shadow-sm"
-  }, React.createElement(Rb, {
-    t: "\u63A5\u7D9A",
-    r: "\u305B\u3064\u305E\u304F"
-  }), "\u3059\u308B")));
+    disabled: sending,
+    className: "flex-1 text-lg"
+  }, sending ? 'おくっています…' : furi(draft.returnedAt ? 'もう一度 {提出|ていしゅつ}する' : '{提出|ていしゅつ}する')))), wide && paperPane), React.createElement(ConnectModal, {
+    isOpen: open === 'connect',
+    onClose: () => {
+      setOpen(null);
+      setForSubmit(false);
+      onLinkUsed();
+    },
+    host: host,
+    guest: guest,
+    firstCode: linkCode,
+    forSubmit: forSubmit,
+    onExport: () => {
+      commit();
+      exportWork({
+        ...now.current.draft,
+        status: 'submitted',
+        clientId
+      });
+    }
+  }), React.createElement(WorksModal, {
+    isOpen: open === 'works',
+    onClose: () => setOpen(null),
+    list: list,
+    currentId: draft.id,
+    isNew: isNew,
+    onOpen: openWork,
+    onNew: startNew,
+    onCopy: copy,
+    onExport: exportWork,
+    onTrash: trash,
+    onRestore: d => setList(d.id, {
+      deletedAt: undefined
+    }),
+    onEmpty: emptyTrash,
+    onFiles: takeFiles
+  }), React.createElement(HistoryModal, {
+    isOpen: open === 'history',
+    onClose: () => setOpen(null),
+    items: open === 'history' ? load(HISTORY_KEY, []).filter(x => x.id === draft.id && x.text !== draft.content) : NONE,
+    onPick: x => {
+      remember(draft.content);
+      moveCaret(x.text.length);
+      write(x.text);
+      setOpen(null);
+      toast('{前|まえ}の文に もどしました', 'success', {
+        label: '{取|と}り{消|け}す',
+        run: () => step('back', 'fwd')
+      });
+    }
+  }), React.createElement(StudentSettings, {
+    isOpen: open === 'settings',
+    onClose: () => setOpen(null),
+    settings: settings,
+    onChange: v => setSettings({
+      ...settings,
+      ...v
+    }),
+    byTeacher: !!klass.paper,
+    install: install
+  }), React.createElement(InstallHelp, {
+    install: install
+  }));
 };
 const TeacherAuthModal = ({
   isOpen,
   onClose,
   onSubmit
 }) => {
-  const [password, setPassword] = useState('');
-  const inputRef = useRef(null);
+  const [password, setPassword] = useState(''),
+    [wrong, setWrong] = useState(false);
   useEffect(() => {
     if (isOpen) {
       setPassword('');
-      setTimeout(() => inputRef.current?.focus(), 100);
+      setWrong(false);
     }
   }, [isOpen]);
-  if (!isOpen) return null;
-  return React.createElement("div", {
-    className: "fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 no-print",
-    onMouseDown: onClose
-  }, React.createElement("div", {
-    className: "bg-white rounded-[2rem] shadow-2xl w-full max-w-sm flex flex-col max-h-[95vh] overflow-y-auto transform transition-all animate-modal ring-1 ring-slate-900/5",
-    onMouseDown: e => e.stopPropagation()
-  }, React.createElement("div", {
-    className: "flex justify-end p-2 absolute right-0 top-0"
-  }, React.createElement("button", {
-    onClick: onClose,
-    "aria-label": "\u9589\u3058\u308B",
-    className: "p-2 hover:bg-slate-100/50 rounded-full text-slate-400 transition-all active:scale-90"
-  }, React.createElement("i", {
-    className: "bi bi-x-lg text-[20px]"
-  }))), React.createElement("div", {
-    className: "flex flex-col items-center pt-10 pb-4 px-6 bg-gradient-to-b from-rose-50/50 to-white"
-  }, React.createElement("div", {
-    className: "w-16 h-16 bg-white rounded-full shadow-sm flex items-center justify-center text-rose-500 mb-4 border border-rose-100 ring-4 ring-rose-50/50"
-  }, React.createElement("i", {
-    className: "bi bi-shield-lock text-[32px]"
-  })), React.createElement("h3", {
-    className: "font-bold text-xl text-slate-800 tracking-wide mt-2 pt-4 leading-loose"
-  }, React.createElement(Rb, {
-    t: "\u5148\u751F\u7528",
-    r: "\u305B\u3093\u305B\u3044\u3088\u3046"
-  }), "\u30ED\u30B0\u30A4\u30F3")), React.createElement("div", {
-    className: "p-6 pt-2 text-center"
-  }, React.createElement("p", {
-    className: "text-sm text-slate-500 mb-4 font-bold"
-  }, "\u203B\u8A2D\u5B9A\u753B\u9762\u3067\u6C7A\u3081\u305F\u30D1\u30B9\u30EF\u30FC\u30C9\u3092\u5165\u529B", React.createElement("br", null), "\uFF08\u521D\u671F\u8A2D\u5B9A\u306F\u30D1\u30B9\u30EF\u30FC\u30C9\u306A\u3057\u3067\u5165\u308C\u307E\u3059\uFF09"), React.createElement("input", {
-    ref: inputRef,
+  return React.createElement(Modal, {
+    isOpen: isOpen,
+    onClose: onClose,
+    title: React.createElement(React.Fragment, null, React.createElement("i", {
+      className: "bi bi-shield-lock mr-2 text-rose-700",
+      "aria-hidden": "true"
+    }), "\u5148\u751F\u7528\u306E\u753B\u9762\u3092\u958B\u304F"),
+    maxWidth: "max-w-sm"
+  }, React.createElement("form", {
+    className: "space-y-4",
+    onSubmit: async e => {
+      e.preventDefault();
+      setWrong(!(await onSubmit(password)));
+    }
+  }, React.createElement("label", {
+    className: "block font-bold text-slate-800"
+  }, "\u30D1\u30B9\u30EF\u30FC\u30C9", React.createElement("input", {
+    "data-first": true,
     type: "password",
     value: password,
-    onChange: e => setPassword(e.target.value),
-    onKeyDown: e => e.key === 'Enter' && onSubmit(password),
-    placeholder: "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022",
-    className: "w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-rose-400 focus:ring-2 focus:ring-rose-100 font-bold text-xl text-center tracking-[0.5em] transition-all"
-  }), React.createElement("button", {
-    onClick: () => onSubmit(password),
-    className: "w-full mt-6 py-3.5 rounded-xl bg-gradient-to-r from-rose-500 to-rose-400 text-white font-bold text-lg hover:from-rose-600 hover:to-rose-500 hover:shadow-lg active:scale-95 transition-all shadow-md"
-  }, "\u30ED\u30B0\u30A4\u30F3\u3059\u308B"))));
+    onChange: e => {
+      setPassword(e.target.value);
+      setWrong(false);
+    },
+    autoComplete: "current-password",
+    "aria-invalid": wrong,
+    className: "field mt-1 text-xl"
+  })), wrong && React.createElement("p", {
+    role: "alert",
+    className: "font-bold text-rose-800"
+  }, "\u30D1\u30B9\u30EF\u30FC\u30C9\u304C\u3061\u304C\u3044\u307E\u3059"), React.createElement(Btn, {
+    tone: "red",
+    type: "submit",
+    disabled: !password,
+    className: "w-full"
+  }, "\u958B\u304F")));
 };
-const ToastMessage = ({
-  isVisible,
-  message,
-  type,
-  onClose
+const KINDS = [['fix', 'なおす', 'bi-pencil'], ['ask', '問いかけ', 'bi-question-lg'], ['good', 'よいところ', 'bi-star-fill']];
+const MarkEditor = ({
+  pen,
+  onChange,
+  content,
+  phrases,
+  onKeepPhrase,
+  onSave,
+  onCancel,
+  onDelete,
+  wide
 }) => {
-  useEffect(() => {
-    if (isVisible) {
-      const t = setTimeout(onClose, 3500);
-      return () => clearTimeout(t);
+  const box = useRef(null);
+  const focus = () => {
+    if (box.current && window.matchMedia('(pointer: fine)').matches) box.current.focus({
+      preventScroll: true
+    });
+  };
+  useEffect(focus, [pen.id, pen.start, pen.end, pen.kind]);
+  const own = phrases[pen.kind] || NONE,
+    text = pen.text.trim();
+  const next = p => Math.min(content.length, p + ((content.codePointAt(p) || 0) > 0xffff ? 2 : 1));
+  const back = p => Math.max(0, p - (p > 1 && (content.codePointAt(p - 2) || 0) > 0xffff ? 2 : 1));
+  const whole = () => {
+    const x = sentencesOf(content).find(v => pen.start >= v.start && pen.start < v.end);
+    if (x) onChange({
+      start: x.start,
+      end: Math.max(x.end, pen.end)
+    });
+  };
+  const add = w => {
+    onChange({
+      text: text ? `${text}${/[。！？!?]$/.test(text) ? '' : '。'}${w}` : w
+    });
+    focus();
+  };
+  return React.createElement("form", {
+    "aria-label": "\u8D64\u30DA\u30F3\u3092\u66F8\u304F",
+    className: "space-y-2 p-3 rounded-2xl border-2 border-rose-700 bg-white shadow-lg",
+    onSubmit: e => {
+      e.preventDefault();
+      if (text) onSave();
     }
-  }, [isVisible, message, type, onClose]);
-  if (!isVisible) return null;
-  const bg = type === 'success' ? 'bg-slate-800' : type === 'error' ? 'bg-rose-600' : 'bg-blue-600';
-  const iconColor = type === 'success' ? 'text-emerald-400' : 'text-white';
-  return React.createElement("div", {
-    className: `fixed bottom-10 left-1/2 z-[150] px-4 sm:px-6 pt-4 pb-3 rounded-2xl shadow-2xl text-white font-bold flex items-center gap-2 sm:gap-3 animate-toast ${bg} no-print w-max max-w-[90vw]`
-  }, type === 'error' ? React.createElement("i", {
-    className: `bi bi-exclamation-triangle-fill text-[16px] sm:text-[20px] ${iconColor}`
-  }) : React.createElement("i", {
-    className: `bi bi-check-circle-fill text-[16px] sm:text-[20px] ${iconColor}`
-  }), React.createElement("span", {
-    className: "tracking-wide text-sm sm:text-base truncate"
-  }, message));
-};
-const MiniToast = ({
-  isVisible,
-  message,
-  type,
-  onClose
-}) => {
-  useEffect(() => {
-    if (isVisible) {
-      const t = setTimeout(onClose, 2500);
-      return () => clearTimeout(t);
-    }
-  }, [isVisible, message, type, onClose]);
-  if (!isVisible) return null;
-  return React.createElement("div", {
-    className: `fixed bottom-6 right-6 z-[140] px-4 py-3 bg-white border ${type === 'error' ? 'border-rose-300' : 'border-slate-200'} rounded-xl shadow-lg text-slate-700 font-bold text-xs sm:text-sm flex items-center gap-2 animate-minitoast no-print max-w-[80vw]`
-  }, type === 'error' ? React.createElement("i", {
-    className: "bi bi-x-circle-fill text-rose-500 text-base sm:text-lg"
-  }) : React.createElement("i", {
-    className: "bi bi-cloud-check-fill text-blue-500 text-base sm:text-lg"
-  }), React.createElement("span", {
-    className: "truncate"
-  }, message));
-};
-const LoadingOverlay = ({
-  isVisible,
-  text
-}) => {
-  if (!isVisible) return null;
-  return React.createElement("div", {
-    className: "fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-white/60 backdrop-blur-sm no-print transition-all"
-  }, React.createElement("div", {
-    className: "relative flex flex-col items-center"
-  }, React.createElement("div", {
-    className: "animate-bounce z-10 bg-gradient-to-br from-blue-400 to-blue-500 text-white p-4 rounded-2xl shadow-lg border border-blue-300/50"
+  }, React.createElement(Tabs, {
+    label: "\u8D64\u30DA\u30F3\u306E\u7A2E\u985E",
+    tone: "rose",
+    value: pen.kind,
+    onChange: kind => onChange({
+      kind
+    }),
+    items: KINDS.map(([v, t, icon]) => [v, React.createElement("span", {
+      className: "text-sm whitespace-nowrap"
+    }, React.createElement("i", {
+      className: `bi ${icon} mr-1`,
+      "aria-hidden": "true"
+    }), t), t]),
+    className: "[&>button]:!px-1"
+  }), React.createElement("p", {
+    className: "text-sm text-slate-700 leading-relaxed"
+  }, React.createElement(Snippet, {
+    text: content,
+    start: pen.start,
+    end: pen.end,
+    around: 8
+  })), React.createElement("div", {
+    className: "flex gap-1 text-sm kb-hide",
+    role: "group",
+    "aria-label": "\u3048\u3089\u3093\u3060\u3068\u3053\u308D\u3092\u76F4\u3059"
+  }, React.createElement(Btn, {
+    label: "\u306F\u3058\u3081\u30921\u5B57\u524D\u3078",
+    onClick: () => onChange({
+      start: back(pen.start)
+    }),
+    className: "!px-2"
   }, React.createElement("i", {
-    className: "bi bi-pencil-square text-[40px]"
-  })), React.createElement("div", {
-    className: "w-16 h-3 bg-slate-300/60 rounded-[100%] mt-2 animate-pulse"
-  })), React.createElement("div", {
-    className: "mt-6 font-bold text-slate-700 bg-white/90 px-6 pt-3 pb-2 rounded-2xl shadow-sm border border-slate-100 tracking-wide text-center whitespace-pre-line"
-  }, text || 'しょりちゅう...'));
+    className: "bi bi-chevron-bar-left",
+    "aria-hidden": "true"
+  })), React.createElement(Btn, {
+    label: "\u306F\u3058\u3081\u30921\u5B57\u5F8C\u308D\u3078",
+    disabled: next(pen.start) >= pen.end,
+    onClick: () => onChange({
+      start: next(pen.start)
+    }),
+    className: "!px-2"
+  }, React.createElement("i", {
+    className: "bi bi-chevron-right",
+    "aria-hidden": "true"
+  })), React.createElement(Btn, {
+    onClick: whole,
+    className: "flex-1 !px-1 whitespace-nowrap"
+  }, "\u3053\u306E\u6587\u305C\u3093\u305F\u3044"), React.createElement(Btn, {
+    label: "\u304A\u308F\u308A\u30921\u5B57\u524D\u3078",
+    disabled: back(pen.end) <= pen.start,
+    onClick: () => onChange({
+      end: back(pen.end)
+    }),
+    className: "!px-2"
+  }, React.createElement("i", {
+    className: "bi bi-chevron-left",
+    "aria-hidden": "true"
+  })), React.createElement(Btn, {
+    label: "\u304A\u308F\u308A\u30921\u5B57\u5F8C\u308D\u3078",
+    onClick: () => onChange({
+      end: next(pen.end)
+    }),
+    className: "!px-2"
+  }, React.createElement("i", {
+    className: "bi bi-chevron-bar-right",
+    "aria-hidden": "true"
+  }))), React.createElement("textarea", {
+    ref: box,
+    rows: 2,
+    value: pen.text,
+    onChange: e => onChange({
+      text: e.target.value
+    }),
+    "aria-label": "\u5150\u7AE5\u306B\u898B\u305B\u308B\u30B3\u30E1\u30F3\u30C8",
+    placeholder: pen.kind === 'good' ? '例：ようすが、よく伝わってくるよ！' : pen.kind === 'ask' ? '例：そのとき、どんな気持ちだった？' : '例：漢字で書けるかな？',
+    onKeyDown: e => {
+      if (e.nativeEvent.isComposing) return;
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && text) {
+        e.preventDefault();
+        onSave();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }
+    },
+    className: "field leading-relaxed resize-y"
+  }), React.createElement("details", {
+    className: "group kb-hide",
+    open: wide && !pen.id
+  }, React.createElement("summary", {
+    className: "min-h-[44px] flex items-center gap-1 cursor-pointer text-sm font-bold text-slate-700"
+  }, React.createElement("i", {
+    className: "bi bi-chevron-right transition-transform group-open:rotate-90",
+    "aria-hidden": "true"
+  }), "\u3044\u3064\u3082\u306E\u8A00\u8449\u304B\u3089\u9078\u3076"), React.createElement("div", {
+    className: "flex flex-wrap gap-1.5 max-h-[9.5rem] overflow-y-auto"
+  }, [...own, ...PHRASES[pen.kind]].map(w => React.createElement(Btn, {
+    key: w,
+    onClick: () => add(w),
+    className: "!px-2.5 !font-medium text-sm !text-left"
+  }, w))), text && !own.includes(text) && !PHRASES[pen.kind].includes(text) && React.createElement(Btn, {
+    tone: "ghost",
+    icon: "bi-star",
+    onClick: () => onKeepPhrase(pen.kind, text),
+    className: "text-sm"
+  }, "\u300C", text.slice(0, 12), text.length > 12 ? '…' : '', "\u300D\u3092\u3044\u3064\u3082\u306E\u8A00\u8449\u306B\u52A0\u3048\u308B")), React.createElement("div", {
+    className: "flex gap-2"
+  }, pen.id && React.createElement(Btn, {
+    tone: "danger",
+    icon: "bi-trash3",
+    label: "\u3053\u306E\u8D64\u30DA\u30F3\u3092\u6D88\u3059",
+    onClick: onDelete
+  }), React.createElement(Btn, {
+    onClick: onCancel,
+    className: "flex-1"
+  }, "\u3084\u3081\u308B"), React.createElement(Btn, {
+    tone: "red",
+    type: "submit",
+    disabled: !text,
+    className: "flex-[2]"
+  }, pen.id ? '直す' : '入れる')));
 };
-const PrintGenkoView = ({
+const MarksPanel = ({
   draft,
-  settings
+  marks,
+  on,
+  onPickMark,
+  onEdit,
+  onNote,
+  onStamp,
+  onGive,
+  editor,
+  sent,
+  className = ''
 }) => {
-  if (!draft) return null;
-  const lines = parseGenkoPaper(draft.title, draft.class, draft.name, draft.content, settings);
-  const {
-    charsPerLine
-  } = settings;
-  const linesPerPage = charsPerLine === 20 ? 20 : 16;
-  const halfLines = linesPerPage / 2;
-  const pageCount = Math.ceil(lines.length / linesPerPage) || 1;
-  const fontSize = charsPerLine === 20 ? '16pt' : '20pt';
-  const pages = Array.from({
-    length: pageCount
-  }, (_, i) => lines.slice(i * linesPerPage, (i + 1) * linesPerPage));
-  const shortTitle = (draft.title || '無題').substring(0, 10);
-  return React.createElement("div", {
-    className: "print-only font-genko"
-  }, pages.map((pageLines, pIndex) => {
-    const rightGrid = pageLines.slice(0, halfLines);
-    const leftGrid = pageLines.slice(halfLines, linesPerPage);
-    while (rightGrid.length < halfLines) rightGrid.push(Array(charsPerLine).fill({
-      c: '',
-      idx: null
-    }));
-    while (leftGrid.length < halfLines) leftGrid.push(Array(charsPerLine).fill({
-      c: '',
-      idx: null
-    }));
-    return React.createElement("div", {
-      key: pIndex,
-      className: "print-page"
-    }, React.createElement("div", {
-      className: "print-layout-grid"
-    }, React.createElement("div", {
-      className: "print-half-grid left-side"
-    }, leftGrid.map((line, lIdx) => React.createElement("div", {
-      key: lIdx,
-      className: "print-line"
-    }, line.slice(0, charsPerLine).map((cell, cIdx) => React.createElement("div", {
-      key: cIdx,
-      className: "print-cell",
-      style: {
-        fontSize
-      }
-    }, cell.c, cIdx === charsPerLine - 1 && line.length > charsPerLine && React.createElement("div", {
-      className: "hanging-chars-print"
-    }, line.slice(charsPerLine).map(d => d.c).join(''))))))), React.createElement("div", {
-      className: "print-gyobi-area"
-    }, React.createElement("div", {
-      className: "gyobi-content"
-    }, React.createElement("div", {
-      className: "gyobi-mark"
-    }), React.createElement("div", {
-      className: "font-bold tracking-widest"
-    }, shortTitle), React.createElement("div", {
-      className: "text-[0.8em] mt-[5mm]"
-    }, pIndex + 1))), React.createElement("div", {
-      className: "print-half-grid right-side"
-    }, rightGrid.map((line, lIdx) => React.createElement("div", {
-      key: lIdx,
-      className: "print-line"
-    }, line.slice(0, charsPerLine).map((cell, cIdx) => React.createElement("div", {
-      key: cIdx,
-      className: "print-cell",
-      style: {
-        fontSize
-      }
-    }, cell.c, cIdx === charsPerLine - 1 && line.length > charsPerLine && React.createElement("div", {
-      className: "hanging-chars-print"
-    }, line.slice(charsPerLine).map(d => d.c).join('')))))))));
-  }));
-};
-const usePeerCommunication = (updateTeacherDb, setSyncStatus, showToast, clientId, onSyncRequest, onReceiveReturn) => {
-  const [peerId, setPeerId] = useState('');
-  const [roomCode, setRoomCode] = useState('');
-  const [connections, setConnections] = useState([]);
-  const [hostConn, setHostConn] = useState(null);
-  const cbRef = useRef({});
-  cbRef.current = {
-    updateTeacherDb,
-    setSyncStatus,
-    showToast,
-    onSyncRequest,
-    onReceiveReturn
+  const [note, setNote] = useState(draft.note),
+    [more, setMore] = useState(false);
+  const timer = useRef(0),
+    text = useRef(draft.note),
+    saveNote = useRef(onNote);
+  saveNote.current = onNote;
+  const flush = () => {
+    clearTimeout(timer.current);
+    if (text.current !== draft.note) saveNote.current(text.current);
   };
-  const peerRef = useRef(null);
+  useEffect(() => {
+    setNote(draft.note);
+    text.current = draft.note;
+  }, [draft.note]);
   useEffect(() => () => {
-    if (peerRef.current) peerRef.current.destroy();
+    clearTimeout(timer.current);
+    saveNote.current(text.current);
   }, []);
-  const destroyPeer = () => {
-    if (peerRef.current) {
-      try {
-        peerRef.current.destroy();
-      } catch (e) {}
-      peerRef.current = null;
-    }
-    setPeerId('');
-    setRoomCode('');
-    setConnections([]);
-    setHostConn(null);
+  const typeNote = v => {
+    setNote(v);
+    text.current = v;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => saveNote.current(v), 800);
   };
-  const attachHostHandlers = newPeer => {
-    newPeer.on('connection', conn => {
-      conn.on('open', () => {
-        setConnections(prev => prev.find(c => c.peer === conn.peer) ? prev : [...prev, conn]);
-      });
-      conn.on('data', data => {
-        const parsed = typeof data === 'string' ? safeParse(data, null) : data;
-        if (!parsed || typeof parsed !== 'object') return;
-        if (parsed.type === 'submission') {
-          cbRef.current.updateTeacherDb(normalizeDraft(parsed.data));
-        } else if (parsed.type === 'sync_request') {
-          const info = parsed.draftsInfo && typeof parsed.draftsInfo === 'object' ? parsed.draftsInfo : {};
-          if (cbRef.current.onSyncRequest) cbRef.current.onSyncRequest(parsed.clientId, info, conn);
-        }
-      });
-      conn.on('close', () => {
-        setConnections(prev => prev.filter(c => c.peer !== conn.peer));
-      });
-      conn.on('error', () => {
-        setConnections(prev => prev.filter(c => c.peer !== conn.peer));
-      });
+  const list = useRef(null);
+  useEffect(() => {
+    const el = on && list.current && list.current.querySelector('[aria-current="true"]');
+    if (el) el.scrollIntoView({
+      block: 'nearest'
     });
-  };
-  const createRoom = useCallback((attempt = 0) => {
-    destroyPeer();
-    const code = generateRoomCode();
-    const newPeer = new Peer(peerIdForRoomCode(code));
-    newPeer.on('open', actualId => {
-      setPeerId(actualId);
-      setRoomCode(code);
-      cbRef.current.setSyncStatus('connected');
-    });
-    newPeer.on('error', err => {
-      if (err.type === 'unavailable-id') {
-        if (attempt < 5) {
-          createRoomRef.current(attempt + 1);
-          return;
-        }
-        cbRef.current.showToast('通信ルームを作成できませんでした。もう一度お試しください。', 'error');
-      } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') {
-        cbRef.current.showToast('通信サーバーに接続できませんでした。ネットワークを確認してください。', 'error');
-      } else {
-        return;
-      }
-      setPeerId('');
-      setRoomCode('');
-      cbRef.current.setSyncStatus('offline');
-    });
-    attachHostHandlers(newPeer);
-    peerRef.current = newPeer;
-  }, []);
-  const createRoomRef = useRef(createRoom);
-  createRoomRef.current = createRoom;
-  const connectToHost = useCallback((code, currentDraftsInfo) => {
-    destroyPeer();
-    setSyncStatus('connecting');
-    const newPeer = new Peer();
-    newPeer.on('open', id => {
-      setPeerId(id);
-      const hostId = peerIdForRoomCode(code);
-      const conn = newPeer.connect(hostId, {
-        reliable: true
-      });
-      conn.on('open', () => {
-        setHostConn(conn);
-        cbRef.current.setSyncStatus('connected');
-        conn.send({
-          type: 'sync_request',
-          clientId: clientId,
-          draftsInfo: currentDraftsInfo
-        });
-      });
-      conn.on('data', data => {
-        const parsed = typeof data === 'string' ? safeParse(data, null) : data;
-        if (!parsed || typeof parsed !== 'object') return;
-        if (parsed.type === 'return' && cbRef.current.onReceiveReturn) {
-          cbRef.current.onReceiveReturn(normalizeDraft(parsed.data));
-        }
-      });
-      conn.on('close', () => {
-        setHostConn(null);
-        cbRef.current.setSyncStatus('offline');
-      });
-    });
-    newPeer.on('error', err => {
-      cbRef.current.setSyncStatus('offline');
-      if (err.type === 'peer-unavailable') {
-        cbRef.current.showToast('せんせいが みつかりません。あいことばを かくにん してください。', 'error');
-      } else {
-        cbRef.current.showToast('せつぞくエラーが はっせい しました。', 'error');
-      }
-    });
-    peerRef.current = newPeer;
-  }, [clientId]);
-  const sendToHost = useCallback(data => {
-    if (!hostConn || !hostConn.open) return false;
-    const payload = {
-      ...data
-    };
-    if (payload.data) payload.data = {
-      ...payload.data,
-      peerId,
-      clientId
-    };
-    try {
-      hostConn.send(payload);
-    } catch (e) {
-      return false;
-    }
-    return true;
-  }, [hostConn, peerId, clientId]);
-  const sendToClient = useCallback((clientPeerId, data) => {
-    const conn = connections.find(c => c.peer === clientPeerId);
-    if (!conn || !conn.open) return false;
-    try {
-      conn.send(data);
-    } catch (e) {
-      return false;
-    }
-    return true;
-  }, [connections]);
-  return {
-    peerId,
-    roomCode,
-    connections,
-    hostConn,
-    createRoom,
-    connectToHost,
-    sendToHost,
-    sendToClient
-  };
+  }, [on]);
+  return React.createElement("section", {
+    "aria-label": "\u8D64\u30DA\u30F3",
+    className: `flex flex-col min-h-0 bg-white ${className}`
+  }, React.createElement("div", {
+    ref: list,
+    className: "flex-1 min-h-0 overflow-y-auto p-3 space-y-3"
+  }, editor || React.createElement("p", {
+    className: "p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-950 leading-relaxed"
+  }, React.createElement("i", {
+    className: "bi bi-hand-index mr-1",
+    "aria-hidden": "true"
+  }), "\u539F\u7A3F\u7528\u7D19\u306E\u5B57\u3092\u3001\u30DE\u30A6\u30B9\u3084\u6307\u3067\u306A\u305E\u308B\u3068\u3001\u8D64\u30DA\u30F3\u3092\u5165\u308C\u3089\u308C\u307E\u3059\u3002"), marks.length > 0 && React.createElement("ol", {
+    className: "space-y-1.5"
+  }, marks.map(m => React.createElement("li", {
+    key: m.id,
+    "aria-current": m.id === on,
+    className: `flex rounded-xl border ${m.id === on ? 'border-rose-700 bg-rose-50' : 'border-slate-300'}`
+  }, React.createElement("button", {
+    type: "button",
+    onClick: () => onPickMark(m),
+    className: "flex-1 min-w-0 flex gap-2 p-2 text-left rounded-xl hover:bg-slate-50"
+  }, React.createElement("b", {
+    className: `no-badge mt-0.5 bg-${m.status === 'resolved' ? 'done' : m.kind}`
+  }, m.no), React.createElement("span", {
+    className: "min-w-0 flex-1"
+  }, React.createElement("span", {
+    className: "block text-sm text-slate-600 truncate"
+  }, "\u300C", draft.content.slice(m.start, m.end).replace(/\n/g, ' '), "\u300D", m.status === 'resolved' && React.createElement("b", {
+    className: "ml-1 text-emerald-800"
+  }, "\u306A\u304A\u3057\u305F")), React.createElement("span", {
+    className: "block text-slate-900 leading-relaxed whitespace-pre-line"
+  }, cleanComment(m.comment)))), React.createElement(Btn, {
+    tone: "ghost",
+    icon: "bi-pencil",
+    label: `${m.no}番の赤ペンを直す`,
+    onClick: () => onEdit(m)
+  }))))), !editor && React.createElement("div", {
+    className: "shrink-0 border-t border-slate-300 bg-slate-50 p-3 space-y-2"
+  }, React.createElement("div", {
+    className: "flex items-end gap-2"
+  }, React.createElement("label", {
+    className: "flex-1 min-w-0 text-sm font-bold text-slate-800"
+  }, "\u3072\u3068\u3053\u3068", React.createElement("textarea", {
+    rows: 2,
+    value: note,
+    onChange: e => typeNote(e.target.value),
+    onBlur: flush,
+    placeholder: "\u4F5C\u54C1\u305C\u3093\u305F\u3044\u3078\u306E\u8A00\u8449\uFF08\u8FD4\u3059\u3068\u3001\u5150\u7AE5\u306B\u898B\u3048\u307E\u3059\uFF09",
+    className: "field mt-1 leading-relaxed resize-y !font-normal block"
+  })), React.createElement(Btn, {
+    "aria-expanded": more,
+    label: "\u3072\u3068\u3053\u3068\u306E\u4F8B\u3092\u51FA\u3059",
+    icon: "bi-chat-quote",
+    onClick: () => setMore(v => !v)
+  })), more && React.createElement("div", {
+    className: "flex flex-wrap gap-1.5 max-h-28 overflow-y-auto"
+  }, NOTES.map(w => React.createElement(Btn, {
+    key: w,
+    onClick: () => {
+      typeNote(note.trim() ? `${note.trim()}\n${w}` : w);
+      setMore(false);
+    },
+    className: "!px-2.5 !font-medium text-sm !text-left"
+  }, w))), React.createElement("div", {
+    className: "flex items-center gap-1",
+    role: "group",
+    "aria-label": "\u30B9\u30BF\u30F3\u30D7"
+  }, STAMPS.map(id => React.createElement("button", {
+    key: id,
+    type: "button",
+    "aria-pressed": draft.stamp === id,
+    "aria-label": `スタンプ「${STAMP_NAMES[id]}」${draft.stamp === id ? 'をはずす' : 'をおす'}`,
+    title: STAMP_NAMES[id],
+    onClick: () => onStamp(draft.stamp === id ? '' : id),
+    className: `flex-1 h-[52px] flex items-center justify-center rounded-xl border-2 ${draft.stamp === id ? 'border-rose-700 bg-rose-50' : 'border-transparent hover:bg-white'}`
+  }, React.createElement(Stamp, {
+    id: id,
+    size: 44
+  })))), sent && React.createElement("p", {
+    className: "text-sm text-slate-700 leading-snug",
+    role: "status"
+  }, sent), React.createElement("div", {
+    className: "flex gap-2"
+  }, React.createElement(Btn, {
+    tone: "danger",
+    icon: "bi-arrow-return-left",
+    onClick: () => {
+      flush();
+      onGive('rework');
+    },
+    className: "flex-1 !px-2 whitespace-nowrap"
+  }, "\u518D\u63D0\u51FA\u3067\u8FD4\u3059"), React.createElement(Btn, {
+    tone: "good",
+    icon: "bi-check-lg",
+    onClick: () => {
+      flush();
+      onGive('completed');
+    },
+    className: "flex-1 !px-2 whitespace-nowrap"
+  }, "\u5B8C\u4E86\u306B\u3059\u308B"))));
 };
-const StudentView = ({
+const ShowBoard = ({
   draft,
   settings,
-  updateDraft,
-  onSave,
-  onNew,
-  onPrint,
-  showToast,
-  setSyncStatus,
-  setLoadModalOpen
+  marks,
+  onClose,
+  onMove,
+  hasPrev,
+  hasNext
 }) => {
-  const [selectedCor, setSelectedCor] = useState(null);
-  const [isDuplicateConfirmOpen, setIsDuplicateConfirmOpen] = useState(false);
-  const [scrollRatio, setScrollRatio] = useState(0);
-  const [localDraft, setLocalDraft] = useState(draft);
+  const [name, setName] = useState(false),
+    [red, setRed] = useState(false),
+    root = useRef(null),
+    small = !useMedia('(min-width: 640px)');
   useEffect(() => {
-    setLocalDraft(draft);
-  }, [draft.id, draft.status, draft.correction]);
-  const isCompleted = localDraft.status === 'completed';
-  const isSubmitted = localDraft.status === 'submitted';
-  const isLocked = isCompleted || isSubmitted;
-  const parsedCorrections = parseCorrectionData(localDraft.correction, localDraft.content);
-  const hasDiff = parsedCorrections.baseText && parsedCorrections.baseText !== localDraft.content;
+    if (root.current) root.current.focus();
+  }, []);
   useEffect(() => {
-    if (isLocked) return;
-    if (localDraft.content === draft.content && localDraft.title === draft.title && localDraft.name === draft.name && localDraft.class === draft.class) return;
-    setSyncStatus('saving');
-    const timer = setTimeout(() => {
-      updateDraft(localDraft);
-      onSave(false, true, localDraft);
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [localDraft.content, localDraft.title, localDraft.class, localDraft.name]);
-  const handleEditorScroll = e => {
-    const el = e.target;
-    const maxScroll = el.scrollHeight - el.clientHeight;
-    if (maxScroll > 0) setScrollRatio(el.scrollTop / maxScroll);
-  };
-  const executeDuplicate = () => {
-    const newDraft = {
-      id: uuid(),
-      title: localDraft.title,
-      class: localDraft.class,
-      name: localDraft.name,
-      content: localDraft.content,
-      status: 'draft',
-      correction: ''
+    const k = e => {
+      if (e.key === 'Escape') onClose();else if (e.key === 'ArrowRight' && hasPrev) onMove(-1);else if (e.key === 'ArrowLeft' && hasNext) onMove(1);
     };
-    updateDraft(newDraft);
-    setLocalDraft(newDraft);
-    onSave(false, true, newDraft);
-    setIsDuplicateConfirmOpen(false);
-    showToast('コピーしました！あたらしく かきはじめられます。', 'success');
-  };
-  const handleResolveCorrection = () => {
-    if (!selectedCor) return;
-    let currentParsed = parseCorrectionData(localDraft.correction, localDraft.content);
-    const newItems = currentParsed.items.map(c => c.id === selectedCor.id ? {
-      ...c,
-      status: 'resolved'
-    } : c);
-    const updatedDraft = {
-      ...localDraft,
-      correction: JSON.stringify({
-        baseText: localDraft.content,
-        items: newItems
-      })
-    };
-    setLocalDraft(updatedDraft);
-    updateDraft(updatedDraft);
-    onSave(false, false, updatedDraft);
-    setSelectedCor(null);
-    showToast('しゅうせい かんりょうに しました', 'success');
-  };
-  const adjustedCorrections = useMemo(() => {
-    const parsed = parseCorrectionData(draft.correction, draft.content);
-    return getAdjustedCorrections(parsed.baseText, draft.content, parsed.items);
-  }, [draft.correction, draft.content]);
-  const handleExportFile = () => {
-    const dataStr = JSON.stringify(localDraft, null, 2);
-    const blob = new Blob([dataStr], {
-      type: 'application/json'
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${localDraft.name || '無題'}_${localDraft.title || '作文'}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('バックアップファイルを ほぞん しました', 'success');
-  };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose, onMove, hasPrev, hasNext]);
   return React.createElement("div", {
-    className: "flex-1 flex flex-col lg:flex-row gap-2 lg:gap-4 p-2 lg:p-4 min-h-0 bg-slate-50 overflow-y-auto lg:overflow-hidden pb-12 lg:pb-4"
+    ref: root,
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-label": "\u4F5C\u54C1\u3092\u5927\u304D\u304F\u6620\u3059",
+    tabIndex: -1,
+    className: "fixed inset-0 z-[90] bg-white flex flex-col no-print outline-none"
   }, React.createElement("div", {
-    className: "contents lg:flex lg:flex-col lg:w-1/3 lg:min-w-[320px] lg:max-w-[450px] lg:bg-white lg:rounded-2xl lg:shadow-sm lg:border lg:border-slate-200 lg:overflow-hidden lg:ring-1 lg:ring-slate-900/5 lg:h-full"
-  }, React.createElement("div", {
-    className: "order-1 lg:order-none flex-1 overflow-visible lg:overflow-auto p-4 flex flex-col bg-white rounded-2xl shadow-sm border border-slate-200 ring-1 ring-slate-900/5 lg:bg-transparent lg:rounded-none lg:shadow-none lg:border-none lg:ring-0 shrink-0 lg:shrink min-h-[300px] lg:min-h-0"
-  }, React.createElement("div", {
-    className: "flex justify-between items-center mb-2 sm:mb-3 shrink-0"
-  }, React.createElement("div", {
-    className: "flex items-center gap-2 sm:gap-3"
-  }, React.createElement("span", {
-    className: "text-xs sm:text-sm font-bold text-slate-500 pt-1 leading-normal"
-  }, React.createElement(Rb, {
-    t: "\u57FA\u672C\u60C5\u5831",
-    r: "\u304D\u307B\u3093\u3058\u3087\u3046\u307B\u3046"
-  })), isLocked && React.createElement("span", {
-    className: `px-2 py-0.5 sm:px-2.5 sm:py-1 rounded text-[10px] sm:text-xs font-bold shadow-sm flex items-center gap-1 mt-1 ${isCompleted ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-blue-100 text-blue-700 border border-blue-200'}`
-  }, React.createElement("i", {
-    className: "bi bi-lock-fill -mt-0.5"
-  }), " ", React.createElement("span", {
-    className: "leading-relaxed"
-  }, isCompleted ? React.createElement(React.Fragment, null, React.createElement(Rb, {
-    t: "\u5B8C\u4E86",
-    r: "\u304B\u3093\u308A\u3087\u3046"
-  }), "\u306E\u305F\u3081", React.createElement(Rb, {
-    t: "\u7DE8\u96C6\u4E0D\u53EF",
-    r: "\u3078\u3093\u3057\u3085\u3046\u3075\u304B"
-  })) : React.createElement(React.Fragment, null, React.createElement(Rb, {
-    t: "\u63D0\u51FA\u6E08",
-    r: "\u3066\u3044\u3057\u3085\u3064\u305A\u307F"
-  }), "\u306E\u305F\u3081", React.createElement(Rb, {
-    t: "\u7DE8\u96C6\u4E0D\u53EF",
-    r: "\u3078\u3093\u3057\u3085\u3046\u3075\u304B"
-  })))), !isLocked && hasDiff && React.createElement("span", {
-    className: "px-2 py-0.5 sm:px-2.5 sm:py-1 rounded text-[10px] sm:text-xs font-bold bg-blue-50 text-blue-700 shadow-sm border border-blue-200 flex items-center gap-1 mt-1"
-  }, React.createElement("i", {
-    className: "bi bi-info-circle -mt-0.5"
-  }), " ", React.createElement("span", {
-    className: "leading-relaxed"
-  }, React.createElement(Rb, {
-    t: "\u524D\u56DE",
-    r: "\u305C\u3093\u304B\u3044"
-  }), "\u304B\u3089\u306E", React.createElement(Rb, {
-    t: "\u5909\u66F4",
-    r: "\u3078\u3093\u3053\u3046"
-  }), "\u3042\u308A"))), React.createElement("span", {
-    className: `pt-1 pb-0.5 px-2 sm:px-3 rounded-full text-[10px] sm:text-xs font-bold text-white shadow-sm leading-normal ${localDraft.status === 'submitted' ? 'bg-blue-500' : localDraft.status === 'completed' ? 'bg-emerald-500' : localDraft.status === 'rework' ? 'bg-amber-500' : 'bg-slate-400'}`
-  }, localDraft.status === 'submitted' ? React.createElement(Rb, {
-    t: "\u63D0\u51FA\u6E08",
-    r: "\u3066\u3044\u3057\u3085\u3064\u305A\u307F"
-  }) : localDraft.status === 'completed' ? React.createElement(Rb, {
-    t: "\u5B8C\u4E86",
-    r: "\u304B\u3093\u308A\u3087\u3046"
-  }) : localDraft.status === 'rework' ? React.createElement(Rb, {
-    t: "\u518D\u63D0\u51FA",
-    r: "\u3055\u3044\u3066\u3044\u3057\u3085\u3064"
-  }) : React.createElement(React.Fragment, null, React.createElement(Rb, {
-    t: "\u4E0B\u66F8",
-    r: "\u3057\u305F\u304C"
-  }), "\u304D"))), React.createElement("input", {
-    type: "text",
-    readOnly: isLocked,
-    placeholder: "\u984C\u540D",
-    value: localDraft.title,
-    onChange: e => setLocalDraft(prev => ({
-      ...prev,
-      title: e.target.value
-    })),
-    className: `shrink-0 w-full px-3 py-2 mb-2 border border-slate-200 rounded-xl outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 font-bold text-base sm:text-lg transition-all ${isLocked ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-slate-50/50 hover:bg-slate-50 focus:bg-white text-slate-800'}`
-  }), React.createElement("div", {
-    className: "flex gap-2 mb-2 shrink-0"
-  }, React.createElement("input", {
-    type: "text",
-    readOnly: isLocked,
-    placeholder: "\u5B66\u5E74\u30FB\u30AF\u30E9\u30B9",
-    value: localDraft.class,
-    onChange: e => setLocalDraft(prev => ({
-      ...prev,
-      class: e.target.value
-    })),
-    className: `w-1/3 px-3 py-1.5 border border-slate-200 rounded-xl outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all text-sm sm:text-base ${isLocked ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-slate-50/50 hover:bg-slate-50 focus:bg-white text-slate-800'}`
-  }), React.createElement("input", {
-    type: "text",
-    readOnly: isLocked,
-    placeholder: "\u540D\u524D",
-    value: localDraft.name,
-    onChange: e => setLocalDraft(prev => ({
-      ...prev,
-      name: e.target.value
-    })),
-    className: `flex-1 px-3 py-1.5 border border-slate-200 rounded-xl outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all text-sm sm:text-base ${isLocked ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-slate-50/50 hover:bg-slate-50 focus:bg-white text-slate-800'}`
-  })), React.createElement("textarea", {
-    onScroll: handleEditorScroll,
-    readOnly: isLocked,
-    placeholder: "\u3053\u3053\u306B\u4F5C\u6587\u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044...",
-    value: localDraft.content,
-    onChange: e => setLocalDraft(prev => ({
-      ...prev,
-      content: e.target.value
-    })),
-    className: `flex-1 min-h-[100px] sm:min-h-[120px] w-full border border-slate-200 rounded-xl outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 resize-none mb-1 shadow-inner transition-all hide-scrollbar lined-textarea ${isLocked ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-blue-50/20 hover:bg-blue-50/40 focus:bg-white text-slate-800'}`
-  }), React.createElement("div", {
-    className: "text-right text-xs sm:text-sm text-slate-500 font-bold pt-1 leading-normal shrink-0"
-  }, (localDraft.content || '').replace(/\n/g, '').length, " ", React.createElement(Rb, {
-    t: "\u6587\u5B57",
-    r: "\u3082\u3058"
-  }))), React.createElement("div", {
-    className: "order-3 lg:order-none p-3 bg-slate-50 grid grid-cols-2 gap-2 shrink-0 rounded-2xl shadow-sm border border-slate-200 ring-1 ring-slate-900/5 lg:rounded-none lg:shadow-none lg:border-x-0 lg:border-b-0 lg:border-t lg:border-slate-100 lg:ring-0"
-  }, React.createElement("button", {
-    onClick: onNew,
-    className: "flex items-center justify-center gap-1 sm:gap-2 pt-3 pb-2 border border-slate-200 rounded-xl bg-white hover:bg-slate-50 font-bold text-slate-700 transition-all active:scale-95 leading-normal shadow-sm text-sm"
-  }, React.createElement("i", {
-    className: "bi bi-plus-lg text-[16px]"
-  }), " ", React.createElement("span", null, React.createElement(Rb, {
-    t: "\u65B0\u898F",
-    r: "\u3057\u3093\u304D"
-  }))), React.createElement("button", {
-    onClick: () => setLoadModalOpen(true),
-    className: "flex items-center justify-center gap-1 sm:gap-2 pt-3 pb-2 border border-blue-200 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold transition-all active:scale-95 leading-normal shadow-sm text-sm"
-  }, React.createElement("i", {
-    className: "bi bi-folder2-open text-[16px]"
-  }), " ", React.createElement("span", null, React.createElement(Rb, {
-    t: "\u958B",
-    r: "\u3072\u3089"
-  }), "\u304F")), isCompleted ? React.createElement("button", {
-    onClick: () => setIsDuplicateConfirmOpen(true),
-    className: "col-span-2 flex items-center justify-center gap-1 sm:gap-2 pt-3 pb-2 bg-emerald-500 text-white rounded-xl font-bold hover:bg-emerald-600 hover:shadow-lg transition-all active:scale-95 shadow-md leading-normal text-sm"
-  }, React.createElement("i", {
-    className: "bi bi-files text-[16px]"
-  }), " ", React.createElement("span", null, "\u30B3\u30D4\u30FC\u3057\u3066", React.createElement(Rb, {
-    t: "\u65B0",
-    r: "\u3042\u305F\u3089"
-  }), "\u3057\u304F", React.createElement(Rb, {
-    t: "\u66F8",
-    r: "\u304B"
-  }), "\u304F")) : isSubmitted ? React.createElement("button", {
-    disabled: true,
-    className: "col-span-2 flex items-center justify-center gap-1 sm:gap-2 pt-3 pb-2 bg-slate-300 text-white rounded-xl font-bold leading-normal cursor-not-allowed text-sm"
-  }, React.createElement("i", {
-    className: "bi bi-send-check text-[16px]"
-  }), " ", React.createElement("span", null, React.createElement(Rb, {
-    t: "\u63D0\u51FA\u6E08",
-    r: "\u3066\u3044\u3057\u3085\u3064\u305A\u307F"
-  }), "\uFF08", React.createElement(Rb, {
-    t: "\u5148\u751F",
-    r: "\u305B\u3093\u305B\u3044"
-  }), "\u306E", React.createElement(Rb, {
-    t: "\u78BA\u8A8D\u5F85",
-    r: "\u304B\u304F\u306B\u3093\u307E"
-  }), "\u3061\uFF09")) : React.createElement(React.Fragment, null, React.createElement("div", {
-    className: "flex gap-1 col-span-1"
-  }, React.createElement("button", {
-    onClick: () => onSave(false, false, localDraft),
-    className: "flex-1 flex items-center justify-center gap-1 sm:gap-2 pt-3 pb-2 bg-slate-800 text-white rounded-xl font-bold hover:bg-slate-700 hover:shadow-lg transition-all active:scale-95 shadow-md leading-normal text-sm"
-  }, React.createElement("i", {
-    className: "bi bi-floppy text-[16px]"
-  }), " ", React.createElement("span", null, React.createElement(Rb, {
-    t: "\u4FDD\u5B58",
-    r: "\u307B\u305E\u3093"
-  }))), React.createElement("button", {
-    onClick: handleExportFile,
-    className: "px-2 sm:px-3 pt-3 pb-2 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-100 transition-all active:scale-95 shadow-sm",
-    title: "\u30D5\u30A1\u30A4\u30EB\u306B\u66F8\u304D\u51FA\u3059",
-    "aria-label": "\u30D5\u30A1\u30A4\u30EB\u306B\u66F8\u304D\u51FA\u3059"
-  }, React.createElement("i", {
-    className: "bi bi-download"
-  }))), React.createElement("button", {
-    onClick: async () => {
-      const confirmResult = await Swal.fire({
-        title: 'ていしゅつ しますか？',
-        text: 'せんせいに そうしん します。かくにん されるまで なおせなくなります。',
-        icon: 'question',
-        showCancelButton: true,
-        confirmButtonColor: '#2563eb',
-        cancelButtonColor: '#94a3b8',
-        confirmButtonText: 'はい、ていしゅつします',
-        cancelButtonText: 'キャンセル'
-      });
-      if (confirmResult.isConfirmed) onSave(true, false, localDraft);
-    },
-    className: "flex items-center justify-center gap-1 sm:gap-2 pt-3 pb-2 bg-gradient-to-r from-blue-500 to-blue-400 text-white rounded-xl font-bold hover:from-blue-600 hover:to-blue-500 hover:shadow-lg transition-all active:scale-95 shadow-md leading-normal text-sm"
-  }, React.createElement("i", {
-    className: "bi bi-send text-[16px]"
-  }), " ", React.createElement("span", null, React.createElement(Rb, {
-    t: "\u63D0\u51FA",
-    r: "\u3066\u3044\u3057\u3085\u3064"
-  })))))), React.createElement("div", {
-    className: "order-2 lg:order-none w-full lg:flex-1 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col overflow-hidden relative min-w-0 ring-1 ring-slate-900/5 h-[50vh] lg:h-full shrink-0 lg:shrink"
-  }, React.createElement("div", {
-    className: "absolute top-2 right-2 sm:top-4 sm:right-4 z-20"
-  }, React.createElement("button", {
-    onClick: onPrint,
-    "aria-label": "\u5370\u5237\u3059\u308B",
-    title: "\u5370\u5237\u3059\u308B",
-    className: "px-2 pt-2 pb-1 sm:px-3 sm:pt-3 sm:pb-1.5 rounded-lg bg-white shadow-sm border border-slate-200 text-xs sm:text-sm font-bold text-emerald-600 hover:bg-emerald-50 transition-all active:scale-95 flex items-center gap-1 leading-loose"
-  }, React.createElement("i", {
-    className: "bi bi-printer text-[14px] sm:text-[15px] -mt-1"
-  }), React.createElement("span", {
-    className: "hidden sm:inline"
-  }, React.createElement(Rb, {
-    t: "\u5370\u5237",
-    r: "\u3044\u3093\u3055\u3064"
-  })))), React.createElement("div", {
-    className: "flex-1 relative min-h-0 bg-slate-100/30 rounded-2xl"
-  }, React.createElement(ScalableWrapper, {
-    key: `${draft?.id || 'new'}-${settings.charsPerLine}-${settings.kinsokuMode}`,
-    externalScrollRatio: scrollRatio
-  }, React.createElement(GenkoPaper, {
+    className: "shrink-0 flex items-center gap-2 px-3 py-2 border-b border-slate-300"
+  }, React.createElement("p", {
+    className: "flex-1 min-w-0 truncate text-xl font-bold text-slate-900"
+  }, draft.title || '無題', name && React.createElement("span", {
+    className: "ml-4 text-base"
+  }, draft.class, " ", draft.name)), React.createElement(Btn, {
+    "aria-pressed": name,
+    icon: "bi-person-fill",
+    label: "\u540D\u524D\u3092\u51FA\u3059",
+    onClick: () => setName(v => !v)
+  }, small ? null : '名前'), React.createElement(Btn, {
+    "aria-pressed": red,
+    icon: "bi-pencil-fill",
+    label: "\u8D64\u30DA\u30F3\u3092\u51FA\u3059",
+    onClick: () => setRed(v => !v)
+  }, small ? null : '赤ペン'), React.createElement(Btn, {
+    icon: "bi-chevron-left",
+    label: "\u3064\u304E\u306E\u4F5C\u54C1",
+    disabled: !hasNext,
+    onClick: () => onMove(1)
+  }), React.createElement(Btn, {
+    icon: "bi-chevron-right",
+    label: "\u524D\u306E\u4F5C\u54C1",
+    disabled: !hasPrev,
+    onClick: () => onMove(-1)
+  }), React.createElement(Btn, {
+    icon: "bi-x-lg",
+    label: "\u9589\u3058\u308B",
+    onClick: onClose
+  })), React.createElement(PaperPane, {
     draft: draft,
     settings: settings,
-    corrections: adjustedCorrections,
-    isTeacher: false,
-    onClickCorrection: cor => setSelectedCor(cor)
-  })))), React.createElement(Modal, {
-    isOpen: isDuplicateConfirmOpen,
-    onClose: () => setIsDuplicateConfirmOpen(false),
-    title: React.createElement(React.Fragment, null, React.createElement(Rb, {
-      t: "\u4F5C\u54C1",
-      r: "\u3055\u304F\u3072\u3093"
-    }), "\u306E\u30B3\u30D4\u30FC"),
-    maxWidth: "max-w-md"
-  }, React.createElement("div", {
-    className: "space-y-4"
-  }, React.createElement("p", {
-    className: "text-slate-700 font-bold leading-[2.5] pt-2"
-  }, "\u3053\u306E", React.createElement(Rb, {
-    t: "\u4F5C\u54C1",
-    r: "\u3055\u304F\u3072\u3093"
-  }), "\u306F\u300C", React.createElement(Rb, {
-    t: "\u5B8C\u4E86",
-    r: "\u304B\u3093\u308A\u3087\u3046"
-  }), "\u300D\u3057\u3066\u3044\u308B\u305F\u3081\u3001\u305D\u306E\u307E\u307E", React.createElement(Rb, {
-    t: "\u7DE8\u96C6",
-    r: "\u3078\u3093\u3057\u3085\u3046"
-  }), "\u3059\u308B\u3053\u3068\u306F\u3067\u304D\u307E\u305B\u3093\u3002", React.createElement("br", null), React.createElement("br", null), "\u30B3\u30D4\u30FC\u3057\u3066\u3001", React.createElement(Rb, {
-    t: "\u65B0",
-    r: "\u3042\u305F\u3089"
-  }), "\u3057\u3044", React.createElement(Rb, {
-    t: "\u4F5C\u54C1",
-    r: "\u3055\u304F\u3072\u3093"
-  }), "\u3068\u3057\u3066", React.createElement(Rb, {
-    t: "\u66F8",
-    r: "\u304B"
-  }), "\u304D", React.createElement(Rb, {
-    t: "\u76F4",
-    r: "\u306A\u304A"
-  }), "\u3057\u307E\u3059\u304B\uFF1F"), React.createElement("div", {
-    className: "flex gap-3 pt-4 border-t border-slate-100"
-  }, React.createElement("button", {
-    onClick: () => setIsDuplicateConfirmOpen(false),
-    className: "flex-1 py-3 bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95"
-  }, "\u30AD\u30E3\u30F3\u30BB\u30EB"), React.createElement("button", {
-    onClick: executeDuplicate,
-    className: "flex-1 py-3 bg-emerald-500 text-white font-bold rounded-xl hover:bg-emerald-600 transition-all active:scale-95 shadow-sm"
-  }, "\u30B3\u30D4\u30FC\u3059\u308B")))), React.createElement(Modal, {
-    isOpen: !!selectedCor,
-    onClose: () => setSelectedCor(null),
-    title: React.createElement(React.Fragment, null, React.createElement(Rb, {
-      t: "\u5148\u751F",
-      r: "\u305B\u3093\u305B\u3044"
-    }), "\u304B\u3089\u306E\u30B3\u30E1\u30F3\u30C8"),
-    maxWidth: "max-w-md"
-  }, selectedCor && React.createElement("div", {
-    className: "space-y-4"
-  }, React.createElement("div", {
-    className: "p-4 bg-blue-50 border border-blue-200 rounded-xl text-slate-800 font-medium leading-relaxed"
-  }, selectedCor.comment.replace('【AI】', '')), isLocked ? React.createElement("button", {
-    disabled: true,
-    className: "w-full pt-5 pb-3 leading-loose bg-slate-300 text-white font-bold rounded-xl cursor-not-allowed"
-  }, React.createElement(Rb, {
-    t: "\u63D0\u51FA\u4E2D",
-    r: "\u3066\u3044\u3057\u3085\u3064\u3061\u3085\u3046"
-  }), "\u306E\u305F\u3081", React.createElement(Rb, {
-    t: "\u5909\u66F4\u4E0D\u53EF",
-    r: "\u3078\u3093\u3053\u3046\u3075\u304B"
-  })) : React.createElement("button", {
-    onClick: handleResolveCorrection,
-    className: "w-full pt-5 pb-3 leading-loose bg-emerald-500 text-white font-bold rounded-xl hover:bg-emerald-600 transition-all active:scale-95 shadow-sm"
-  }, React.createElement(Rb, {
-    t: "\u4FEE\u6B63\u5B8C\u4E86",
-    r: "\u3057\u3085\u3046\u305B\u3044\u304B\u3093\u308A\u3087\u3046"
-  }), "\uFF08", React.createElement(Rb, {
-    t: "\u8D64\u7DDA",
-    r: "\u3042\u304B\u305B\u3093"
-  }), "\u3092", React.createElement(Rb, {
-    t: "\u6D88",
-    r: "\u3051"
-  }), "\u3059\uFF09"))));
+    hideName: !name,
+    marks: red ? marks : NONE,
+    showDone: true,
+    label: `「${draft.title}」の原稿用紙`,
+    className: "flex-1"
+  }));
 };
-const TeacherView = ({
-  db,
-  setDb,
+const SHORTCUTS = [['前の作品・次の作品', '↑ ↓'], ['原稿用紙・くらべる を切りかえる', 'V'], ['ぜんぶ選ぶ・やめる', 'S'], ['AI添削', 'A'], ['選んだ作品をまとめて AI添削', 'Shift + A'], ['印刷', 'P'], ['選んだ作品をまとめて印刷', 'Shift + P'], ['完了にする', 'C'], ['再提出で返す', 'R'], ['赤ペンを入れる（書いているとき）', 'Ctrl + Enter'], ['この一覧', '?']];
+const SORTS = {
+  new: ['新しい順', (a, b) => (b.updatedTimestamp || 0) - (a.updatedTimestamp || 0)],
+  old: ['古い順', (a, b) => (a.updatedTimestamp || 0) - (b.updatedTimestamp || 0)],
+  name: ['学級・名前の順', (a, b) => `${a.class} ${a.name}`.localeCompare(`${b.class} ${b.name}`, 'ja', {
+    numeric: true
+  })],
+  long: ['字数の多い順', (a, b) => b.content.length - a.content.length]
+};
+const LISTS = [['submitted', '提出', 'まだ提出はありません'], ['rework', '再提出', '再提出で返した作品はありません'], ['completed', '完了', '完了にした作品はありません'], ['draft', '書いている', 'いま書いている作品はありません。つながった児童の作品は、書いている途中から見られます。'], ['all', 'すべて', 'まだ作品はありません']];
+const listOf = d => d.status === 'returned' ? 'rework' : d.status;
+const aiKind = x => x.kind === 'ask' ? 'ask' : 'fix';
+const TeacherApp = ({
+  hidden,
   settings,
-  updateStatus,
-  updateDraftInDB,
-  selectedId,
-  setSelectedId,
-  setGlobalPrintDrafts,
-  showLoading,
-  hideLoading,
-  showToast,
-  showMiniToast,
-  peerId,
-  roomCode,
-  connections,
-  createRoom,
-  sendToClient
+  setSettings,
+  toast,
+  print,
+  printTarget,
+  goStudent
 }) => {
-  const [checkedIds, setCheckedIds] = useState(new Set());
-  const drafts = useMemo(() => db.filter(d => d.status !== 'draft'), [db]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filterStatus, setFilterStatus] = useState('active');
-  const [filterStartDate, setFilterStartDate] = useState('');
-  const [filterEndDate, setFilterEndDate] = useState('');
-  const [previewMode, setPreviewMode] = useState('genko');
-  const diffFlags = useMemo(() => {
-    const map = {};
-    drafts.forEach(d => {
-      const pc = parseCorrectionData(d.correction, d.content);
-      map[d.id] = !!(pc.baseText && pc.baseText !== d.content);
-    });
-    return map;
-  }, [drafts]);
-  const [isMobileListOpen, setIsMobileListOpen] = useState(true);
-  const filteredDrafts = useMemo(() => {
-    return drafts.filter(d => {
-      if (filterStatus === 'active' && d.status === 'completed') return false;
-      if (filterStatus !== 'all' && filterStatus !== 'active' && d.status !== filterStatus) return false;
-      if (filterStartDate || filterEndDate) {
-        const ts = d.updatedTimestamp || 0;
-        if (!ts) return false;
-        if (filterStartDate) {
-          const from = new Date(`${filterStartDate}T00:00:00`).getTime();
-          if (!Number.isNaN(from) && ts < from) return false;
-        }
-        if (filterEndDate) {
-          const to = new Date(`${filterEndDate}T23:59:59.999`).getTime();
-          if (!Number.isNaN(to) && ts > to) return false;
-        }
-      }
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        if (!(d.title?.toLowerCase().includes(q) || d.name?.toLowerCase().includes(q) || d.content?.toLowerCase().includes(q))) return false;
-      }
-      return true;
-    }).sort((a, b) => (b.updatedTimestamp || 0) - (a.updatedTimestamp || 0));
-  }, [drafts, filterStatus, filterStartDate, filterEndDate, searchQuery]);
-  useEffect(() => {
-    if (filteredDrafts.length > 0) {
-      if (!selectedId || !filteredDrafts.find(d => d.id === selectedId)) setSelectedId(filteredDrafts[0].id);
-    } else if (selectedId) setSelectedId(null);
-  }, [filteredDrafts, selectedId, setSelectedId]);
-  useEffect(() => {
-    if (selectedId) {
-      const d = db.find(x => x.id === selectedId);
-      if (d) {
-        const pc = parseCorrectionData(d.correction, d.content);
-        if (pc.baseText && pc.baseText !== d.content) setPreviewMode('diff');else setPreviewMode('genko');
-      }
-    }
-  }, [selectedId, db]);
-  const selectedDraft = db.find(d => d.id === selectedId);
-  const [correctionModal, setCorrectionModal] = useState({
-    isOpen: false,
-    text: '',
-    start: null,
-    end: null
+  const [s, put, now] = useBox(() => ({
+    db: loadDrafts(TEACHER_DB_KEY).filter(d => d.status !== 'draft' || hasWriting(d))
+  }));
+  const {
+    db
+  } = s;
+  const [klass, setKlass] = useState(() => normalizeClassInfo(load(CLASS_KEY, null)));
+  const [phrases, setPhrases] = useState(() => {
+    const p = load(PHRASES_KEY, {});
+    return {
+      fix: [],
+      ask: [],
+      good: [],
+      ...(p && typeof p === 'object' ? p : {})
+    };
   });
-  const [deleteConfirmInfo, setDeleteConfirmInfo] = useState(null);
-  const [isShortcutModalOpen, setIsShortcutModalOpen] = useState(false);
+  const [sel, setSel] = useState(null),
+    [checked, setChecked] = useState(() => new Set());
+  const [tab, setTab] = useState('submitted'),
+    [q, setQ] = useState(''),
+    [more, setMore] = useState(false);
+  const [only, setOnly] = useState({
+    klass: '',
+    sort: 'new',
+    from: '',
+    to: ''
+  });
+  const [view, setView] = useState('paper'),
+    [side, setSide] = useState('paper'),
+    [detail, setDetail] = useState(false);
+  const [pen, setPen] = useState(null),
+    [on, setOn] = useState(null);
+  const [open, setOpen] = useState(null);
   const [aiRun, setAiRun] = useState(null);
   const [aiPrepareFor, setAiPrepareFor] = useState(null);
   const [aiQueue, setAiQueue] = useState({
     list: [],
     at: 0
   });
-  const aiStop = useRef(null);
-  const aiBusy = useRef(false);
-  useEffect(() => () => {
-    if (aiStop.current) aiStop.current();
-  }, []);
-  useEffect(() => {
-    const handleKeyDown = e => {
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable) return;
-      if (e.key === 'Escape') {
-        setIsShortcutModalOpen(false);
-        setCorrectionModal({
-          isOpen: false,
-          text: '',
-          start: null,
-          end: null
-        });
-        setDeleteConfirmInfo(null);
-        return;
-      }
-      const dialogOpen = correctionModal.isOpen || !!deleteConfirmInfo || !!aiRun || !!aiPrepareFor || aiQueue.list.length > 0 || !!document.querySelector('.swal2-container');
-      if (dialogOpen) return;
-      if (e.key === '?') {
-        setIsShortcutModalOpen(prev => !prev);
-        return;
-      }
-      if (isShortcutModalOpen) return;
-      const key = e.key.toLowerCase();
-      if (key === 's' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        toggleAll();
-        return;
-      }
-      if (key === 'p' && e.shiftKey) {
-        e.preventDefault();
-        handleBulkPrint();
-        return;
-      }
-      if (key === 'a' && e.shiftKey) {
-        e.preventDefault();
-        handleBulkAiCorrection();
-        return;
-      }
-      if (!selectedDraft) return;
-      const currentIndex = filteredDrafts.findIndex(d => d.id === selectedDraft.id);
-      switch (key) {
-        case 'arrowup':
-          e.preventDefault();
-          if (currentIndex > 0) setSelectedId(filteredDrafts[currentIndex - 1].id);
-          break;
-        case 'arrowdown':
-          e.preventDefault();
-          if (currentIndex < filteredDrafts.length - 1) setSelectedId(filteredDrafts[currentIndex + 1].id);
-          break;
-        case 'c':
-          e.preventDefault();
-          updateStatus(selectedDraft.id, 'completed');
-          break;
-        case 'r':
-          e.preventDefault();
-          updateStatus(selectedDraft.id, 'rework');
-          break;
-        case 'v':
-          e.preventDefault();
-          setPreviewMode(prev => prev === 'genko' ? 'diff' : 'genko');
-          break;
-        case 'a':
-          if (!e.shiftKey) {
-            e.preventDefault();
-            handleAiCorrection();
-          }
-          break;
-        case 'p':
-          if (!e.shiftKey) {
-            e.preventDefault();
-            setGlobalPrintDrafts([selectedDraft]);
-            setTimeout(() => window.print(), 500);
-          }
-          break;
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedDraft, filteredDrafts, checkedIds, previewMode, correctionModal.isOpen, deleteConfirmInfo, isShortcutModalOpen, aiRun, aiPrepareFor, aiQueue]);
-  const toggleCheck = (e, id) => {
-    e.stopPropagation();
-    const newSet = new Set(checkedIds);
-    if (newSet.has(id)) newSet.delete(id);else newSet.add(id);
-    setCheckedIds(newSet);
-  };
-  const visibleIds = filteredDrafts.map(d => d.id);
-  const allVisibleChecked = visibleIds.length > 0 && visibleIds.every(id => checkedIds.has(id));
-  const toggleAll = () => {
-    const newSet = new Set(checkedIds);
-    if (allVisibleChecked) visibleIds.forEach(id => newSet.delete(id));else visibleIds.forEach(id => newSet.add(id));
-    setCheckedIds(newSet);
-  };
-  const handleCorrectionAdded = (start, end) => {
-    if (start === end && adjustedCorrections.some(c => start >= c.start && start < c.end)) return;
-    setCorrectionModal({
-      isOpen: true,
-      text: '',
-      start,
-      end
-    });
-  };
-  const handleSaveCorrection = () => {
-    if (!selectedDraft || !correctionModal.text.trim()) return;
-    const {
-      start,
-      end
-    } = correctionModal;
-    const displayStart = start;
-    const displayEnd = end + 1;
-    const currentContent = selectedDraft.content || '';
-    let parsedCorrections = parseCorrectionData(selectedDraft.correction, currentContent);
-    const currentItems = getAdjustedCorrections(parsedCorrections.baseText, currentContent, parsedCorrections.items);
-    const originalText = currentContent.substring(displayStart, displayEnd);
-    currentItems.push({
-      id: uuid(),
-      start: displayStart,
-      end: displayEnd,
-      comment: correctionModal.text,
-      originalText,
-      status: 'active'
-    });
-    const updatedDraft = {
-      ...selectedDraft,
-      correction: JSON.stringify({
-        baseText: currentContent,
-        items: currentItems
-      }),
-      updatedAt: new Date().toLocaleString('ja-JP'),
-      updatedTimestamp: Date.now()
-    };
-    updateDraftInDB(updatedDraft);
-    setCorrectionModal({
-      isOpen: false,
-      text: '',
-      start: null,
-      end: null
-    });
-    showMiniToast('添削を保存しました', 'success');
-    if (updatedDraft.peerId) {
-      sendToClient(updatedDraft.peerId, {
-        type: 'return',
-        data: updatedDraft
-      });
+  const [, tick] = useState(0);
+  const wide = useMedia('(min-width: 1180px)'),
+    mid = useMedia('(min-width: 768px)');
+  const aiStop = useRef(null),
+    aiBusy = useRef(false);
+  const keepTimer = useRef(0),
+    dirty = useRef(false),
+    warned = useRef(false),
+    inbox = useRef([]),
+    inTimer = useRef(0),
+    files = useRef(null);
+  const keepNow = () => {
+    clearTimeout(keepTimer.current);
+    keepTimer.current = 0;
+    if (!dirty.current) return;
+    dirty.current = false;
+    if (!save(TEACHER_DB_KEY, now.current.db) && !warned.current) {
+      warned.current = true;
+      toast('この端末にしまえませんでした。設定の「控えをファイルにとる」をしてから、いらない作品を消してください。', 'error');
     }
   };
-  const executeDeleteCorrection = () => {
-    if (!deleteConfirmInfo) return;
-    const currentContent = selectedDraft.content || '';
-    let parsedCorrections = parseCorrectionData(selectedDraft.correction, currentContent);
-    let currentItems = getAdjustedCorrections(parsedCorrections.baseText, currentContent, parsedCorrections.items);
-    const newItems = currentItems.filter(c => c.id !== deleteConfirmInfo.id);
-    const updatedDraft = {
-      ...selectedDraft,
-      correction: JSON.stringify({
-        baseText: currentContent,
-        items: newItems
-      }),
-      updatedAt: new Date().toLocaleString('ja-JP'),
-      updatedTimestamp: Date.now()
-    };
-    updateDraftInDB(updatedDraft);
-    setDeleteConfirmInfo(null);
-    showMiniToast('添削を削除しました', 'success');
-    if (updatedDraft.peerId) sendToClient(updatedDraft.peerId, {
-      type: 'return',
-      data: updatedDraft
+  const setDb = (list, soon) => {
+    put({
+      db: list
+    });
+    dirty.current = true;
+    if (!soon) keepNow();else if (!keepTimer.current) keepTimer.current = setTimeout(keepNow, 1500);
+  };
+  const setOne = d => setDb(upsert(now.current.db, d));
+  const get = id => now.current.db.find(d => d.id === id);
+  const takeIn = (drafts, soon) => {
+    let list = now.current.db;
+    const came = [];
+    for (const d of drafts) {
+      const mine = list.find(x => x.id === d.id);
+      if (!mine && d.status === 'draft' && !hasWriting(d) && !d.name) continue;
+      const next = fromStudent(mine, d);
+      if (next.status === 'submitted' && (!mine || mine.status !== 'submitted')) came.push(next);
+      list = upsert(list, next);
+    }
+    setDb(list, soon);
+    if (came.length) toast(`${came[0].name || '名前なし'}さんの「${came[0].title || '無題'}」が届きました`, 'success', hidden ? undefined : {
+      label: '見る',
+      run: () => choose(came[0].id)
     });
   };
+  const drain = () => {
+    clearTimeout(inTimer.current);
+    inTimer.current = 0;
+    const list = inbox.current;
+    inbox.current = [];
+    if (list.length) takeIn(list, true);
+  };
+  const tell = (d, force) => {
+    if (!d.clientId || !force && host.versionOf(d.clientId) < 2 && d.status !== 'submitted') return false;
+    return host.send(d.clientId, {
+      type: 'return',
+      data: {
+        ...d,
+        updatedTimestamp: Math.max(d.updatedTimestamp || 0, d.teacherAt || 0)
+      }
+    });
+  };
+  const {
+    room,
+    guests,
+    host,
+    open: openRoom,
+    close: closeRoom
+  } = useRoom({
+    hello: () => ({
+      type: 'room',
+      v: LINK_VERSION,
+      ...klass
+    }),
+    onRoom: r => {
+      if (r.state === 'open' && r.changed) toast(`前と同じあいことばが使えなかったので、新しくなりました：${formatRoomCode(r.code)}`, 'info');else if (r.state === 'off' && r.why) toast(r.why === 'browser' ? 'このブラウザでは、部屋を開けません。Chrome・Edge・Safari で開いてください。' : '部屋を開けませんでした。インターネットにつながっているか、たしかめてください。', 'error');
+    },
+    onMessage: (m, g) => {
+      if (m.type === 'submission' && m.data && typeof m.data === 'object') {
+        const d = {
+          ...normalizeDraft(m.data),
+          clientId: g.key
+        };
+        delete d.peerId;
+        if (d.status !== 'submitted') {
+          inbox.current.push(d);
+          if (!inTimer.current) inTimer.current = setTimeout(drain, 250);
+          return;
+        }
+        drain();
+        takeIn([d]);
+        host.send(g.key, {
+          type: 'ack',
+          id: d.id,
+          at: d.updatedTimestamp || 0
+        });
+      } else if (m.type === 'sync_request') {
+        const v2 = m.teacherInfo && typeof m.teacherInfo === 'object',
+          info = m.draftsInfo || {};
+        let n = 0;
+        for (const d of now.current.db) if (d.clientId === g.key) {
+          const mineAt = Math.max(d.teacherAt || 0, d.returnedAt || 0);
+          const need = v2 ? mineAt > (m.teacherInfo[d.id] || 0) : isReturned(d) && Math.max(d.updatedTimestamp || 0, mineAt) > (info[d.id] || 0);
+          if (need && tell(d, isReturned(d)) && isReturned(d)) n++;
+        }
+        if (n) toast(`返した作品 ${n}件を、つながった児童に届けました`, 'info');
+      } else if (m.type === 'got') {
+        const d = get(m.id);
+        if (d) setOne({
+          ...d,
+          gotAt: Date.now()
+        });
+      }
+    }
+  });
+  const live = useMemo(() => new Set(guests.map(g => g.key)), [guests]);
+  const giveClass = info => {
+    setKlass(info);
+    save(CLASS_KEY, info);
+    const n = host.all({
+      type: 'room',
+      v: LINK_VERSION,
+      ...info
+    });
+    toast(n ? `${n}人に配りました` : 'つながった児童に、これから配ります');
+  };
+  const counts = useMemo(() => {
+    const c = {
+      all: db.length,
+      submitted: 0,
+      rework: 0,
+      completed: 0,
+      draft: 0
+    };
+    for (const d of db) c[listOf(d)]++;
+    return c;
+  }, [db]);
+  const classes = useMemo(() => Array.from(new Set(db.map(d => d.class.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ja', {
+    numeric: true
+  })), [db]);
+  const day = (v, end) => {
+    const t = v ? new Date(`${v}T${end ? '23:59:59.999' : '00:00:00'}`).getTime() : NaN;
+    return Number.isNaN(t) ? null : t;
+  };
+  const rows = useMemo(() => {
+    const word = q.trim().toLowerCase(),
+      from = day(only.from),
+      to = day(only.to, true);
+    return db.filter(d => (tab === 'all' || listOf(d) === tab) && (!only.klass || d.class.trim() === only.klass) && (from === null || (d.updatedTimestamp || 0) >= from) && (to === null || (d.updatedTimestamp || Infinity) <= to) && (!word || `${d.name}\n${d.class}\n${d.title}\n${d.content}`.toLowerCase().includes(word))).sort(SORTS[only.sort][1]);
+  }, [db, tab, q, only]);
+  const filtered = !!(only.klass || only.from || only.to);
+  const picked = [...rows, ...db.filter(d => !rows.includes(d))].filter(d => checked.has(d.id));
+  const changed = useMemo(() => {
+    const m = {};
+    for (const d of db) if (d.correction || d.returnedText) {
+      const b = lastSeenText(d);
+      m[d.id] = !!b && b !== d.content;
+    }
+    return m;
+  }, [db]);
+  const cur = db.find(d => d.id === sel) || null;
+  const marks = useMemo(() => cur ? marksOf(cur) : NONE, [cur && cur.correction, cur && cur.content]);
+  const choose = id => {
+    const d = get(id);
+    setSel(id);
+    setPen(null);
+    setOn(null);
+    setSide('paper');
+    setDetail(true);
+    if (d) setView(listOf(d) === 'submitted' && changed[id] && d.returnedAt ? 'diff' : 'paper');
+  };
+  const move = step => {
+    const i = rows.findIndex(d => d.id === sel),
+      next = rows[i < 0 ? 0 : i + step];
+    if (next) choose(next.id);
+  };
+  useEffect(() => {
+    if (!hidden && mid && !cur && rows.length) {
+      setSel(rows[0].id);
+      setView(changed[rows[0].id] && rows[0].returnedAt ? 'diff' : 'paper');
+    }
+  }, [hidden, mid, rows, cur]);
+  useEffect(() => {
+    if (hidden) return undefined;
+    const t = setInterval(() => tick(n => n + 1), 30000);
+    return () => clearInterval(t);
+  }, [hidden]);
+  const setMarks = (id, change) => {
+    const d = get(id);
+    if (!d) return;
+    const next = editMarks(d, marksOf(d), change);
+    setOne(next);
+    tell(next);
+  };
+  const savePen = () => {
+    const c = pen.text.trim();
+    if (!cur || !c) return;
+    if (pen.id) setMarks(cur.id, items => items.map(x => x.id === pen.id ? {
+      ...x,
+      start: pen.start,
+      end: pen.end,
+      kind: pen.kind,
+      comment: c,
+      originalText: cur.content.slice(pen.start, pen.end),
+      status: 'active'
+    } : x));else {
+      const id = uuid();
+      setMarks(cur.id, items => [...items, {
+        id,
+        start: pen.start,
+        end: pen.end,
+        kind: pen.kind,
+        comment: c,
+        originalText: cur.content.slice(pen.start, pen.end),
+        status: 'active'
+      }]);
+      setOn(id);
+    }
+    setPen(null);
+  };
+  const deletePen = () => {
+    const id = cur.id,
+      gone = marks.find(m => m.id === pen.id);
+    setMarks(id, items => items.filter(x => x.id !== pen.id));
+    setPen(null);
+    setOn(null);
+    toast('赤ペンを消しました', 'success', {
+      label: 'もどす',
+      run: () => setMarks(id, items => [...items, gone])
+    });
+  };
+  const editPen = m => {
+    setOn(m.id);
+    setView('paper');
+    setSide('paper');
+    setPen({
+      id: m.id,
+      start: m.start,
+      end: m.end,
+      kind: m.kind,
+      text: cleanComment(m.comment)
+    });
+  };
+  const changePen = v => setPen(p => ({
+    ...p,
+    ...v
+  }));
+  const keepPhrase = (kind, w) => {
+    const n = {
+      ...phrases,
+      [kind]: [w, ...phrases[kind]].slice(0, 40)
+    };
+    setPhrases(n);
+    save(PHRASES_KEY, n);
+    toast('いつもの言葉に加えました');
+  };
+  const touch = (id, patch) => {
+    const d = get(id);
+    if (d) setOne({
+      ...d,
+      ...patch,
+      teacherAt: Date.now()
+    });
+  };
+  const give = (ids, status) => {
+    let near = 0;
+    const list = now.current.db.map(d => ids.includes(d.id) ? giveBack(d, status, marksOf(d)) : d);
+    setDb(list);
+    for (const d of list) if (ids.includes(d.id) && tell(d, true)) near++;
+    const what = status === 'completed' ? '「完了」にしました' : '「再提出」で返しました',
+      far = ids.length - near;
+    const next = ids.length === 1 && rows.filter(d => d.id !== ids[0])[Math.min(Math.max(0, rows.findIndex(d => d.id === ids[0])), rows.length - 2)];
+    toast(`${ids.length > 1 ? `${ids.length}件を` : ''}${what}${far ? `。${ids.length > 1 ? `${far}件は、` : ''}児童がつながったときに届きます` : ''}`, 'success', next ? {
+      label: 'つぎの作品',
+      run: () => choose(next.id)
+    } : undefined);
+  };
+  const giveMany = async status => {
+    const name = status === 'completed' ? '完了' : '再提出';
+    if (await ask({
+      title: `まとめて「${name}」にしますか？`,
+      text: `選んだ ${picked.length}件を「${name}」にして、児童に返します。`,
+      yes: `「${name}」にする`,
+      no: 'やめる',
+      tone: status === 'completed' ? 'good' : 'red'
+    })) {
+      give(picked.map(d => d.id), status);
+      setChecked(new Set());
+    }
+  };
+  const remove = async list => {
+    if (!list.length || !(await ask({
+      title: list.length > 1 ? `${list.length}件の作品を消しますか？` : 'この作品を消しますか？',
+      text: `この端末の一覧から消します。児童の端末にある作品は消えません。${list.length > 1 ? '' : `\n「${list[0].title || '無題'}」${list[0].name}`}`,
+      yes: '消す',
+      no: 'やめる',
+      tone: 'red'
+    }))) return;
+    const ids = new Set(list.map(d => d.id));
+    setDb(now.current.db.filter(d => !ids.has(d.id)));
+    setChecked(new Set());
+    if (ids.has(sel)) {
+      setSel(null);
+      setDetail(false);
+    }
+    toast(`${list.length}件を消しました`, 'success', {
+      label: 'もどす',
+      run: () => setDb([...list, ...now.current.db.filter(d => !ids.has(d.id))])
+    });
+  };
+  const exportWork = d => {
+    downloadText(`${d.name || '名前なし'}_${d.title || '作文'}_赤ペン.json`, JSON.stringify(d, null, 2));
+    toast('児童に渡すファイルを保存しました。児童は「作品」の「ファイルを開く」で読みこめます。');
+  };
+  const backup = list => {
+    downloadText(`原稿用紙Pro_控え_${today()}.json`, JSON.stringify({
+      app: 'genko-pro',
+      kind: 'backup',
+      v: 1,
+      at: Date.now(),
+      drafts: list,
+      phrases,
+      klass
+    }));
+    toast(`${list.length}件の作品を、ファイルに保存しました`);
+  };
+  const takeFiles = list => {
+    const isWork = d => d && typeof d === 'object' && !Array.isArray(d) && typeof d.content === 'string';
+    let all = now.current.db,
+      added = 0,
+      renewed = 0,
+      bad = 0;
+    const works = [];
+    for (const {
+      data
+    } of list) {
+      if (data && Array.isArray(data.drafts)) {
+        const r = mergeLists(all, data.drafts.filter(isWork).map(normalizeDraft));
+        all = r.list;
+        added += r.added;
+        renewed += r.renewed;
+        if (data.phrases && typeof data.phrases === 'object') {
+          const n = {};
+          for (const [k] of KINDS) n[k] = Array.from(new Set([...phrases[k], ...(Array.isArray(data.phrases[k]) ? data.phrases[k].filter(x => typeof x === 'string') : [])]));
+          setPhrases(n);
+          save(PHRASES_KEY, n);
+        }
+      } else if (isWork(data)) works.push(normalizeDraft(data));else bad++;
+    }
+    for (const d of works) {
+      const mine = all.find(x => x.id === d.id);
+      const next = fromStudent(mine, d.status === 'draft' ? {
+        ...d,
+        status: 'submitted'
+      } : d);
+      all = upsert(all, next);
+      if (mine) renewed++;else added++;
+    }
+    if (added + renewed) setDb(all);
+    toast(`${added}件を加え、${renewed}件を新しくしました${bad ? `（${bad}個のファイルは読めませんでした）` : ''}`, added + renewed ? 'success' : 'error');
+    if (works.length === 1) choose(works[0].id);
+  };
+  const addSamples = () => {
+    setDb([...sampleDrafts(), ...now.current.db.filter(d => !d.sample)]);
+    setTab('submitted');
+    setOpen(null);
+    choose('sample-1');
+    toast('おためし用の作品を 3つ入れました。赤ペンや AI添削をためせます。');
+  };
+  const printWorks = (list, opt = {}) => {
+    if (list.length) print({
+      drafts: list,
+      settings,
+      opt
+    });
+  };
+  printTarget.current.teacher = () => cur ? {
+    drafts: [cur],
+    settings,
+    opt: {}
+  } : null;
   const runAi = async targets => {
     if (aiBusy.current || targets.length === 0) return;
     aiBusy.current = true;
@@ -2390,12 +5516,10 @@ const TeacherView = ({
           if (stopped || ++inRow > 1) break;
           continue;
         }
-        const pc = parseCorrectionData(d.correction, d.content);
-        const already = getAdjustedCorrections(pc.baseText, d.content || '', pc.items);
-        const fresh = items.filter(x => !already.some(c => c.start < x.end && x.start < c.end && (c.comment || '').replace('【AI】', '') === x.comment));
+        const already = marksOf(d);
         results.push({
           draft: d,
-          items: fresh
+          items: items.filter(x => !already.some(c => c.start < x.end && x.start < c.end && cleanComment(c.comment) === x.comment))
         });
       }
     } catch (e) {
@@ -2407,12 +5531,12 @@ const TeacherView = ({
       setAiRun(null);
     }
     const found = results.filter(r => r.items.length > 0);
-    if (failed.length && targets.length > 1) Swal.fire({
+    if (failed.length && targets.length > 1) ask({
       title: '読めなかった作品があります',
-      icon: 'warning',
-      confirmButtonColor: '#b45309',
-      text: `${failed.slice(0, 5).join('、')}${failed.length > 5 ? ` ほか${failed.length - 5}人` : ''}：${message}${inRow > 1 ? '　ここで止めたので、このあとの作品は読んでいません。' : ''}`
-    });else if (message) showToast(message, 'error');else if (stopped) showMiniToast('AI添削をやめました', 'info');else if (found.length === 0) showToast('AI の提案はありませんでした', 'success');
+      no: null,
+      yes: '分かりました',
+      text: `${failed.slice(0, 5).join('、')}${failed.length > 5 ? ` ほか${failed.length - 5}人` : ''}：${message}${inRow > 1 ? '\nここで止めたので、このあとの作品は読んでいません。' : ''}`
+    });else if (message) toast(message, 'error');else if (stopped) toast('AI添削をやめました', 'info');else if (found.length === 0) toast('AI の提案はありませんでした');
     setAiQueue({
       list: found,
       at: 0
@@ -2420,489 +5544,676 @@ const TeacherView = ({
   };
   const closeAi = async () => {
     const left = aiQueue.list.length - aiQueue.at;
-    if (left > 1) {
-      const answer = await Swal.fire({
-        title: 'たしかめを終わりますか？',
-        text: `まだ見ていない提案が ${left} 人分あります。閉じると消えます。もう一度 AI に読ませれば、また出せます。`,
-        icon: 'question',
-        showCancelButton: true,
-        confirmButtonColor: '#b45309',
-        cancelButtonColor: '#64748b',
-        confirmButtonText: '終わる',
-        cancelButtonText: 'つづける'
-      });
-      if (!answer.isConfirmed) return;
-    }
+    if (left > 1 && !(await ask({
+      title: 'たしかめを終わりますか？',
+      text: `まだ見ていない提案が ${left}人分あります。閉じると消えます。もう一度 AI に読ませれば、また出せます。`,
+      yes: '終わる',
+      no: 'つづける'
+    }))) return;
     setAiQueue({
       list: [],
       at: 0
     });
   };
-  const nextAi = () => setAiQueue(q => q.at + 1 < q.list.length ? {
-    ...q,
-    at: q.at + 1
+  const nextAi = () => setAiQueue(x => x.at + 1 < x.list.length ? {
+    ...x,
+    at: x.at + 1
   } : {
     list: [],
     at: 0
   });
-  const applyAiItems = (entry, chosen) => {
-    const d = db.find(x => x.id === entry.draft.id);
+  const applyAi = (entry, chosen) => {
+    const d = get(entry.draft.id);
     if (!d) {
-      showToast('この作品は見つかりませんでした', 'error');
+      toast('この作品は見つかりませんでした', 'error');
       nextAi();
       return;
     }
-    const before = entry.draft.content || '',
-      currentContent = d.content || '';
-    const pc = parseCorrectionData(d.correction, currentContent);
-    const currentItems = getAdjustedCorrections(pc.baseText, currentContent, pc.items);
-    const moved = getAdjustedCorrections(before, currentContent, chosen.map(x => ({
+    const before = entry.draft.content,
+      text = d.content;
+    const moved = getAdjustedCorrections(before, text, chosen.map(x => ({
       id: uuid(),
       start: x.start,
       end: x.end,
+      kind: aiKind(x),
       comment: '【AI】' + x.comment.trim(),
       originalText: before.slice(x.start, x.end),
       status: 'active'
     })));
-    const added = moved.filter(c => c.end > c.start && currentContent.slice(c.start, c.end) === c.originalText);
+    const added = moved.filter(c => c.end > c.start && text.slice(c.start, c.end) === c.originalText);
     const note = moved.length > added.length ? `児童が書き直したところの${moved.length - added.length}件は、つけませんでした` : '';
-    if (added.length === 0) {
-      showToast(note, 'info');
-      nextAi();
-      return;
-    }
-    const updatedDraft = {
-      ...d,
-      correction: JSON.stringify({
-        baseText: currentContent,
-        items: [...currentItems, ...added]
-      }),
-      updatedAt: new Date().toLocaleString('ja-JP'),
-      updatedTimestamp: Date.now()
-    };
-    updateDraftInDB(updatedDraft);
-    if (updatedDraft.peerId) sendToClient(updatedDraft.peerId, {
-      type: 'return',
-      data: updatedDraft
-    });
-    showToast(`${added.length}件のAI提案をつけました${note ? `（${note}）` : ''}`, 'success');
+    if (added.length) setMarks(d.id, items => [...items, ...added]);
+    toast(added.length ? `${added.length}件のAI提案をつけました${note ? `（${note}）` : ''}` : note, added.length ? 'success' : 'info');
     nextAi();
   };
-  const handleAiCorrection = () => {
-    if (selectedDraft) runAi([selectedDraft]);
+  const aiMany = async () => {
+    if (picked.length && (await ask({
+      title: 'まとめて AI添削',
+      text: `選んだ ${picked.length}件を、AI が順番に読みます。読み終わったら、提案を 1人ずつたしかめて、つけるものを選べます。`,
+      yes: '始める',
+      no: 'やめる'
+    }))) runAi(picked);
   };
-  const handleBulkAiCorrection = async () => {
-    if (checkedIds.size === 0) return showToast('一括添削する作品にチェックを入れてください', 'error');
-    const targets = drafts.filter(d => checkedIds.has(d.id));
-    const confirmResult = await Swal.fire({
-      title: '一括AI添削の実行',
-      text: `選択した ${targets.length} 件の作品を、AI が順番に読みます。読み終わったら、提案を1件ずつたしかめて、つけるものを選べます。`,
-      icon: 'question',
-      showCancelButton: true,
-      confirmButtonColor: '#b45309',
-      cancelButtonColor: '#64748b',
-      confirmButtonText: '実行する',
-      cancelButtonText: 'キャンセル'
-    });
-    if (confirmResult.isConfirmed) runAi(targets);
+  useEffect(() => () => {
+    if (aiStop.current) aiStop.current();
+  }, []);
+  const allPicked = rows.length > 0 && rows.every(d => checked.has(d.id));
+  const pickAll = () => setChecked(c => {
+    const n = new Set(c);
+    for (const d of rows) if (allPicked) n.delete(d.id);else n.add(d.id);
+    return n;
+  });
+  const keys = useRef(null);
+  keys.current = e => {
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (modalStack.length || open === 'board' || open === 'show' || document.querySelector('[role="menu"]')) return;
+    const k = e.key === '?' ? '?' : e.key.toLowerCase(),
+      S = e.shiftKey,
+      does = {
+        '?': () => setOpen('keys'),
+        s: () => !S && pickAll(),
+        arrowup: () => move(-1),
+        arrowdown: () => move(1),
+        escape: () => {
+          setPen(null);
+          setOn(null);
+        },
+        p: () => S ? printWorks(picked) : cur && printWorks([cur]),
+        a: () => S ? aiMany() : cur && runAi([cur]),
+        c: () => !S && cur && give([cur.id], 'completed'),
+        r: () => !S && cur && give([cur.id], 'rework'),
+        v: () => setView(v => v === 'paper' ? 'diff' : 'paper')
+      };
+    if (does[k]) {
+      e.preventDefault();
+      does[k]();
+    }
   };
-  const handleBulkComplete = async () => {
-    if (checkedIds.size === 0) return;
-    const confirmResult = await Swal.fire({
-      title: '一括完了',
-      text: `選択した ${checkedIds.size} 件を「完了」にしますか？`,
-      icon: 'question',
-      showCancelButton: true,
-      confirmButtonColor: '#10b981',
-      cancelButtonColor: '#94a3b8',
-      confirmButtonText: '完了にする',
-      cancelButtonText: 'キャンセル'
-    });
-    if (!confirmResult.isConfirmed) return;
-    Array.from(checkedIds).forEach(id => {
-      const d = drafts.find(x => x.id === id);
-      if (d) {
-        const newD = {
-          ...d,
-          status: 'completed',
-          updatedAt: new Date().toLocaleString('ja-JP'),
-          updatedTimestamp: Date.now()
-        };
-        updateDraftInDB(newD);
-        if (newD.peerId) sendToClient(newD.peerId, {
-          type: 'return',
-          data: newD
-        });
-      }
-    });
-    setCheckedIds(new Set());
-    showMiniToast(`一括で完了にしました`, 'success');
+  useEffect(() => {
+    if (hidden) return undefined;
+    const on1 = e => keys.current(e);
+    window.addEventListener('keydown', on1);
+    return () => window.removeEventListener('keydown', on1);
+  }, [hidden]);
+  const flush = useRef(null);
+  flush.current = () => {
+    drain();
+    keepNow();
   };
-  const handleBulkPrint = () => {
-    if (checkedIds.size === 0) return showToast('印刷する作品を選択してください', 'error');
-    const printTargets = drafts.filter(d => checkedIds.has(d.id));
-    setGlobalPrintDrafts(printTargets);
-    setTimeout(() => window.print(), 500);
+  useEffect(() => {
+    const bye = () => flush.current(),
+      away = () => {
+        if (document.visibilityState === 'hidden') flush.current();
+      };
+    window.addEventListener('pagehide', bye);
+    document.addEventListener('visibilitychange', away);
+    return () => {
+      window.removeEventListener('pagehide', bye);
+      document.removeEventListener('visibilitychange', away);
+    };
+  }, []);
+  if (hidden) return null;
+  const paper = cur ? {
+    ...settings,
+    ...(cur.paper || klass.paper || {})
+  } : settings;
+  const editor = pen && cur && React.createElement(MarkEditor, {
+    wide: wide,
+    pen: pen,
+    onChange: changePen,
+    content: cur.content,
+    phrases: phrases,
+    onKeepPhrase: keepPhrase,
+    onSave: savePen,
+    onCancel: () => setPen(null),
+    onDelete: deletePen
+  });
+  const size = cur && sheetsOf(parseGenkoPaper(cur.title, cur.class, cur.name, cur.content, paper).used, linesPerPageOf(paper.charsPerLine));
+  const sent = !cur ? null : isReturned(cur) ? React.createElement(React.Fragment, null, React.createElement("i", {
+    className: `bi ${cur.gotAt ? 'bi-check-circle-fill text-emerald-700' : 'bi-send'} mr-1`,
+    "aria-hidden": "true"
+  }), ago(cur.returnedAt || cur.updatedTimestamp), "\u306B\u8FD4\u3057\u307E\u3057\u305F", cur.gotAt ? '（児童に届いています）' : live.has(cur.clientId) ? '' : '（つながったときに届きます）') : listOf(cur) === 'draft' ? React.createElement(React.Fragment, null, React.createElement("i", {
+    className: "bi bi-pencil mr-1",
+    "aria-hidden": "true"
+  }), "\u5150\u7AE5\u304C\u66F8\u3044\u3066\u3044\u308B\u9014\u4E2D\u3067\u3059\uFF08", ago(cur.updatedTimestamp), "\uFF09") : null;
+  const roomItems = [{
+    icon: 'bi-fullscreen',
+    text: '大きく映す',
+    run: () => setOpen('board')
+  }, {
+    icon: 'bi-link-45deg',
+    text: 'つなぐためのリンクをコピー',
+    run: async () => toast((await copyText(roomLink(room.code))) ? 'リンクをコピーしました。クラスルームなどに貼れます' : 'コピーできませんでした')
+  }, {
+    icon: 'bi-megaphone',
+    text: 'クラスへ配る（お題・めあて・用紙）',
+    run: () => setOpen('class')
+  }, {
+    icon: 'bi-x-circle',
+    text: '部屋を閉じる',
+    tone: 'danger',
+    run: async () => {
+      if (await ask({
+        title: '部屋を閉じますか？',
+        text: '児童とのつながりが切れます。届いた作品は、この端末に残ります。',
+        yes: '閉じる',
+        no: 'やめる',
+        tone: 'red'
+      })) closeRoom();
+    }
+  }];
+  const startRoom = () => {
+    openRoom();
+    setOpen('board');
   };
-  const handleExportIndividual = () => {
-    if (!selectedDraft) return;
-    const dataStr = JSON.stringify(selectedDraft, null, 2);
-    const blob = new Blob([dataStr], {
-      type: 'application/json'
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${selectedDraft.name || '無題'}_添削済.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('児童に渡すファイルを保存しました', 'success');
-  };
-  const adjustedCorrections = useMemo(() => {
-    if (!selectedDraft) return [];
-    const parsed = parseCorrectionData(selectedDraft.correction, selectedDraft.content);
-    return getAdjustedCorrections(parsed.baseText, selectedDraft.content, parsed.items);
-  }, [selectedDraft?.correction, selectedDraft?.content]);
+  const workItems = cur && [{
+    icon: 'bi-printer',
+    text: '印刷（作文だけ）',
+    run: () => printWorks([cur])
+  }, {
+    icon: 'bi-printer-fill',
+    text: '印刷（赤ペンとコメントもつける）',
+    run: () => printWorks([cur], {
+      marks: true
+    })
+  }, {
+    icon: 'bi-easel',
+    text: '大きく映す（名前なし）',
+    run: () => setOpen('show')
+  }, {
+    icon: 'bi-download',
+    text: '児童に渡すファイルにする',
+    run: () => exportWork(cur)
+  }, {
+    icon: 'bi-copy',
+    text: '文をコピーする',
+    run: async () => toast((await copyText(`${cur.title}\n${cur.content}`)) ? '文をコピーしました' : 'コピーできませんでした')
+  }, {
+    icon: 'bi-trash3',
+    text: '一覧から消す',
+    tone: 'danger',
+    run: () => remove([cur])
+  }];
+  const guide = React.createElement("div", {
+    className: "m-auto max-w-lg text-center"
+  }, React.createElement("h2", {
+    className: "text-xl font-bold text-slate-900"
+  }, "\u306F\u3058\u3081\u3066\u306E\u65B9\u3078"), React.createElement("ol", {
+    className: "mt-4 space-y-2 text-left text-slate-800 leading-relaxed list-decimal pl-6"
+  }, React.createElement("li", null, "\u300C\u90E8\u5C4B\u3092\u958B\u304F\u300D\u3092\u62BC\u3059\u3068\u3001", React.createElement("b", null, "\u3042\u3044\u3053\u3068\u3070"), "\u304C\u51FA\u307E\u3059\u3002"), React.createElement("li", null, "\u5150\u7AE5\u306F\u300C\u5148\u751F\u3068 \u3064\u306A\u3050\u300D\u3092\u62BC\u3057\u3066\u3001\u3042\u3044\u3053\u3068\u3070\u3092\u5165\u308C\u307E\u3059\u3002"), React.createElement("li", null, "\u5150\u7AE5\u304C\u300C\u63D0\u51FA\u3059\u308B\u300D\u3092\u62BC\u3059\u3068\u3001\u3053\u3053\u306B\u4F5C\u54C1\u304C\u306A\u3089\u3073\u307E\u3059\u3002\u539F\u7A3F\u7528\u7D19\u306E\u5B57\u3092\u306A\u305E\u308B\u3068\u3001\u8D64\u30DA\u30F3\u3092\u5165\u308C\u3089\u308C\u307E\u3059\u3002")), React.createElement("div", {
+    className: "mt-5 flex flex-wrap justify-center gap-2"
+  }, room.state === 'off' && React.createElement(Btn, {
+    tone: "red",
+    icon: "bi-broadcast",
+    onClick: startRoom
+  }, "\u90E8\u5C4B\u3092\u958B\u304F"), React.createElement(Btn, {
+    icon: "bi-journal-text",
+    onClick: addSamples
+  }, "\u304A\u305F\u3081\u3057\u7528\u306E\u4F5C\u54C1\u3067\u305F\u3081\u3059"), React.createElement(Btn, {
+    icon: "bi-file-earmark-arrow-up",
+    onClick: () => files.current.click()
+  }, "\u5150\u7AE5\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u307F\u3053\u3080")));
+  const showList = mid || !detail || !cur,
+    showWork = mid || detail && cur;
   return React.createElement("div", {
-    className: "flex-1 flex flex-col lg:flex-row bg-slate-100 no-print min-h-0 overflow-hidden relative"
-  }, React.createElement("div", {
-    className: `w-full lg:w-[340px] border-r border-slate-200 bg-white flex-col h-full overflow-hidden shadow-sm z-10 shrink-0 lg:shrink-0 ${isMobileListOpen ? 'flex' : 'hidden lg:flex'}`
-  }, React.createElement("div", {
-    className: "p-3 lg:p-4 border-b border-slate-100 bg-rose-50/50 text-rose-800 font-bold flex items-center justify-between shrink-0"
-  }, React.createElement("div", {
-    className: "flex items-center gap-2"
-  }, React.createElement("i", {
-    className: "bi bi-person-gear text-[20px] lg:text-[22px] text-rose-600"
-  }), " \u7BA1\u7406\u753B\u9762"), React.createElement("div", {
-    className: "flex items-center gap-1"
-  }, React.createElement("button", {
-    onClick: () => setIsShortcutModalOpen(true),
-    className: "p-1 lg:p-1.5 hover:bg-rose-100 rounded-lg transition-all active:scale-90 text-rose-500",
-    title: "\u30B7\u30E7\u30FC\u30C8\u30AB\u30C3\u30C8",
-    "aria-label": "\u30B7\u30E7\u30FC\u30C8\u30AB\u30C3\u30C8\u306E\u4E00\u89A7"
-  }, React.createElement("i", {
-    className: "bi bi-question-circle text-[16px] lg:text-[18px]"
-  })))), React.createElement("div", {
-    className: "p-3 lg:p-4 border-b border-slate-100 bg-slate-50 shrink-0"
-  }, React.createElement("div", {
-    className: "font-bold text-slate-700 mb-2 lg:mb-3 flex items-center justify-between text-sm lg:text-base"
+    className: "teacher flex-1 min-h-0 flex flex-col"
+  }, React.createElement("header", {
+    className: "shrink-0 flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 h-14 bg-white border-b-[3px] border-rose-700 kb-hide"
+  }, React.createElement("h1", {
+    className: "flex items-center gap-2 min-w-0 font-bold text-rose-800 mr-auto"
   }, React.createElement("span", {
-    className: "flex items-center gap-2"
+    className: "shrink-0 w-9 h-9 rounded-xl bg-rose-700 text-white text-xl flex items-center justify-center"
   }, React.createElement("i", {
-    className: "bi bi-broadcast text-blue-500 text-base lg:text-lg"
-  }), " \u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u6388\u696D"), peerId && React.createElement("span", {
-    className: "text-[10px] bg-emerald-100 text-emerald-700 px-2 lg:px-2.5 py-0.5 lg:py-1 rounded-full font-bold shadow-sm border border-emerald-200"
-  }, connections.length, "\u4EBA \u63A5\u7D9A\u4E2D")), !peerId ? React.createElement("button", {
-    onClick: () => createRoom(),
-    className: "w-full py-2 lg:py-2.5 bg-white border-2 border-blue-500 text-blue-600 font-bold rounded-xl hover:bg-blue-50 hover:shadow-md transition-all active:scale-95 shadow-sm flex items-center justify-center gap-2 text-sm lg:text-base"
-  }, React.createElement("i", {
-    className: "bi bi-play-circle-fill text-base lg:text-lg"
-  }), " \u901A\u4FE1\u30EB\u30FC\u30E0\u3092\u958B\u59CB") : React.createElement("div", {
-    className: "bg-white p-3 lg:p-4 rounded-xl border border-blue-200 text-center shadow-sm"
-  }, React.createElement("p", {
-    className: "text-[10px] lg:text-xs text-slate-500 mb-1 font-bold"
-  }, "\u5150\u7AE5\u306B\u4F1D\u3048\u3066\u304F\u3060\u3055\u3044"), React.createElement("p", {
-    className: "text-[8px] lg:text-[10px] text-slate-400 mb-2"
-  }, "\u5150\u7AE5\u753B\u9762\u306E\u300C\u5148\u751F\u3068\u63A5\u7D9A\u300D\u304B\u3089\u5165\u529B"), React.createElement("div", {
-    className: "text-xl lg:text-3xl font-mono font-bold tracking-[0.12em] text-blue-600 py-2 lg:py-3 bg-blue-50 rounded-lg border border-blue-100 shadow-inner break-all"
-  }, formatRoomCode(roomCode)), React.createElement("p", {
-    className: "text-[8px] lg:text-[10px] text-slate-400 mt-2 leading-relaxed"
-  }, "\u5927\u6587\u5B57\u30FB\u5C0F\u6587\u5B57\u306F\u3069\u3061\u3089\u3067\u3082\u901A\u308A\u307E\u3059\u3002\u300C-\u300D\u306F\u7121\u304F\u3066\u3082\u304B\u307E\u3044\u307E\u305B\u3093\u3002", React.createElement("br", null), "\u6388\u696D\u304C\u7D42\u308F\u3063\u305F\u3089\u30DA\u30FC\u30B8\u3092\u9589\u3058\u3066\u304F\u3060\u3055\u3044\uFF08\u3042\u3044\u3053\u3068\u3070\u306F\u6BCE\u56DE\u65B0\u3057\u304F\u306A\u308A\u307E\u3059\uFF09\u3002"))), React.createElement("div", {
-    className: "p-2 lg:p-3 border-b border-slate-100 bg-slate-50 flex flex-col gap-2 shrink-0"
-  }, React.createElement("div", {
-    className: "relative"
-  }, React.createElement("i", {
-    className: "bi bi-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs lg:text-sm"
-  }), React.createElement("input", {
-    type: "text",
-    placeholder: "\u30AD\u30FC\u30EF\u30FC\u30C9 (\u540D\u524D\u30FB\u984C\u540D\u30FB\u672C\u6587)",
-    value: searchQuery,
-    onChange: e => setSearchQuery(e.target.value),
-    className: "w-full pl-7 lg:pl-8 pr-2 py-1 lg:py-1.5 border border-slate-200 rounded-lg text-xs lg:text-sm focus:outline-none focus:ring-2 focus:ring-rose-100 focus:border-rose-400 transition-all bg-white"
-  })), React.createElement("div", {
-    className: "flex flex-col gap-2"
-  }, React.createElement("select", {
-    value: filterStatus,
-    onChange: e => setFilterStatus(e.target.value),
-    "aria-label": "\u72B6\u614B\u3067\u3057\u307C\u308A\u8FBC\u3080",
-    className: "w-full border border-slate-200 rounded-lg text-xs lg:text-sm py-1 lg:py-1.5 px-2 focus:outline-none focus:ring-2 focus:ring-rose-100 focus:border-rose-400 bg-white transition-all text-slate-600 cursor-pointer"
-  }, React.createElement("option", {
-    value: "active"
-  }, "\u5B8C\u4E86\u4EE5\u5916"), React.createElement("option", {
-    value: "all"
-  }, "\u3059\u3079\u3066\u8868\u793A"), React.createElement("option", {
-    value: "submitted"
-  }, "\u63D0\u51FA\u6E08"), React.createElement("option", {
-    value: "rework"
-  }, "\u518D\u63D0\u51FA"), React.createElement("option", {
-    value: "completed"
-  }, "\u5B8C\u4E86")), React.createElement("div", {
-    className: "flex items-center gap-1"
-  }, React.createElement("input", {
-    type: "date",
-    value: filterStartDate,
-    onChange: e => setFilterStartDate(e.target.value),
-    "aria-label": "\u63D0\u51FA\u65E5\u306E\u958B\u59CB",
-    className: "flex-1 min-w-0 border border-slate-200 rounded-lg text-[11px] lg:text-xs py-1 lg:py-1.5 px-1.5 focus:outline-none focus:ring-2 focus:ring-rose-100 focus:border-rose-400 bg-white text-slate-600"
-  }), React.createElement("span", {
-    className: "text-slate-400 text-xs shrink-0"
-  }, "\u301C"), React.createElement("input", {
-    type: "date",
-    value: filterEndDate,
-    onChange: e => setFilterEndDate(e.target.value),
-    "aria-label": "\u63D0\u51FA\u65E5\u306E\u7D42\u4E86",
-    className: "flex-1 min-w-0 border border-slate-200 rounded-lg text-[11px] lg:text-xs py-1 lg:py-1.5 px-1.5 focus:outline-none focus:ring-2 focus:ring-rose-100 focus:border-rose-400 bg-white text-slate-600"
-  }), React.createElement("button", {
-    onClick: () => {
-      setFilterStartDate('');
-      setFilterEndDate('');
-      setSearchQuery('');
-      setFilterStatus('active');
-    },
-    title: "\u3057\u307C\u308A\u8FBC\u307F\u3092\u89E3\u9664",
-    "aria-label": "\u3057\u307C\u308A\u8FBC\u307F\u3092\u89E3\u9664",
-    className: "shrink-0 p-1 lg:p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded transition-colors"
-  }, React.createElement("i", {
-    className: "bi bi-x-circle text-sm"
-  }))))), React.createElement("div", {
-    className: "p-2 border-b border-slate-100 bg-white flex items-center gap-2 text-xs lg:text-sm shrink-0"
-  }, React.createElement("button", {
-    onClick: toggleAll,
-    className: "p-1 hover:bg-slate-100 rounded text-slate-500 transition-colors",
-    title: "\u8868\u793A\u4E2D\u306E\u4F5C\u54C1\u3092\u3059\u3079\u3066\u9078\u629E",
-    "aria-label": "\u8868\u793A\u4E2D\u306E\u4F5C\u54C1\u3092\u3059\u3079\u3066\u9078\u629E"
-  }, React.createElement("i", {
-    className: `bi ${allVisibleChecked ? 'bi-check-square-fill text-rose-500' : 'bi-square'}`
+    className: "bi bi-person-gear",
+    "aria-hidden": "true"
   })), React.createElement("span", {
-    className: "text-slate-600 font-medium"
-  }, "\u4E00\u62EC\u64CD\u4F5C:"), React.createElement("button", {
-    onClick: handleBulkAiCorrection,
-    disabled: checkedIds.size === 0,
-    className: "ml-auto p-1 lg:p-1.5 text-amber-600 hover:bg-amber-50 rounded disabled:opacity-50 transition-colors",
-    title: "\u4E00\u62ECAI\u6DFB\u524A (Shift + A)",
-    "aria-label": "\u4E00\u62ECAI\u6DFB\u524A"
+    className: "truncate text-lg max-sm:sr-only"
+  }, "\u5148\u751F\u7528", React.createElement("span", {
+    className: "max-lg:hidden"
+  }, "\u3000\u30AA\u30F3\u30E9\u30A4\u30F3\u539F\u7A3F\u7528\u7D19"))), room.state === 'off' ? React.createElement(Btn, {
+    tone: "red",
+    icon: "bi-broadcast",
+    onClick: startRoom
+  }, "\u90E8\u5C4B\u3092\u958B\u304F") : room.state === 'opening' ? React.createElement(Btn, {
+    disabled: true,
+    icon: "bi-arrow-repeat animate-spin"
+  }, "\u958B\u3044\u3066\u3044\u307E\u3059\u2026") : React.createElement(Menu, {
+    label: `開いている部屋。あいことば ${formatRoomCode(room.code)}、${guests.length}人`,
+    icon: "bi-broadcast",
+    items: roomItems
+  }, React.createElement("span", {
+    className: "font-mono text-lg tracking-wide whitespace-nowrap"
+  }, formatRoomCode(room.code)), React.createElement("span", {
+    className: "ml-2 whitespace-nowrap text-emerald-800"
   }, React.createElement("i", {
-    className: "bi bi-magic text-sm lg:text-base"
-  })), React.createElement("button", {
-    onClick: handleBulkComplete,
-    disabled: checkedIds.size === 0,
-    className: "p-1 lg:p-1.5 text-emerald-600 hover:bg-emerald-50 rounded disabled:opacity-50 transition-colors",
-    title: "\u5B8C\u4E86\u306B\u3059\u308B",
-    "aria-label": "\u9078\u629E\u3057\u305F\u4F5C\u54C1\u3092\u5B8C\u4E86\u306B\u3059\u308B"
-  }, React.createElement("i", {
-    className: "bi bi-check-circle-fill text-sm lg:text-base"
-  })), React.createElement("button", {
-    onClick: handleBulkPrint,
-    disabled: checkedIds.size === 0,
-    className: "p-1 lg:p-1.5 text-slate-600 hover:bg-slate-100 rounded disabled:opacity-50 transition-colors",
-    title: "\u4E00\u62EC\u5370\u5237 (Shift + P)",
-    "aria-label": "\u4E00\u62EC\u5370\u5237"
-  }, React.createElement("i", {
-    className: "bi bi-printer-fill text-sm lg:text-base"
-  }))), React.createElement("div", {
-    className: "flex-1 overflow-auto hide-scrollbar relative bg-slate-50/30"
-  }, filteredDrafts.length === 0 && React.createElement("div", {
-    className: "p-5 text-center text-slate-400 text-xs lg:text-sm font-bold mt-4"
-  }, "\u8A72\u5F53\u3059\u308B\u4F5C\u54C1\u304C\u3042\u308A\u307E\u305B\u3093"), filteredDrafts.map(d => React.createElement("div", {
+    className: "bi bi-people-fill",
+    "aria-hidden": "true"
+  }), " ", guests.length, "\u4EBA")), mid ? React.createElement(React.Fragment, null, React.createElement(Btn, {
+    tone: "ghost",
+    icon: "bi-gear",
+    onClick: () => setOpen('settings')
+  }, "\u8A2D\u5B9A"), React.createElement(Btn, {
+    icon: "bi-pencil-square",
+    onClick: goStudent
+  }, "\u5150\u7AE5\u306E\u753B\u9762\u3078")) : React.createElement(Menu, {
+    label: "\u30E1\u30CB\u30E5\u30FC",
+    icon: "bi-list",
+    tone: "ghost",
+    className: "text-2xl !px-0",
+    items: [{
+      icon: 'bi-gear',
+      text: '設定',
+      run: () => setOpen('settings')
+    }, {
+      icon: 'bi-pencil-square',
+      text: '児童の画面へ',
+      run: goStudent
+    }]
+  })), React.createElement("main", {
+    className: "flex-1 min-h-0 flex"
+  }, showList && React.createElement("section", {
+    "aria-label": "\u4F5C\u54C1\u306E\u4E00\u89A7",
+    className: `flex flex-col min-h-0 bg-white ${mid ? 'w-[300px] shrink-0 border-r border-slate-300' : 'flex-1'}`
+  }, React.createElement("div", {
+    className: "shrink-0 p-2 space-y-2 border-b border-slate-300 bg-slate-50"
+  }, React.createElement("div", {
+    role: "tablist",
+    "aria-label": "\u4F5C\u54C1\u306E\u72B6\u614B",
+    className: "flex flex-wrap gap-1"
+  }, LISTS.map(([v, t]) => React.createElement("button", {
+    key: v,
+    type: "button",
+    role: "tab",
+    "aria-selected": tab === v,
+    onClick: () => setTab(v),
+    className: `min-h-[44px] px-2.5 rounded-xl border text-sm font-bold whitespace-nowrap ${tab === v ? 'bg-rose-700 border-rose-700 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-rose-50'}`
+  }, t, " ", counts[v]))), React.createElement("div", {
+    className: "flex gap-1.5"
+  }, React.createElement("input", {
+    type: "search",
+    value: q,
+    onChange: e => setQ(e.target.value),
+    placeholder: "\u540D\u524D\u30FB\u984C\u540D\u30FB\u672C\u6587",
+    "aria-label": "\u4F5C\u54C1\u3092\u3055\u304C\u3059",
+    className: "field flex-1 min-w-0"
+  }), React.createElement(Btn, {
+    icon: "bi-funnel",
+    label: "\u306A\u3089\u3079\u65B9\u30FB\u3057\u307C\u308A\u3053\u307F",
+    "aria-expanded": more,
+    onClick: () => setMore(v => !v),
+    className: filtered ? '!border-rose-700 !text-rose-800' : ''
+  })), more && React.createElement("div", {
+    className: "space-y-1.5 text-sm font-bold text-slate-800"
+  }, React.createElement("label", {
+    className: "flex items-center gap-2"
+  }, React.createElement("span", {
+    className: "w-20 shrink-0"
+  }, "\u306A\u3089\u3079\u65B9"), React.createElement("select", {
+    value: only.sort,
+    onChange: e => setOnly({
+      ...only,
+      sort: e.target.value
+    }),
+    className: "field flex-1 min-w-0"
+  }, Object.entries(SORTS).map(([v, [t]]) => React.createElement("option", {
+    key: v,
+    value: v
+  }, t)))), classes.length > 0 && React.createElement("label", {
+    className: "flex items-center gap-2"
+  }, React.createElement("span", {
+    className: "w-20 shrink-0"
+  }, "\u5B66\u7D1A"), React.createElement("select", {
+    value: only.klass,
+    onChange: e => setOnly({
+      ...only,
+      klass: e.target.value
+    }),
+    className: "field flex-1 min-w-0"
+  }, React.createElement("option", {
+    value: ""
+  }, "\u3059\u3079\u3066\u306E\u5B66\u7D1A"), classes.map(c => React.createElement("option", {
+    key: c,
+    value: c
+  }, c)))), React.createElement("label", {
+    className: "flex items-center gap-2"
+  }, React.createElement("span", {
+    className: "w-20 shrink-0"
+  }, "\u3053\u306E\u65E5\u304B\u3089"), React.createElement("input", {
+    type: "date",
+    value: only.from,
+    onChange: e => setOnly({
+      ...only,
+      from: e.target.value
+    }),
+    className: "field flex-1 min-w-0"
+  })), React.createElement("label", {
+    className: "flex items-center gap-2"
+  }, React.createElement("span", {
+    className: "w-20 shrink-0"
+  }, "\u3053\u306E\u65E5\u307E\u3067"), React.createElement("input", {
+    type: "date",
+    value: only.to,
+    onChange: e => setOnly({
+      ...only,
+      to: e.target.value
+    }),
+    className: "field flex-1 min-w-0"
+  })), filtered && React.createElement(Btn, {
+    onClick: () => setOnly({
+      klass: '',
+      sort: only.sort,
+      from: '',
+      to: ''
+    }),
+    className: "w-full"
+  }, "\u3057\u307C\u308A\u3053\u307F\u3092\u3084\u3081\u308B"))), React.createElement("ul", {
+    className: "flex-1 min-h-0 overflow-y-auto"
+  }, rows.length === 0 && React.createElement("li", {
+    className: "p-5 text-center text-slate-700 leading-relaxed"
+  }, !mid && !db.length ? guide : q || filtered ? '見つかりませんでした' : LISTS.find(x => x[0] === tab)[2]), rows.map(d => React.createElement("li", {
     key: d.id,
-    onClick: () => {
-      setSelectedId(d.id);
-      setIsMobileListOpen(false);
-    },
-    className: `p-3 lg:p-4 border-b border-slate-100 cursor-pointer transition-all active:scale-[0.99] flex gap-2 lg:gap-3 ${selectedId === d.id ? 'bg-rose-50 border-l-4 border-l-rose-500 shadow-inner' : 'bg-white hover:bg-slate-50 border-l-4 border-l-transparent'}`
-  }, React.createElement("div", {
-    className: "pt-0.5",
-    onClick: e => toggleCheck(e, d.id)
+    "aria-current": sel === d.id,
+    className: `flex items-stretch border-b border-slate-200 border-l-4 ${sel === d.id && mid ? 'bg-rose-50 border-l-rose-700' : 'border-l-transparent'}`
+  }, React.createElement("label", {
+    className: "shrink-0 w-11 flex items-center justify-center cursor-pointer"
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: checked.has(d.id),
+    onChange: () => setChecked(c => {
+      const n = new Set(c);
+      if (!n.delete(d.id)) n.add(d.id);
+      return n;
+    }),
+    "aria-label": `${d.name || '名前なし'}の作品を選ぶ`,
+    className: "w-5 h-5 accent-rose-700 cursor-pointer"
+  })), React.createElement("button", {
+    type: "button",
+    onClick: () => choose(d.id),
+    className: "flex-1 min-w-0 py-2 pr-2 text-left hover:bg-rose-50/60"
+  }, React.createElement("span", {
+    className: "flex items-center gap-1.5"
+  }, live.has(d.clientId) && React.createElement("i", {
+    className: "shrink-0 w-2.5 h-2.5 rounded-full bg-emerald-600",
+    role: "img",
+    "aria-label": "\u3064\u306A\u304C\u3063\u3066\u3044\u307E\u3059"
+  }), React.createElement("b", {
+    className: "min-w-0 truncate text-slate-900"
+  }, d.name || '名前なし'), React.createElement("span", {
+    className: "shrink-0 max-w-[6rem] truncate text-sm text-slate-600"
+  }, d.class), React.createElement("span", {
+    className: "ml-auto shrink-0"
+  }, tab === 'all' ? React.createElement(StatusChip, {
+    draft: d,
+    plain: true
+  }) : React.createElement("span", {
+    className: "text-xs text-slate-600"
+  }, ago(d.updatedTimestamp)))), React.createElement("span", {
+    className: "flex items-center gap-2 text-sm text-slate-700"
+  }, React.createElement("span", {
+    className: "min-w-0 truncate flex-1"
+  }, d.title || '（無題）'), changed[d.id] && React.createElement("span", {
+    className: "shrink-0 text-blue-800 font-bold text-xs"
   }, React.createElement("i", {
-    className: `bi text-[16px] lg:text-[18px] ${checkedIds.has(d.id) ? 'bi-check-square-fill text-rose-500' : 'bi-square text-slate-300 transition-colors'}`
-  })), React.createElement("div", {
+    className: "bi bi-file-diff",
+    "aria-hidden": "true"
+  }), " \u66F8\u304D\u76F4\u3057"), React.createElement("span", {
+    className: "shrink-0 text-xs text-slate-600"
+  }, countChars(d.content), "\u5B57")))))), rows.length > 0 && React.createElement("div", {
+    className: "shrink-0 p-2 border-t border-slate-300 bg-slate-50 flex flex-wrap items-center gap-1.5"
+  }, React.createElement("label", {
+    className: "flex items-center gap-2 min-h-[44px] pl-2 pr-1 text-sm font-bold text-slate-800 cursor-pointer"
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: allPicked,
+    onChange: pickAll,
+    className: "w-5 h-5 accent-rose-700"
+  }), picked.length ? `${picked.length}件` : 'ぜんぶ選ぶ'), picked.length > 0 && React.createElement(React.Fragment, null, React.createElement(Btn, {
+    tone: "ai",
+    icon: "bi-magic",
+    onClick: aiMany,
+    className: "ml-auto text-sm"
+  }, "AI\u6DFB\u524A"), React.createElement(Menu, {
+    label: "\u9078\u3093\u3060\u4F5C\u54C1\u3092\u307E\u3068\u3081\u3066",
+    items: [{
+      icon: 'bi-check-lg',
+      text: 'まとめて「完了」にする',
+      run: () => giveMany('completed')
+    }, {
+      icon: 'bi-arrow-return-left',
+      text: 'まとめて「再提出」で返す',
+      run: () => giveMany('rework')
+    }, {
+      icon: 'bi-printer',
+      text: '印刷（作文だけ）',
+      run: () => printWorks(picked)
+    }, {
+      icon: 'bi-printer-fill',
+      text: '印刷（赤ペンとコメントもつける）',
+      run: () => printWorks(picked, {
+        marks: true
+      })
+    }, {
+      icon: 'bi-book',
+      text: '文集にして印刷（もくじつき）',
+      run: () => printWorks(picked, {
+        index: true
+      })
+    }, {
+      icon: 'bi-download',
+      text: 'ファイルに保存する',
+      run: () => backup(picked)
+    }, {
+      icon: 'bi-trash3',
+      text: '一覧から消す',
+      tone: 'danger',
+      run: () => remove(picked)
+    }]
+  })))), showWork && (cur ? React.createElement("section", {
+    "aria-label": "\u9078\u3093\u3060\u4F5C\u54C1",
+    className: "flex-1 min-w-0 min-h-0 flex flex-col"
+  }, React.createElement("div", {
+    className: "shrink-0 flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 bg-white border-b border-slate-300 kb-hide"
+  }, !mid && React.createElement(Btn, {
+    tone: "ghost",
+    icon: "bi-chevron-left",
+    label: "\u4E00\u89A7\u306B\u3082\u3069\u308B",
+    onClick: () => setDetail(false),
+    className: "!px-0 text-xl"
+  }), React.createElement("div", {
     className: "flex-1 min-w-0"
-  }, React.createElement("div", {
-    className: "flex justify-between items-center mb-1 lg:mb-1.5"
-  }, React.createElement("span", {
-    className: "font-bold text-sm lg:text-base text-slate-700 truncate"
-  }, d.name), React.createElement("span", {
-    className: `text-[8px] lg:text-[10px] px-1.5 lg:px-2 py-0.5 rounded-full font-bold text-white shadow-sm shrink-0 ${d.status === 'completed' ? 'bg-emerald-500' : d.status === 'rework' ? 'bg-amber-500' : 'bg-blue-500'}`
-  }, d.status === 'completed' ? '完了' : d.status === 'rework' ? '再提出' : '提出済')), React.createElement("div", {
-    className: "flex justify-between items-center text-[10px] lg:text-xs text-slate-500"
-  }, React.createElement("span", {
-    className: "truncate"
-  }, d.title), diffFlags[d.id] && React.createElement("i", {
-    className: "bi bi-file-diff text-blue-500 text-xs lg:text-sm",
-    title: "\u5DEE\u5206\u3042\u308A"
-  }))))))), React.createElement("div", {
-    className: `w-full lg:flex-1 flex-col bg-slate-100/50 min-w-0 h-full relative shrink-0 lg:shrink ${!isMobileListOpen ? 'flex' : 'hidden lg:flex'}`
-  }, selectedDraft ? React.createElement(React.Fragment, null, React.createElement("div", {
-    className: "h-14 lg:h-16 bg-white border-b border-slate-200 px-2 lg:px-6 flex items-center justify-between shadow-sm z-10 shrink-0 overflow-x-auto hide-scrollbar"
-  }, React.createElement("div", {
-    className: "flex items-center min-w-0 shrink mr-2 lg:mr-4"
-  }, React.createElement("button", {
-    onClick: () => setIsMobileListOpen(true),
-    "aria-label": "\u540D\u7C3F\u306B\u3082\u3069\u308B",
-    className: "lg:hidden mr-1 p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 transition-colors shrink-0"
-  }, React.createElement("i", {
-    className: "bi bi-chevron-left text-[18px]"
-  })), React.createElement("div", {
-    className: "font-bold text-sm lg:text-base text-slate-800 flex items-center gap-1.5 lg:gap-2 truncate min-w-0"
-  }, React.createElement("span", {
-    className: "text-slate-400 font-normal shrink-0 hidden sm:inline"
-  }, selectedDraft.class), React.createElement("span", {
-    className: "shrink-0"
-  }, selectedDraft.name), React.createElement("span", {
-    className: "text-slate-300 shrink-0 hidden lg:inline"
-  }, "|"), React.createElement("span", {
-    className: "truncate hidden lg:inline"
-  }, selectedDraft.title))), React.createElement("div", {
-    className: "flex items-center gap-1.5 lg:gap-2 shrink-0 ml-auto"
-  }, React.createElement("div", {
-    className: "flex bg-slate-100 p-0.5 lg:p-1 rounded-lg lg:rounded-xl border border-slate-200 mr-1 lg:mr-2 shadow-inner"
-  }, React.createElement("button", {
-    onClick: () => setPreviewMode('genko'),
-    className: `px-2 lg:px-3 py-1 lg:py-1.5 text-xs lg:text-sm font-bold rounded-md lg:rounded-lg transition-all flex items-center gap-1 ${previewMode === 'genko' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700'}`,
-    title: "\u539F\u7A3F\u7528\u7D19 (V)",
-    "aria-label": "\u539F\u7A3F\u7528\u7D19\u3067\u8868\u793A"
-  }, React.createElement("i", {
-    className: "bi bi-grid-3x3 lg:hidden"
-  }), " ", React.createElement("span", {
-    className: "hidden lg:inline"
-  }, "\u539F\u7A3F")), React.createElement("button", {
-    onClick: () => setPreviewMode('diff'),
-    className: `px-2 lg:px-3 py-1 lg:py-1.5 text-xs lg:text-sm font-bold rounded-md lg:rounded-lg transition-all flex items-center gap-1 ${previewMode === 'diff' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`,
-    title: "\u5DEE\u5206 (V)",
-    "aria-label": "\u5DEE\u5206\u3067\u8868\u793A"
-  }, React.createElement("i", {
-    className: "bi bi-file-diff"
-  }), " ", React.createElement("span", {
-    className: "hidden lg:inline"
-  }, "\u5DEE\u5206"))), React.createElement("button", {
-    onClick: handleExportIndividual,
-    className: "px-2 lg:px-3 py-1 lg:py-1.5 rounded-lg text-xs lg:text-sm font-bold bg-white border border-slate-200 shadow-sm text-slate-600 hover:bg-slate-50 transition-all active:scale-95 flex items-center gap-1",
-    title: "\u30D5\u30A1\u30A4\u30EB\u3068\u3057\u3066\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9",
-    "aria-label": "\u30D5\u30A1\u30A4\u30EB\u3068\u3057\u3066\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9"
-  }, React.createElement("i", {
-    className: "bi bi-download"
-  })), React.createElement("div", {
-    className: "w-px h-4 lg:h-6 bg-slate-200 mx-0.5 lg:mx-1"
-  }), React.createElement("button", {
-    onClick: handleAiCorrection,
-    className: "px-2 lg:px-3 py-1 lg:py-1.5 rounded-lg text-xs lg:text-sm font-bold bg-amber-100 text-amber-700 hover:bg-amber-200 hover:shadow-sm transition-all active:scale-95 flex items-center gap-1",
-    title: "AI\u6DFB\u524A (A)",
-    "aria-label": "AI\u6DFB\u524A"
-  }, React.createElement("i", {
-    className: "bi bi-magic"
-  }), " ", React.createElement("span", {
-    className: "hidden lg:inline"
-  }, "AI\u6DFB\u524A")), React.createElement("div", {
-    className: "w-px h-4 lg:h-6 bg-slate-200 mx-0.5 lg:mx-1"
-  }), React.createElement("button", {
-    onClick: () => updateStatus(selectedDraft.id, 'rework'),
-    className: "px-2 lg:px-4 py-1 lg:py-1.5 rounded-full text-xs lg:text-sm font-bold border border-rose-500 text-rose-500 hover:bg-rose-50 hover:shadow-sm transition-all active:scale-95 flex items-center gap-1",
-    title: "\u518D\u63D0\u51FA\u306B\u3059\u308B (R)",
-    "aria-label": "\u518D\u63D0\u51FA\u306B\u3059\u308B"
-  }, React.createElement("i", {
-    className: "bi bi-arrow-return-left lg:hidden"
-  }), " ", React.createElement("span", {
-    className: "hidden lg:inline"
-  }, "\u518D\u63D0\u51FA")), React.createElement("button", {
-    onClick: () => updateStatus(selectedDraft.id, 'completed'),
-    className: "px-2 lg:px-4 py-1 lg:py-1.5 rounded-full text-xs lg:text-sm font-bold bg-emerald-500 text-white hover:bg-emerald-600 hover:shadow-md transition-all active:scale-95 flex items-center gap-1",
-    title: "\u5B8C\u4E86\u306B\u3059\u308B (C)",
-    "aria-label": "\u5B8C\u4E86\u306B\u3059\u308B"
-  }, React.createElement("i", {
-    className: "bi bi-check-circle text-[14px] lg:text-[16px]"
-  }), " ", React.createElement("span", {
-    className: "hidden lg:inline"
-  }, "\u5B8C\u4E86")))), React.createElement("div", {
-    className: "flex-1 relative min-h-0 bg-slate-100/30 rounded-b-2xl"
-  }, previewMode === 'genko' && React.createElement("div", {
-    className: "absolute top-2 left-2 sm:top-4 sm:left-4 z-20 bg-white/90 backdrop-blur px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl shadow-sm border border-slate-200 text-xs sm:text-sm font-bold text-slate-500 flex items-center gap-1.5 sm:gap-2 pointer-events-none"
-  }, React.createElement("i", {
-    className: "bi bi-info-circle text-rose-500 text-[16px] sm:text-[18px]"
-  }), " \u6587\u5B57\u3092\u30C9\u30E9\u30C3\u30B0\u3057\u3066\u6DFB\u524A"), React.createElement(ScalableWrapper, {
-    key: `${selectedDraft.id}-${previewMode}-${settings.charsPerLine}-${settings.kinsokuMode}`
-  }, previewMode === 'genko' ? React.createElement(GenkoPaper, {
-    draft: selectedDraft,
-    settings: settings,
-    corrections: adjustedCorrections,
-    isTeacher: true,
-    onCorrectionAdded: handleCorrectionAdded,
-    onClickCorrection: cor => setDeleteConfirmInfo(cor)
-  }) : React.createElement(DiffViewer, {
-    draft: selectedDraft,
-    settings: settings
-  })))) : React.createElement("div", {
-    className: "flex-1 flex flex-col items-center justify-center relative"
-  }, React.createElement("button", {
-    onClick: () => setIsMobileListOpen(true),
-    className: "lg:hidden absolute top-4 left-4 px-4 py-2 bg-white rounded-full shadow-sm border border-slate-200 text-blue-500 font-bold flex items-center gap-2 active:scale-95"
-  }, React.createElement("i", {
-    className: "bi bi-list text-lg"
-  }), " \u540D\u7C3F\u3092\u958B\u304F"), React.createElement("div", {
-    className: "text-center animate-modal mt-12 lg:mt-0"
-  }, React.createElement("div", {
-    className: "w-16 h-16 sm:w-20 sm:h-20 bg-white rounded-full flex items-center justify-center shadow-sm border border-slate-200 mx-auto mb-3 sm:mb-4"
-  }, React.createElement("i", {
-    className: "bi bi-journal-text text-[30px] sm:text-[40px] text-slate-300"
-  })), React.createElement("div", {
-    className: "text-slate-500 font-bold text-base sm:text-lg"
-  }, "\u30EA\u30B9\u30C8\u304B\u3089\u4F5C\u54C1\u3092\u9078\u629E\u3057\u3066\u304F\u3060\u3055\u3044")))), React.createElement(Modal, {
-    isOpen: correctionModal.isOpen,
-    onClose: () => {
-      setCorrectionModal({
-        isOpen: false,
-        text: '',
-        start: null,
-        end: null
+  }, React.createElement("h2", {
+    className: "font-bold text-slate-900 truncate"
+  }, cur.name || '名前なし', React.createElement("span", {
+    className: "ml-2 text-sm font-normal text-slate-600"
+  }, cur.class)), React.createElement("p", {
+    className: "text-sm text-slate-700 truncate"
+  }, "\u300C", cur.title || '無題', "\u300D\u3000", countChars(cur.content), "\u5B57\u30FB", size.sheets > 0 && `${size.sheets}枚と`, size.rows, "\u884C")), React.createElement(StatusChip, {
+    draft: cur,
+    plain: true
+  }), wide && React.createElement(Tabs, {
+    label: "\u898B\u305B\u65B9",
+    tone: "rose",
+    value: view,
+    onChange: v => {
+      setView(v);
+      setPen(null);
+    },
+    items: [['paper', '原稿用紙'], ['diff', 'くらべる']],
+    className: "text-sm"
+  }), React.createElement(Btn, {
+    tone: "ai",
+    icon: "bi-magic",
+    label: "AI\u6DFB\u524A",
+    onClick: () => runAi([cur])
+  }, mid ? 'AI添削' : 'AI'), React.createElement(Menu, {
+    label: "\u3053\u306E\u4F5C\u54C1\u306E \u307B\u304B\u306E\u64CD\u4F5C",
+    items: workItems
+  })), !wide && React.createElement(Tabs, {
+    label: "\u898B\u305B\u65B9",
+    tone: "rose",
+    value: side === 'marks' ? 'marks' : view,
+    onChange: v => {
+      setPen(null);
+      if (v === 'marks') setSide('marks');else {
+        setSide('paper');
+        setView(v);
+      }
+    },
+    items: [['paper', '原稿用紙'], ['diff', 'くらべる'], ['marks', `返す・赤ペン ${marks.length}`]],
+    className: "shrink-0 m-1.5 text-sm whitespace-nowrap [&>button]:!px-1.5 kb-hide"
+  }), React.createElement("div", {
+    className: "flex-1 min-h-0 flex"
+  }, (wide || side === 'paper') && (view === 'paper' ? React.createElement(PaperPane, {
+    draft: cur,
+    settings: paper,
+    marks: marks,
+    showDone: true,
+    on: pen ? pen.id : on,
+    look: pen ? pen.start : (marks.find(m => m.id === on) || {
+      start: null
+    }).start,
+    pick: pen ? [pen.start, pen.end] : null,
+    label: `${cur.name}さんの原稿用紙`,
+    onPick: (start, end) => {
+      setOn(null);
+      setPen(p => ({
+        kind: p ? p.kind : 'fix',
+        text: p && !p.id ? p.text : '',
+        start,
+        end
+      }));
+    },
+    onMark: m => {
+      setOn(m.id);
+      setPen(null);
+      if (!wide) editPen(m);
+    },
+    className: "flex-1"
+  }, !wide && editor && React.createElement("div", {
+    className: "absolute inset-x-0 bottom-0 z-20 p-1.5 max-h-full overflow-y-auto"
+  }, editor)) : React.createElement("div", {
+    className: "relative flex-1 min-w-0"
+  }, lastSeenText(cur) ? React.createElement(DiffViewer, {
+    key: cur.id,
+    before: lastSeenText(cur),
+    now: cur.content
+  }) : React.createElement("p", {
+    className: "p-8 text-center text-slate-700 leading-relaxed"
+  }, "\u307E\u3060\u8FD4\u3057\u3066\u3044\u306A\u3044\u306E\u3067\u3001\u304F\u3089\u3079\u308B\u3082\u3068\u306E\u6587\u304C\u3042\u308A\u307E\u305B\u3093\u3002", React.createElement("br", null), "\u8FD4\u3057\u305F\u3042\u3068\u3067\u5150\u7AE5\u304C\u66F8\u304D\u76F4\u3059\u3068\u3001\u3069\u3053\u304C\u5909\u308F\u3063\u305F\u304B\u3092\u898B\u3089\u308C\u307E\u3059\u3002"))), (wide || side === 'marks') && React.createElement(MarksPanel, {
+    key: cur.id,
+    draft: cur,
+    marks: marks,
+    on: pen ? pen.id : on,
+    onPickMark: m => {
+      setPen(null);
+      setOn(m.id);
+      setView('paper');
+      if (!wide) setSide('paper');
+    },
+    onEdit: editPen,
+    editor: wide && editor,
+    sent: sent,
+    onNote: note => {
+      const d = get(cur.id);
+      if (d && d.note !== note) touch(cur.id, {
+        note
       });
     },
-    title: "\u6DFB\u524A\u30B3\u30E1\u30F3\u30C8\u306E\u8FFD\u52A0",
+    onStamp: stamp => touch(cur.id, {
+      stamp
+    }),
+    onGive: status => give([cur.id], status),
+    className: wide ? 'w-[340px] shrink-0 border-l border-slate-300' : 'flex-1'
+  }))) : React.createElement("section", {
+    className: "flex-1 min-w-0 overflow-auto p-4 flex"
+  }, db.length ? React.createElement("p", {
+    className: "m-auto text-slate-800"
+  }, "\u4E00\u89A7\u304B\u3089\u4F5C\u54C1\u3092\u9078\u3093\u3067\u304F\u3060\u3055\u3044") : guide))), React.createElement("input", {
+    ref: files,
+    type: "file",
+    accept: ".json,application/json",
+    multiple: true,
+    hidden: true,
+    onChange: async e => {
+      const list = await readFiles(e.target.files);
+      e.target.value = '';
+      takeFiles(list);
+    }
+  }), open === 'board' && room.state !== 'off' && React.createElement(RoomBoard, {
+    code: room.code,
+    opening: room.state === 'opening',
+    count: guests.length,
+    theme: klass.theme,
+    onClose: () => setOpen(null),
+    toast: toast
+  }), open === 'show' && cur && React.createElement(ShowBoard, {
+    draft: cur,
+    settings: paper,
+    marks: marks,
+    onClose: () => setOpen(null),
+    onMove: move,
+    hasPrev: rows.findIndex(d => d.id === sel) > 0,
+    hasNext: rows.findIndex(d => d.id === sel) < rows.length - 1
+  }), React.createElement(ClassModal, {
+    isOpen: open === 'class',
+    onClose: () => setOpen(null),
+    info: klass,
+    settings: settings,
+    count: guests.length,
+    onSend: giveClass
+  }), React.createElement(TeacherSettingsModal, {
+    isOpen: open === 'settings',
+    onClose: () => setOpen(null),
+    settings: settings,
+    setSettings: setSettings,
+    toast: toast,
+    db: db,
+    phrases: phrases,
+    onPhrases: n => {
+      setPhrases(n);
+      save(PHRASES_KEY, n);
+    },
+    onBackup: () => backup(now.current.db),
+    onFiles: () => files.current.click(),
+    onSamples: addSamples,
+    onWipe: () => {
+      setDb([]);
+      setSel(null);
+      setDetail(false);
+      setChecked(new Set());
+    }
+  }), React.createElement(Modal, {
+    isOpen: open === 'keys',
+    onClose: () => setOpen(null),
+    title: React.createElement(React.Fragment, null, React.createElement("i", {
+      className: "bi bi-keyboard mr-2",
+      "aria-hidden": "true"
+    }), "\u30AD\u30FC\u30DC\u30FC\u30C9\u3067\u306E\u64CD\u4F5C"),
     maxWidth: "max-w-md"
-  }, React.createElement("div", {
-    className: "space-y-4"
-  }, React.createElement("textarea", {
-    autoFocus: true,
-    value: correctionModal.text,
-    onChange: e => setCorrectionModal(prev => ({
-      ...prev,
-      text: e.target.value
-    })),
-    placeholder: "\u4FEE\u6B63\u6307\u793A\u3084\u30A2\u30C9\u30D0\u30A4\u30B9\u3092\u5165\u529B...",
-    className: "w-full h-32 p-4 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-rose-400 focus:ring-4 focus:ring-rose-100 resize-none text-slate-800 transition-all"
-  }), React.createElement("button", {
-    onClick: handleSaveCorrection,
-    disabled: !correctionModal.text.trim(),
-    className: "w-full py-3 bg-rose-500 text-white font-bold rounded-xl hover:bg-rose-600 hover:shadow-lg transition-all active:scale-95 shadow-md disabled:bg-slate-300 disabled:cursor-not-allowed disabled:hover:shadow-none"
-  }, "\u8FFD\u52A0\u3059\u308B"))), React.createElement(Modal, {
-    isOpen: !!deleteConfirmInfo,
-    onClose: () => setDeleteConfirmInfo(null),
-    title: "\u6DFB\u524A\u306E\u78BA\u8A8D",
-    maxWidth: "max-w-md"
-  }, React.createElement("div", {
-    className: "space-y-4"
-  }, React.createElement("div", {
-    className: "p-4 bg-blue-50 border border-blue-200 rounded-xl text-slate-800 font-medium leading-relaxed"
-  }, deleteConfirmInfo?.comment.replace('【AI】', '')), React.createElement("div", {
-    className: "flex gap-3 pt-4"
-  }, React.createElement("button", {
-    onClick: () => setDeleteConfirmInfo(null),
-    className: "flex-1 py-3 bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95"
-  }, "\u9589\u3058\u308B"), React.createElement("button", {
-    onClick: executeDeleteCorrection,
-    className: "flex-1 py-3 bg-rose-500 text-white font-bold rounded-xl hover:bg-rose-600 transition-all active:scale-95 shadow-sm"
-  }, "\u524A\u9664\u3059\u308B")))), React.createElement(Modal, {
+  }, React.createElement("dl", {
+    className: "divide-y divide-slate-200"
+  }, SHORTCUTS.map(([t, k]) => React.createElement("div", {
+    key: t,
+    className: "flex items-center justify-between gap-3 py-2"
+  }, React.createElement("dt", {
+    className: "text-slate-800"
+  }, t), React.createElement("dd", {
+    className: "shrink-0 px-2 py-1 rounded-lg bg-slate-100 border border-slate-300 font-mono text-sm"
+  }, k))))), React.createElement(Modal, {
     keepOpen: true,
     isOpen: !!aiPrepareFor,
     onClose: () => setAiPrepareFor(null),
     title: React.createElement(React.Fragment, null, React.createElement("i", {
-      className: "bi bi-magic text-amber-600 mr-2"
+      className: "bi bi-magic text-amber-700 mr-2",
+      "aria-hidden": "true"
     }), "AI\u6DFB\u524A\u306E\u6E96\u5099\uFF08\u306F\u3058\u3081\u306E1\u56DE\u3060\u3051\uFF09"),
     maxWidth: "max-w-md"
   }, React.createElement(AiPreparePanel, {
-    showToast: showToast,
+    showToast: toast,
     onReady: () => {
       const targets = aiPrepareFor;
       setAiPrepareFor(null);
-      showMiniToast('AI の準備ができました', 'success');
+      toast('AI の準備ができました');
       runAi(targets || []);
     }
   })), React.createElement(Modal, {
@@ -2912,7 +6223,8 @@ const TeacherView = ({
       if (aiStop.current) aiStop.current();
     },
     title: React.createElement(React.Fragment, null, React.createElement("i", {
-      className: "bi bi-magic text-amber-600 mr-2"
+      className: "bi bi-magic text-amber-700 mr-2",
+      "aria-hidden": "true"
     }), "AI \u304C\u8AAD\u3093\u3067\u3044\u307E\u3059"),
     maxWidth: "max-w-md"
   }, aiRun && React.createElement("div", {
@@ -2922,1060 +6234,313 @@ const TeacherView = ({
   }, aiRun.label), React.createElement(AiProgress, {
     value: aiRun.value,
     text: aiRun.text
-  }), React.createElement("button", {
+  }), React.createElement(Btn, {
     onClick: () => {
       if (aiStop.current) aiStop.current();
     },
-    className: "w-full min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95"
+    className: "w-full"
   }, "\u3084\u3081\u308B"))), aiQueue.list[aiQueue.at] && React.createElement(AiReviewModal, {
     key: aiQueue.list[aiQueue.at].draft.id,
     entry: aiQueue.list[aiQueue.at],
     position: aiQueue.at + 1,
     total: aiQueue.list.length,
-    onApply: chosen => applyAiItems(aiQueue.list[aiQueue.at], chosen),
+    onApply: chosen => applyAi(aiQueue.list[aiQueue.at], chosen),
     onSkip: nextAi,
     onClose: closeAi
-  }), React.createElement(Modal, {
-    isOpen: isShortcutModalOpen,
-    onClose: () => setIsShortcutModalOpen(false),
-    title: React.createElement(React.Fragment, null, React.createElement("i", {
-      className: "bi bi-keyboard mr-2"
-    }), "\u30B7\u30E7\u30FC\u30C8\u30AB\u30C3\u30C8\u4E00\u89A7"),
-    maxWidth: "max-w-xl"
-  }, React.createElement("div", {
-    className: "space-y-2"
-  }, React.createElement("div", {
-    className: "flex justify-between items-center p-3 border-b border-slate-100"
-  }, React.createElement("span", {
-    className: "text-slate-600 font-bold"
-  }, "\u5150\u7AE5\u306E\u5207\u308A\u66FF\u3048"), React.createElement("span", {
-    className: "bg-slate-100 px-2 py-1 rounded text-slate-600 font-mono text-sm border border-slate-200 shadow-sm"
-  }, "\u2191 / \u2193")), React.createElement("div", {
-    className: "flex justify-between items-center p-3 border-b border-slate-100"
-  }, React.createElement("span", {
-    className: "text-slate-600 font-bold"
-  }, "\u8868\u793A\u5207\u308A\u66FF\u3048\uFF08\u539F\u7A3F/\u5DEE\u5206\uFF09"), React.createElement("span", {
-    className: "bg-slate-100 px-2 py-1 rounded text-slate-600 font-mono text-sm border border-slate-200 shadow-sm"
-  }, "V")), React.createElement("div", {
-    className: "flex justify-between items-center p-3 border-b border-slate-100"
-  }, React.createElement("span", {
-    className: "text-slate-600 font-bold"
-  }, "\u4E00\u62EC\u9078\u629E / \u89E3\u9664"), React.createElement("span", {
-    className: "bg-slate-100 px-2 py-1 rounded text-slate-600 font-mono text-sm border border-slate-200 shadow-sm"
-  }, "S")), React.createElement("div", {
-    className: "flex justify-between items-center p-3 border-b border-slate-100"
-  }, React.createElement("span", {
-    className: "text-slate-600 font-bold"
-  }, "AI\u6DFB\u524A"), React.createElement("span", {
-    className: "bg-slate-100 px-2 py-1 rounded text-slate-600 font-mono text-sm border border-slate-200 shadow-sm"
-  }, "A")), React.createElement("div", {
-    className: "flex justify-between items-center p-3 border-b border-slate-100"
-  }, React.createElement("span", {
-    className: "text-slate-600 font-bold"
-  }, "\u4E00\u62ECAI\u6DFB\u524A\uFF08\u30C1\u30A7\u30C3\u30AF\u3092\u5165\u308C\u305F\u4F5C\u54C1\uFF09"), React.createElement("span", {
-    className: "bg-slate-100 px-2 py-1 rounded text-slate-600 font-mono text-sm border border-slate-200 shadow-sm"
-  }, "Shift + A")), React.createElement("div", {
-    className: "flex justify-between items-center p-3 border-b border-slate-100"
-  }, React.createElement("span", {
-    className: "text-slate-600 font-bold"
-  }, "\u5370\u5237\uFF08\u9078\u629E\u4E2D\u306E\u4F5C\u54C1\uFF09"), React.createElement("span", {
-    className: "bg-slate-100 px-2 py-1 rounded text-slate-600 font-mono text-sm border border-slate-200 shadow-sm"
-  }, "P")), React.createElement("div", {
-    className: "flex justify-between items-center p-3 border-b border-slate-100"
-  }, React.createElement("span", {
-    className: "text-slate-600 font-bold"
-  }, "\u4E00\u62EC\u5370\u5237\uFF08\u30C1\u30A7\u30C3\u30AF\u3092\u5165\u308C\u305F\u4F5C\u54C1\uFF09"), React.createElement("span", {
-    className: "bg-slate-100 px-2 py-1 rounded text-slate-600 font-mono text-sm border border-slate-200 shadow-sm"
-  }, "Shift + P")), React.createElement("div", {
-    className: "flex justify-between items-center p-3 border-b border-slate-100"
-  }, React.createElement("span", {
-    className: "text-emerald-600 font-bold"
-  }, "\u5B8C\u4E86\u306B\u3059\u308B"), React.createElement("span", {
-    className: "bg-slate-100 px-2 py-1 rounded text-slate-600 font-mono text-sm border border-slate-200 shadow-sm"
-  }, "C")), React.createElement("div", {
-    className: "flex justify-between items-center p-3 border-b border-slate-100"
-  }, React.createElement("span", {
-    className: "text-rose-600 font-bold"
-  }, "\u518D\u63D0\u51FA\u306B\u3059\u308B"), React.createElement("span", {
-    className: "bg-slate-100 px-2 py-1 rounded text-slate-600 font-mono text-sm border border-slate-200 shadow-sm"
-  }, "R")), React.createElement("div", {
-    className: "flex justify-between items-center p-3"
-  }, React.createElement("span", {
-    className: "text-slate-600 font-bold"
-  }, "\u30B7\u30E7\u30FC\u30C8\u30AB\u30C3\u30C8\u4E00\u89A7\u306E\u8868\u793A"), React.createElement("span", {
-    className: "bg-slate-100 px-2 py-1 rounded text-slate-600 font-mono text-sm border border-slate-200 shadow-sm"
-  }, "?")))));
+  }));
 };
 const TeacherSettingsModal = ({
   isOpen,
   onClose,
+  settings,
+  setSettings,
+  toast,
   db,
-  setDb,
-  showLoading,
-  hideLoading,
-  showToast
+  phrases,
+  onPhrases,
+  onBackup,
+  onFiles,
+  onSamples,
+  onWipe
 }) => {
-  const [newPassword, setNewPassword] = useState('');
-  const [passwordSet, setPasswordSet] = useState(hasTeacherPassword());
+  const [password, setPassword] = useState(''),
+    [has, setHas] = useState(hasTeacherPassword());
   useEffect(() => {
-    if (!isOpen) return;
-    setNewPassword('');
-    setPasswordSet(hasTeacherPassword());
+    if (isOpen) {
+      setPassword('');
+      setHas(hasTeacherPassword());
+    }
   }, [isOpen]);
-  const handleSave = async () => {
-    showLoading('システム設定を保存中...');
+  const savePassword = async () => {
     try {
-      if (newPassword) {
-        localStorage.setItem(TEACHER_PASS_HASH_KEY, await sha256Hex(newPassword));
-        setPasswordSet(true);
-        setNewPassword('');
-      }
-      showToast('設定を保存しました。', 'success');
-      hideLoading();
-      onClose();
+      localStorage.setItem(TEACHER_PASS_HASH_KEY, await sha256Hex(password));
+      setHas(true);
+      setPassword('');
+      toast('パスワードを決めました');
     } catch (e) {
-      hideLoading();
-      showToast(e.message || '設定を保存できませんでした。', 'error');
+      toast(e.message || 'パスワードを保存できませんでした', 'error');
     }
   };
-  const handleClearPassword = () => {
-    localStorage.removeItem(TEACHER_PASS_HASH_KEY);
-    setPasswordSet(false);
-    setNewPassword('');
-    showToast('パスワードをなくしました。だれでも先生用に入れます。', 'success');
-  };
-  const handleClearData = async () => {
-    const confirmResult = await Swal.fire({
-      title: '本当にデータを全て消去しますか？',
-      text: 'ローカルに保存されている児童の提出データが全て消えます。この操作は元に戻せません。',
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#ef4444',
-      cancelButtonColor: '#94a3b8',
-      confirmButtonText: '消去する',
-      cancelButtonText: 'キャンセル'
-    });
-    if (confirmResult.isConfirmed) {
-      setDb([]);
-      localStorage.removeItem(TEACHER_DB_KEY);
-      showToast('全ての提出データを消去しました', 'success');
+  const wipe = async () => {
+    if (await ask({
+      title: '届いた作品を、ぜんぶ消しますか？',
+      text: `この端末にある ${db.length}件の作品と赤ペンが消えます。もとにはもどせません。\n先に「控えをファイルにとる」をしておくと安心です。`,
+      yes: 'ぜんぶ消す',
+      no: 'やめる',
+      tone: 'red'
+    })) {
+      onWipe();
+      toast('ぜんぶ消しました');
     }
   };
+  const used = isOpen ? JSON.stringify(db).length : 0,
+    percent = Math.min(100, Math.round(used * 2 / (10 * 1048576) * 100));
+  const own = KINDS.flatMap(([k, t]) => phrases[k].map(w => [k, t, w]));
+  const H = ({
+    children
+  }) => React.createElement("h3", {
+    className: "font-bold text-slate-900 mb-2"
+  }, children);
   return React.createElement(Modal, {
     isOpen: isOpen,
     onClose: onClose,
     title: React.createElement(React.Fragment, null, React.createElement("i", {
-      className: "bi bi-gear-fill text-rose-500 mr-2"
-    }), "\u5148\u751F\u7528\u8A2D\u5B9A"),
-    maxWidth: "max-w-md"
+      className: "bi bi-gear-fill text-rose-700 mr-2",
+      "aria-hidden": "true"
+    }), "\u5148\u751F\u7528\u306E\u8A2D\u5B9A"),
+    maxWidth: "max-w-lg",
+    foot: React.createElement(Btn, {
+      onClick: onClose,
+      className: "flex-1"
+    }, "\u9589\u3058\u308B")
   }, React.createElement("div", {
-    className: "space-y-6"
-  }, React.createElement("div", {
-    className: "bg-rose-50 p-4 rounded-xl border border-rose-100 mb-4"
-  }, React.createElement("p", {
-    className: "text-sm text-rose-800 font-bold"
-  }, "\u203B \u3053\u306E\u8A2D\u5B9A\u753B\u9762\u306F\u5150\u7AE5\u306B\u306F\u8868\u793A\u3055\u308C\u307E\u305B\u3093\u3002\u30C7\u30FC\u30BF\u306F\u304A\u4F7F\u3044\u306E\u30D6\u30E9\u30A6\u30B6\u306B\u306E\u307F\u4FDD\u5B58\u3055\u308C\u307E\u3059\u3002")), React.createElement("div", null, React.createElement("h4", {
-    className: "font-bold text-slate-700 mb-2"
-  }, "\u30ED\u30B0\u30A4\u30F3\u30D1\u30B9\u30EF\u30FC\u30C9\u306E\u8A2D\u5B9A", React.createElement("span", {
-    className: `ml-2 text-xs px-2 py-0.5 rounded-full font-bold ${passwordSet ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`
-  }, passwordSet ? '設定ずみ' : 'まだ未設定')), React.createElement("input", {
+    className: "space-y-7"
+  }, React.createElement("section", null, React.createElement(H, null, "\u3053\u306E\u753B\u9762\u306E\u30D1\u30B9\u30EF\u30FC\u30C9", React.createElement("span", {
+    className: `ml-2 text-xs px-2 py-1 rounded-full ${has ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-800'}`
+  }, has ? '決めてあります' : 'まだ決めていません')), React.createElement("form", {
+    className: "flex gap-2",
+    onSubmit: e => {
+      e.preventDefault();
+      if (password) savePassword();
+    }
+  }, React.createElement("input", {
     type: "password",
-    value: newPassword,
-    onChange: e => setNewPassword(e.target.value),
+    value: password,
+    onChange: e => setPassword(e.target.value),
     autoComplete: "new-password",
-    placeholder: passwordSet ? '変えるときだけ入力してください' : '（設定しなくても入れます）',
-    className: "w-full min-h-[44px] px-4 py-2 placeholder:text-slate-500 border border-slate-200 rounded-lg outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-100 transition-all"
+    "aria-label": "\u65B0\u3057\u3044\u30D1\u30B9\u30EF\u30FC\u30C9",
+    placeholder: has ? '変えるときだけ入れる' : '新しいパスワード',
+    className: "field flex-1 min-w-0"
+  }), React.createElement(Btn, {
+    tone: "dark",
+    type: "submit",
+    disabled: !password
+  }, "\u6C7A\u3081\u308B")), React.createElement("p", {
+    className: "mt-1 text-sm text-slate-700 leading-relaxed"
+  }, "\u5150\u7AE5\u3068\u540C\u3058\u7AEF\u672B\u3092\u4F7F\u3046\u3068\u304D\u306B\u6C7A\u3081\u3066\u304A\u304F\u3068\u3001\u5150\u7AE5\u304C\u5148\u751F\u7528\u306E\u753B\u9762\u3092\u958B\u3051\u307E\u305B\u3093\u3002\u3082\u3068\u306E\u6587\u5B57\u306F\u3001\u3069\u3053\u306B\u3082\u4FDD\u5B58\u3057\u307E\u305B\u3093\u3002"), has && React.createElement("button", {
+    type: "button",
+    onClick: () => {
+      localStorage.removeItem(TEACHER_PASS_HASH_KEY);
+      setHas(false);
+      toast('パスワードをなくしました。だれでも先生用の画面を開けます。');
+    },
+    className: "min-h-[44px] text-sm font-bold text-rose-800 underline"
+  }, "\u30D1\u30B9\u30EF\u30FC\u30C9\u3092\u306A\u304F\u3059")), React.createElement("section", null, React.createElement(H, null, "AI\u6DFB\u524A\u306E\u6E96\u5099"), React.createElement(AiPreparePanel, {
+    showToast: toast
+  })), React.createElement("section", null, React.createElement(H, null, "\u7528\u7D19"), React.createElement(PaperChoice, {
+    value: settings,
+    onChange: v => setSettings({
+      ...settings,
+      ...v
+    }),
+    plain: true
   }), React.createElement("p", {
-    className: "text-xs text-slate-500 mt-1 leading-relaxed"
-  }, "\u30D1\u30B9\u30EF\u30FC\u30C9\u305D\u306E\u3082\u306E\u306F\u4FDD\u5B58\u3057\u307E\u305B\u3093\uFF08\u5143\u306B\u623B\u305B\u306A\u3044\u5F62\u306B\u3057\u3066\u4FDD\u5B58\u3057\u307E\u3059\uFF09\u3002 \u5FD8\u308C\u305F\u3068\u304D\u306F\u4E0B\u306E\u300C\u30D1\u30B9\u30EF\u30FC\u30C9\u3092\u306A\u304F\u3059\u300D\u3067\u8A2D\u5B9A\u3057\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002"), passwordSet && React.createElement("button", {
-    onClick: handleClearPassword,
-    className: "min-h-[44px] mt-1 text-xs font-bold text-rose-600 hover:text-rose-700 underline"
-  }, "\u30D1\u30B9\u30EF\u30FC\u30C9\u3092\u306A\u304F\u3059")), React.createElement("div", null, React.createElement("h4", {
-    className: "font-bold text-slate-700 mb-2"
-  }, "AI\u6DFB\u524A\u306E\u6E96\u5099"), React.createElement(AiPreparePanel, {
-    showToast: showToast
-  })), React.createElement("div", {
-    className: "pt-4 border-t border-slate-100"
-  }, React.createElement("h4", {
-    className: "font-bold text-slate-700 mb-2"
-  }, "\u30C7\u30FC\u30BF\u306E\u7BA1\u7406"), React.createElement("button", {
-    onClick: handleClearData,
-    disabled: db.length === 0,
-    className: "w-full min-h-[44px] py-2 border-2 border-rose-500 text-rose-600 font-bold rounded-lg hover:bg-rose-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-  }, "\u5168\u30C7\u30FC\u30BF\u3092\u6D88\u53BB\u3059\u308B")), React.createElement("div", {
-    className: "flex justify-end pt-2 border-t border-slate-100 mt-6"
-  }, React.createElement("button", {
-    onClick: handleSave,
-    className: "min-h-[44px] px-6 py-2 rounded-xl bg-slate-800 text-white font-bold hover:bg-slate-700 transition-all active:scale-95 shadow-sm"
-  }, "\u4FDD\u5B58\u3057\u3066\u9589\u3058\u308B"))));
+    className: "mt-2 text-sm text-slate-700 leading-relaxed"
+  }, "\u5150\u7AE5\u304C\u3064\u306A\u304C\u3063\u3066\u66F8\u3044\u305F\u4F5C\u54C1\u306F\u3001\u5150\u7AE5\u306E\u753B\u9762\u3068\u540C\u3058\u7528\u7D19\u3067\u51FA\u307E\u3059\u3002\u30AF\u30E9\u30B9\u306E\u7528\u7D19\u3092\u305D\u308D\u3048\u308B\u306B\u306F\u300C\u30AF\u30E9\u30B9\u3078\u914D\u308B\u300D\u3092\u4F7F\u3044\u307E\u3059\u3002")), own.length > 0 && React.createElement("section", null, React.createElement(H, null, "\u52A0\u3048\u305F\u300C\u3044\u3064\u3082\u306E\u8A00\u8449\u300D"), React.createElement("ul", {
+    className: "space-y-1"
+  }, own.map(([k, t, w]) => React.createElement("li", {
+    key: k + w,
+    className: "flex items-center gap-2 pl-3 rounded-xl border border-slate-300"
+  }, React.createElement("span", {
+    className: "flex-1 min-w-0"
+  }, React.createElement("span", {
+    className: "text-xs text-slate-600 mr-2"
+  }, t), w), React.createElement(Btn, {
+    tone: "ghost",
+    icon: "bi-trash3",
+    label: `「${w}」を消す`,
+    onClick: () => onPhrases({
+      ...phrases,
+      [k]: phrases[k].filter(x => x !== w)
+    })
+  }))))), React.createElement("section", null, React.createElement(H, null, "\u4F5C\u54C1\u306E\u30C7\u30FC\u30BF"), React.createElement("p", {
+    className: "mb-2 text-sm text-slate-700 leading-relaxed"
+  }, "\u4F5C\u54C1\u306F\u3001\u3053\u306E\u7AEF\u672B\u306E\u30D6\u30E9\u30A6\u30B6\u306E\u4E2D\u3060\u3051\u306B\u3042\u308A\u307E\u3059\uFF08", db.length, "\u4EF6\u30FB\u5165\u308B\u91CF\u306E\u7D04", percent, "%\uFF09\u3002\u30D6\u30E9\u30A6\u30B6\u306E\u30C7\u30FC\u30BF\u3092\u6D88\u3059\u3068\u3001\u3044\u3063\u3057\u3087\u306B\u6D88\u3048\u307E\u3059\u3002\u5B66\u671F\u306E\u7D42\u308F\u308A\u306A\u3069\u306B\u3001\u63A7\u3048\u3092\u3068\u3063\u3066\u304F\u3060\u3055\u3044\u3002"), React.createElement("div", {
+    className: "grid gap-2 sm:grid-cols-2"
+  }, React.createElement(Btn, {
+    icon: "bi-download",
+    disabled: !db.length,
+    onClick: onBackup
+  }, "\u63A7\u3048\u3092\u30D5\u30A1\u30A4\u30EB\u306B\u3068\u308B"), React.createElement(Btn, {
+    icon: "bi-file-earmark-arrow-up",
+    onClick: onFiles
+  }, "\u63A7\u3048\u30FB\u5150\u7AE5\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u307F\u3053\u3080"), React.createElement(Btn, {
+    icon: "bi-journal-text",
+    onClick: onSamples
+  }, "\u304A\u305F\u3081\u3057\u7528\u306E\u4F5C\u54C1\u3092\u5165\u308C\u308B"), React.createElement(Btn, {
+    tone: "danger",
+    icon: "bi-trash3",
+    disabled: !db.length,
+    onClick: wipe
+  }, "\u305C\u3093\u3076\u6D88\u3059")))));
 };
+const wasTeacher = () => Date.now() - Number(tabGet(MODE_KEY) || 0) < 3 * 3600000;
 function App() {
-  const [mode, setMode] = useState('student');
-  const [syncStatus, setSyncStatus] = useState('offline');
-  const loadDraftList = key => {
-    const raw = safeParse(localStorage.getItem(key), []);
-    return Array.isArray(raw) ? raw.map(normalizeDraft) : [];
-  };
-  const [db, setDb] = useState(() => loadDraftList(TEACHER_DB_KEY));
-  const [studentDb, setStudentDb] = useState(() => loadDraftList(STUDENT_DB_KEY));
+  const [linkCode, setLinkCode] = useState(takeRoomFromLink);
+  const [mode, setMode] = useState(() => !linkCode && wasTeacher() ? 'teacher' : 'student');
+  const [teacherOn, setTeacherOn] = useState(mode === 'teacher' || !!tabGet(ROOM_KEY));
+  const [auth, setAuth] = useState(false),
+    [toastNow, setToast] = useState(null),
+    [job, setJob] = useState(null);
+  const [settings, setSettings] = useState(() => normalizeSettings(load(SETTINGS_KEY, DEFAULT_SETTINGS)));
   const [clientId] = useState(() => {
-    let id = localStorage.getItem(CLIENT_ID_KEY);
-    if (!id) {
-      id = uuid();
-      localStorage.setItem(CLIENT_ID_KEY, id);
+    let id = null;
+    try {
+      id = localStorage.getItem(CLIENT_ID_KEY);
+      if (!id) {
+        id = uuid();
+        localStorage.setItem(CLIENT_ID_KEY, id);
+      }
+    } catch (e) {
+      id = id || uuid();
     }
     return id;
   });
-  const [activeDraft, setActiveDraft] = useState(() => {
-    const saved = localStorage.getItem(AUTOSAVE_KEY);
-    return saved ? normalizeDraft(safeParse(saved, null)) : createEmptyDraft();
-  });
-  const [teacherSelectedId, setTeacherSelectedId] = useState(null);
-  const [globalPrintDrafts, setGlobalPrintDrafts] = useState([]);
-  const [loading, setLoading] = useState({
-    isVisible: false,
-    text: ''
-  });
-  const [toast, setToast] = useState({
-    isVisible: false,
-    message: '',
-    type: 'success'
-  });
-  const [miniToast, setMiniToast] = useState({
-    isVisible: false,
-    message: '',
-    type: 'success'
-  });
-  const [isLoadModalOpen, setLoadModalOpen] = useState(false);
-  const [isSettingsModalOpen, setSettingsModalOpen] = useState(false);
-  const [isTeacherSettingsModalOpen, setIsTeacherSettingsModalOpen] = useState(false);
-  const [isTeacherAuthModalOpen, setTeacherAuthModalOpen] = useState(false);
-  const [isNewConfirmOpen, setIsNewConfirmOpen] = useState(false);
-  const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
-  const [readReceipts, setReadReceipts] = useState(() => {
-    const raw = safeParse(localStorage.getItem(READ_RECEIPTS_KEY), {});
-    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  });
-  const [isNotificationModalOpen, setNotificationModalOpen] = useState(false);
-  const [settings, setSettings] = useState(() => normalizeSettings(safeParse(localStorage.getItem(SETTINGS_KEY), DEFAULT_SETTINGS)));
-  const persist = useCallback((key, value) => {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }, []);
-  const [storageWarned, setStorageWarned] = useState(false);
-  const persistOrWarn = useCallback((key, value) => {
-    if (persist(key, value) || storageWarned) return;
-    setStorageWarned(true);
-    setToast({
-      isVisible: true,
-      message: 'この端末に保存できませんでした（保存領域がいっぱいの可能性があります）',
-      type: 'error'
-    });
-  }, [persist, storageWarned]);
+  const toastId = useRef(0),
+    printTarget = useRef({}),
+    printing = useRef(false),
+    modeNow = useRef(mode);
+  modeNow.current = mode;
+  const toast = useCallback((message, type = 'success', act) => setToast({
+    id: ++toastId.current,
+    message,
+    type,
+    act
+  }), []);
   useEffect(() => {
-    persistOrWarn(TEACHER_DB_KEY, db);
-  }, [db]);
-  useEffect(() => {
-    persistOrWarn(STUDENT_DB_KEY, studentDb);
-  }, [studentDb]);
-  useEffect(() => {
-    persist(SETTINGS_KEY, settings);
-  }, [settings, persist]);
-  useEffect(() => {
-    persist(AUTOSAVE_KEY, activeDraft);
-  }, [activeDraft, persist]);
-  const modeRef = useRef(mode);
-  modeRef.current = mode;
-  const activeDraftRef = useRef(activeDraft);
-  activeDraftRef.current = activeDraft;
-  useEffect(() => {
-    const flush = () => {
-      persist(AUTOSAVE_KEY, activeDraftRef.current);
-    };
-    window.addEventListener('pagehide', flush);
-    return () => window.removeEventListener('pagehide', flush);
-  }, [persist]);
-  useEffect(() => {
-    const handleBeforePrint = () => {
-      if (modeRef.current === 'student') {
-        ReactDOM.flushSync(() => setGlobalPrintDrafts([activeDraftRef.current]));
-      }
-    };
-    window.addEventListener('beforeprint', handleBeforePrint);
-    return () => window.removeEventListener('beforeprint', handleBeforePrint);
-  }, []);
+    save(SETTINGS_KEY, settings);
+  }, [settings]);
   useEffect(() => {
     migrateLegacySecrets();
   }, []);
   useEffect(() => {
-    if (syncStatus === 'saving') {
-      const timer = setTimeout(() => setSyncStatus('saved'), 800);
-      return () => clearTimeout(timer);
-    }
-  }, [syncStatus]);
-  const showToast = useCallback((message, type = 'success') => setToast({
-    isVisible: true,
-    message,
-    type
-  }), []);
-  const showMiniToast = useCallback((message, type = 'success') => setMiniToast({
-    isVisible: true,
-    message,
-    type
-  }), []);
-  const showLoading = useCallback(text => setLoading({
-    isVisible: true,
-    text
-  }), []);
-  const hideLoading = useCallback(() => setLoading({
-    isVisible: false,
-    text: ''
-  }), []);
-  const updateDraftInDB = useCallback(updatedDraft => {
-    setDb(prev => {
-      const exists = prev.find(d => d.id === updatedDraft.id);
-      if (exists) return prev.map(d => d.id === updatedDraft.id ? updatedDraft : d);
-      return [updatedDraft, ...prev];
-    });
-  }, []);
-  const updateStudentDb = useCallback(draft => {
-    setStudentDb(prev => {
-      const exists = prev.find(d => d.id === draft.id);
-      if (exists) return prev.map(d => d.id === draft.id ? draft : d);
-      return [draft, ...prev];
-    });
-  }, []);
-  const handleSyncRequest = useCallback((clientUUID, draftsInfo, conn) => {
-    const myDrafts = db.filter(d => d.clientId === clientUUID);
-    let syncCount = 0;
-    myDrafts.forEach(md => {
-      const clientTs = draftsInfo[md.id] || 0;
-      if ((md.updatedTimestamp || 0) > clientTs && RETURNED_STATUSES.includes(md.status)) {
-        try {
-          conn.send({
-            type: 'return',
-            data: md
-          });
-          syncCount++;
-        } catch (e) {}
+    const on = () => {
+      const code = takeRoomFromLink();
+      if (code) {
+        setMode('student');
+        setLinkCode(code);
       }
-    });
-    if (syncCount > 0) showMiniToast(`${syncCount}件の最新データを児童に自動返却しました`, 'success');
-  }, [db, showMiniToast]);
-  const handleReceiveReturn = useCallback(draft => {
-    updateStudentDb(draft);
-    setActiveDraft(prev => prev.id === draft.id ? draft : prev);
-    showToast('せんせいから てんさくが へんきゃく されました！', 'success');
-  }, [updateStudentDb, showToast]);
-  const {
-    peerId,
-    roomCode,
-    connections,
-    hostConn,
-    createRoom,
-    connectToHost,
-    sendToHost,
-    sendToClient
-  } = usePeerCommunication(updateDraftInDB, setSyncStatus, showToast, clientId, handleSyncRequest, handleReceiveReturn);
-  const handleConnectWithCode = code => {
-    const draftsInfo = studentDb.reduce((acc, d) => {
-      acc[d.id] = d.updatedTimestamp || 0;
-      return acc;
-    }, {});
-    connectToHost(code, draftsInfo);
+    };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  const enter = () => {
+    setTeacherOn(true);
+    setMode('teacher');
+    setAuth(false);
+    tabSet(MODE_KEY, String(Date.now()));
   };
-  const returnedDrafts = useMemo(() => studentDb.filter(d => RETURNED_STATUSES.includes(d.status)).sort((a, b) => (b.updatedTimestamp || 0) - (a.updatedTimestamp || 0)), [studentDb]);
-  const unreadCount = useMemo(() => returnedDrafts.filter(d => readReceipts[d.id] !== (d.updatedTimestamp || d.updatedAt)).length, [returnedDrafts, readReceipts]);
-  const handleSwitchMode = async newMode => {
-    if (newMode === 'teacher') {
-      if (!hasTeacherPassword()) {
-        setMode('teacher');
-        showToast('先生モードに切り替えました。設定からパスワードを設定できます。', 'success');
-      } else {
-        setTeacherAuthModalOpen(true);
-      }
-    } else {
-      setMode(newMode);
-    }
+  const goTeacher = () => {
+    if (hasTeacherPassword()) setAuth(true);else enter();
   };
-  const handleTeacherAuth = async pass => {
-    const savedHash = localStorage.getItem(TEACHER_PASS_HASH_KEY);
+  const goStudent = () => {
+    setMode('student');
+    tabSet(MODE_KEY, null);
+  };
+  const login = async pass => {
     try {
-      if (savedHash && (await sha256Hex(pass)) === savedHash) {
-        setTeacherAuthModalOpen(false);
-        setMode('teacher');
-        showToast('ログインしました', 'success');
-      } else {
-        showToast('パスワードが間違っています', 'error');
-      }
-    } catch (e) {
-      showToast(e.message || 'パスワードを確かめられませんでした', 'error');
-    }
-  };
-  const handleSaveDraft = (isSubmit = false, isBackground = false, specificDraft = null) => {
-    const targetDraft = specificDraft || activeDraft;
-    if (isSubmit && !(targetDraft.name || '').trim()) {
-      showToast('なまえを かいてから ていしゅつ してください', 'error');
-      return;
-    }
-    const now = new Date();
-    const draftToSend = {
-      ...targetDraft,
-      status: isSubmit ? 'submitted' : targetDraft.status,
-      updatedAt: now.toLocaleString('ja-JP'),
-      updatedTimestamp: now.getTime(),
-      clientId: clientId
-    };
-    const p2pSent = sendToHost({
-      type: 'submission',
-      data: draftToSend
-    });
-    if (isSubmit && !p2pSent) {
-      showToast('せんせいと せつぞく されていないため ていしゅつ できません', 'error');
-      return;
-    }
-    updateStudentDb(draftToSend);
-    if (!specificDraft || specificDraft.id === activeDraft.id) setActiveDraft(draftToSend);
-    if (!isBackground) {
-      if (isSubmit) {
-        showToast('せんせいに ていしゅつ しました！', 'success');
-      } else {
-        showToast(p2pSent ? 'せんせいと どうきし、たんまつにも ほぞん しました' : 'たんまつに ほぞん しました', 'success');
-      }
-    }
-  };
-  const updateTeacherStatus = (id, newStatus) => {
-    const targetDraft = db.find(d => d.id === id);
-    if (!targetDraft) return;
-    const dataToSave = {
-      ...targetDraft,
-      status: newStatus,
-      updatedAt: new Date().toLocaleString('ja-JP'),
-      updatedTimestamp: Date.now()
-    };
-    updateDraftInDB(dataToSave);
-    showMiniToast(`ステータスを「${newStatus === 'completed' ? '完了' : '再提出'}」にしました`);
-    if (dataToSave.peerId) sendToClient(dataToSave.peerId, {
-      type: 'return',
-      data: dataToSave
-    });
-  };
-  const handleNewDraft = () => {
-    if (activeDraft.content || activeDraft.title) setIsNewConfirmOpen(true);else executeNewDraft();
-  };
-  const executeNewDraft = () => {
-    setActiveDraft({
-      ...createEmptyDraft(),
-      class: activeDraft.class,
-      name: activeDraft.name
-    });
-    setIsNewConfirmOpen(false);
-  };
-  const handleStudentPrint = () => {
-    setGlobalPrintDrafts([activeDraft]);
-    setTimeout(() => window.print(), 300);
-  };
-  const handleSettingsClick = () => {
-    if (mode === 'teacher') setIsTeacherSettingsModalOpen(true);else setSettingsModalOpen(true);
-  };
-  const fileInputRef = useRef(null);
-  const handleFileChange = e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onerror = () => showToast('ファイルの よみこみに しっぱい しました', 'error');
-    reader.onload = event => {
-      const data = safeParse(event.target.result, null);
-      if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.content !== 'string') {
-        showToast('ファイルの よみこみに しっぱい しました', 'error');
-        return;
-      }
-      const newDraft = normalizeDraft(data);
-      updateStudentDb(newDraft);
-      setActiveDraft(newDraft);
-      setLoadModalOpen(false);
-      showToast('さくひんを よみこみました', 'success');
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  };
-  const [loadSearchQuery, setLoadSearchQuery] = useState('');
-  const filteredLoadData = useMemo(() => {
-    return studentDb.filter(d => {
-      if (loadSearchQuery) {
-        const q = loadSearchQuery.toLowerCase();
-        if (!(d.title?.toLowerCase().includes(q) || d.name?.toLowerCase().includes(q) || d.content?.toLowerCase().includes(q))) return false;
-      }
+      if ((await sha256Hex(pass)) !== localStorage.getItem(TEACHER_PASS_HASH_KEY)) return false;
+      enter();
       return true;
-    });
-  }, [studentDb, loadSearchQuery]);
-  const SyncBadge = () => {
-    if (mode === 'teacher') return null;
-    const isConnected = !!hostConn;
-    let icon = "bi-cloud-slash";
-    let text = "オフライン";
-    let colorClass = "text-slate-500 bg-slate-100 border-slate-200";
-    if (syncStatus === 'connecting') {
-      icon = "bi-arrow-repeat animate-spin";
-      text = React.createElement(React.Fragment, null, React.createElement(Rb, {
-        t: "\u63A5\u7D9A\u4E2D",
-        r: "\u305B\u3064\u305E\u304F\u3061\u3085\u3046"
-      }), "...");
-      colorClass = "text-blue-600 bg-blue-50 border-blue-200";
-    } else if (syncStatus === 'saving') {
-      icon = isConnected ? "bi-cloud-arrow-up-fill animate-pulse" : "bi-hdd-fill animate-pulse";
-      text = isConnected ? React.createElement(React.Fragment, null, React.createElement(Rb, {
-        t: "\u4FDD\u5B58",
-        r: "\u307B\u305E\u3093"
-      }), "\u30FB", React.createElement(Rb, {
-        t: "\u540C\u671F\u4E2D",
-        r: "\u3069\u3046\u304D\u3061\u3085\u3046"
-      }), "...") : React.createElement(React.Fragment, null, React.createElement(Rb, {
-        t: "\u4FDD\u5B58\u4E2D",
-        r: "\u307B\u305E\u3093\u3061\u3085\u3046"
-      }), "...");
-      colorClass = "text-blue-600 bg-blue-50 border-blue-200";
-    } else if (isConnected) {
-      icon = "bi-cloud-check-fill";
-      text = React.createElement(React.Fragment, null, React.createElement(Rb, {
-        t: "\u5148\u751F",
-        r: "\u305B\u3093\u305B\u3044"
-      }), "\u3068", React.createElement(Rb, {
-        t: "\u540C\u671F\u6E08",
-        r: "\u3069\u3046\u304D\u305A\u307F"
-      }));
-      colorClass = "text-emerald-600 bg-emerald-50 border-emerald-200 shadow-sm";
-    } else if (syncStatus === 'saved') {
-      icon = "bi-hdd-fill";
-      text = React.createElement(React.Fragment, null, React.createElement(Rb, {
-        t: "\u7AEF\u672B",
-        r: "\u305F\u3093\u307E\u3064"
-      }), "\u306B", React.createElement(Rb, {
-        t: "\u4FDD\u5B58\u6E08",
-        r: "\u307B\u305E\u3093\u305A\u307F"
-      }));
-      colorClass = "text-slate-600 bg-slate-100 border-slate-200";
+    } catch (e) {
+      toast(e.message || 'パスワードをたしかめられませんでした', 'error');
+      return true;
     }
-    return React.createElement("div", {
-      className: `flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-[10px] sm:text-xs font-bold border transition-all duration-300 ${colorClass}`
-    }, React.createElement("i", {
-      className: `bi ${icon} text-xs sm:text-sm`
-    }), React.createElement("span", {
-      className: "hidden sm:inline"
-    }, text));
+  };
+  useEffect(() => {
+    const on = () => {
+      if (modeNow.current === 'teacher') tabSet(MODE_KEY, String(Date.now()));
+    };
+    window.addEventListener('pagehide', on);
+    document.addEventListener('visibilitychange', on);
+    return () => {
+      window.removeEventListener('pagehide', on);
+      document.removeEventListener('visibilitychange', on);
+    };
+  }, []);
+  const print = useCallback(async next => {
+    if (!next || printing.current) return;
+    printing.current = true;
+    ReactDOM.flushSync(() => setJob(next));
+    const text = next.drafts.map(d => d.title + d.class + d.name + d.content).join('').slice(0, 20000);
+    try {
+      await Promise.race([Promise.all([document.fonts.load('16px "Shippori Mincho"', text), document.fonts.load('16px "Zen Maru Gothic"', text)]), new Promise(r => setTimeout(r, 3000))]);
+    } catch (e) {}
+    window.print();
+    setTimeout(() => {
+      printing.current = false;
+    }, 500);
+  }, []);
+  useEffect(() => {
+    const on = () => {
+      if (printing.current) return;
+      const make = printTarget.current[modeNow.current];
+      ReactDOM.flushSync(() => setJob(make ? make() : null));
+    };
+    window.addEventListener('beforeprint', on);
+    return () => window.removeEventListener('beforeprint', on);
+  }, []);
+  const shared = {
+    settings,
+    setSettings,
+    toast,
+    print,
+    printTarget
   };
   return React.createElement("div", {
-    className: "h-full flex flex-col bg-slate-50 text-slate-800 font-sans selection:bg-blue-200 selection:text-blue-900"
-  }, React.createElement("style", null, GLOBAL_STYLES), React.createElement(LoadingOverlay, {
-    isVisible: loading.isVisible,
-    text: loading.text
-  }), React.createElement(ToastMessage, {
-    isVisible: toast.isVisible,
-    message: toast.message,
-    type: toast.type,
-    onClose: () => setToast(prev => ({
-      ...prev,
-      isVisible: false
-    }))
-  }), React.createElement(MiniToast, {
-    isVisible: miniToast.isVisible,
-    message: miniToast.message,
-    type: miniToast.type,
-    onClose: () => setMiniToast(prev => ({
-      ...prev,
-      isVisible: false
-    }))
-  }), React.createElement(TeacherAuthModal, {
-    isOpen: isTeacherAuthModalOpen,
-    onClose: () => setTeacherAuthModalOpen(false),
-    onSubmit: handleTeacherAuth
-  }), React.createElement(TeacherSettingsModal, {
-    isOpen: isTeacherSettingsModalOpen,
-    onClose: () => setIsTeacherSettingsModalOpen(false),
-    db: db,
-    setDb: setDb,
-    showLoading: showLoading,
-    hideLoading: hideLoading,
-    showToast: showToast
-  }), React.createElement(ConnectModal, {
-    isOpen: isConnectModalOpen,
-    onClose: () => setIsConnectModalOpen(false),
-    onConnect: handleConnectWithCode
-  }), React.createElement(UpdateBanner, null), React.createElement("nav", {
-    className: "flex-shrink-0 z-40 w-full bg-white border-b border-slate-200 shadow-sm transition-colors duration-300 no-print",
-    style: {
-      borderBottomColor: mode === 'teacher' ? '#f43f5e' : '#3b82f6',
-      borderBottomWidth: '3px'
-    }
-  }, React.createElement("div", {
-    className: "px-3 py-1.5 sm:px-4 sm:py-2 flex flex-wrap items-center justify-between w-full gap-y-1"
-  }, React.createElement("button", {
-    onClick: () => handleSwitchMode('student'),
-    className: "flex items-center gap-2 sm:gap-3 hover:opacity-80 transition-all active:scale-95 group"
-  }, React.createElement("div", {
-    className: `p-1.5 sm:p-2 rounded-xl text-white shadow-sm transition-colors ${mode === 'teacher' ? 'bg-rose-500 group-hover:bg-rose-600' : 'bg-blue-500 group-hover:bg-blue-600'}`
-  }, React.createElement("i", {
-    className: "bi bi-pencil-square text-[20px] sm:text-[24px]"
-  })), React.createElement("div", {
-    className: "flex items-baseline gap-1 sm:gap-2"
-  }, React.createElement("span", {
-    className: `font-bold text-lg sm:text-xl tracking-wide pt-1 sm:pt-2 leading-loose transition-colors ${mode === 'teacher' ? 'text-rose-600 group-hover:text-rose-700' : 'text-blue-600 group-hover:text-blue-700'}`
-  }, React.createElement("span", {
-    className: "hidden sm:inline"
-  }, "\u30AA\u30F3\u30E9\u30A4\u30F3"), React.createElement(Rb, {
-    t: "\u539F\u7A3F\u7528\u7D19",
-    r: "\u3052\u3093\u3053\u3046\u3088\u3046\u3057"
-  })), React.createElement("span", {
-    className: `hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-bold text-white shadow-sm transition-colors ${mode === 'teacher' ? 'bg-rose-500' : 'bg-blue-500'}`
-  }, "Pro"))), React.createElement("div", {
-    className: "flex items-center gap-2 sm:gap-3 ml-auto"
-  }, React.createElement(SyncBadge, null), React.createElement(InstallButton, null), mode === 'student' && !hostConn && syncStatus !== 'connecting' && React.createElement("button", {
-    onClick: () => setIsConnectModalOpen(true),
-    className: "flex items-center gap-1 sm:gap-1.5 text-white bg-blue-500 hover:bg-blue-600 hover:shadow-lg px-3 sm:px-4 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-bold shadow-md transition-all active:scale-95"
-  }, React.createElement("i", {
-    className: "bi bi-link-45deg text-base sm:text-lg -mt-0.5"
-  }), " ", React.createElement(Rb, {
-    t: "\u5148\u751F",
-    r: "\u305B\u3093\u305B\u3044"
-  }), "\u3068", React.createElement(Rb, {
-    t: "\u63A5\u7D9A",
-    r: "\u305B\u3064\u305E\u304F"
-  })), mode === 'student' && returnedDrafts.length > 0 && React.createElement("button", {
-    onClick: () => setNotificationModalOpen(true),
-    className: "relative p-1.5 sm:p-2 pt-2 sm:pt-3 text-amber-500 hover:bg-slate-100 rounded-full transition-all active:scale-95",
-    title: "\u901A\u77E5",
-    "aria-label": "\u5148\u751F\u304B\u3089\u306E\u8FD4\u5374\u901A\u77E5"
-  }, React.createElement("i", {
-    className: "bi bi-bell-fill text-[18px] sm:text-[22px]"
-  }), unreadCount > 0 && React.createElement("span", {
-    className: "absolute top-0.5 right-0 sm:top-1 sm:right-1 w-3 h-3 sm:w-4 sm:h-4 bg-rose-500 text-white text-[8px] sm:text-[10px] font-bold flex items-center justify-center rounded-full border-2 border-white shadow-sm"
-  }, unreadCount)), React.createElement("button", {
-    onClick: handleSettingsClick,
-    className: "p-1.5 sm:p-2 pt-2 sm:pt-3 text-slate-500 hover:bg-slate-100 rounded-full transition-all active:scale-95",
-    title: "\u8A2D\u5B9A",
-    "aria-label": "\u8A2D\u5B9A"
-  }, React.createElement("i", {
-    className: "bi bi-gear text-[18px] sm:text-[22px]"
-  })), React.createElement("button", {
-    onClick: () => handleSwitchMode('teacher'),
-    className: `px-3 sm:px-4 pt-2 sm:pt-3 pb-1.5 sm:pb-2 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1 sm:gap-2 border transition-all active:scale-95 ${mode === 'teacher' ? 'bg-rose-50 border-rose-200 text-rose-700 shadow-sm' : 'border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-rose-200 hover:text-rose-600'}`
-  }, React.createElement("i", {
-    className: "bi bi-person-gear text-[16px] sm:text-[18px] -mt-1"
-  }), " ", React.createElement("span", {
-    className: "hidden sm:inline"
-  }, React.createElement(Rb, {
-    t: "\u5148\u751F\u7528",
-    r: "\u305B\u3093\u305B\u3044\u3088\u3046"
-  })))))), React.createElement("main", {
-    className: "flex-1 overflow-hidden flex flex-col no-print relative"
-  }, mode === 'student' && React.createElement(StudentView, {
-    draft: activeDraft,
-    settings: settings,
-    updateDraft: setActiveDraft,
-    onSave: handleSaveDraft,
-    onNew: handleNewDraft,
-    onPrint: handleStudentPrint,
-    setSyncStatus: setSyncStatus,
-    setLoadModalOpen: setLoadModalOpen,
-    showToast: showToast
-  }), mode === 'teacher' && React.createElement(TeacherView, {
-    db: db,
-    setDb: setDb,
-    settings: settings,
-    updateStatus: updateTeacherStatus,
-    updateDraftInDB: updateDraftInDB,
-    selectedId: teacherSelectedId,
-    setSelectedId: setTeacherSelectedId,
-    setGlobalPrintDrafts: setGlobalPrintDrafts,
-    showLoading: showLoading,
-    hideLoading: hideLoading,
-    showToast: showToast,
-    showMiniToast: showMiniToast,
-    peerId: peerId,
-    roomCode: roomCode,
-    connections: connections,
-    createRoom: createRoom,
-    sendToClient: sendToClient
-  })), React.createElement("footer", {
-    className: "app-footer flex-shrink-0 w-full flex flex-nowrap items-center justify-center gap-1 bg-white border-t border-slate-200 py-1 text-center text-xs text-slate-500 font-bold no-print z-40 shadow-sm relative"
+    className: "h-full flex flex-col bg-slate-100 text-slate-800 font-sans"
+  }, React.createElement(UpdateBanner, null), React.createElement(StudentApp, {
+    ...shared,
+    hidden: mode !== 'student',
+    goTeacher: goTeacher,
+    clientId: clientId,
+    linkCode: linkCode,
+    onLinkUsed: () => setLinkCode('')
+  }), teacherOn && React.createElement(TeacherApp, {
+    ...shared,
+    hidden: mode !== 'teacher',
+    goStudent: goStudent
+  }), React.createElement("footer", {
+    className: "app-footer kb-hide shrink-0 w-full flex flex-nowrap items-center justify-center gap-1 bg-white border-t border-slate-200 py-1 text-center text-xs text-slate-600 font-bold no-print"
   }, React.createElement("span", {
     className: "min-w-0 truncate"
   }, "\xA92026 \u30AA\u30F3\u30E9\u30A4\u30F3\u539F\u7A3F\u7528\u7D19 Pro ", React.createElement("a", {
     href: "https://giga-school.com",
     target: "_blank",
     rel: "noopener noreferrer",
-    className: "text-inherit no-underline hover:opacity-80 transition-opacity"
+    className: "text-inherit no-underline hover:opacity-80"
   }, "GIGA\u5C71")), React.createElement("span", {
     "data-giga-links": true
-  })), React.createElement("div", {
-    className: "print-only"
-  }, globalPrintDrafts.map(d => React.createElement("div", {
-    key: d.id
-  }, React.createElement(PrintGenkoView, {
-    draft: d,
-    settings: settings
-  })))), React.createElement(Modal, {
-    isOpen: isNewConfirmOpen,
-    onClose: () => setIsNewConfirmOpen(false),
-    title: React.createElement(React.Fragment, null, React.createElement(Rb, {
-      t: "\u65B0\u898F\u4F5C\u6210",
-      r: "\u3057\u3093\u304D\u3055\u304F\u305B\u3044"
-    }), "\u306E", React.createElement(Rb, {
-      t: "\u78BA\u8A8D",
-      r: "\u304B\u304F\u306B\u3093"
-    })),
-    maxWidth: "max-w-md"
-  }, React.createElement("div", {
-    className: "space-y-4"
-  }, React.createElement("p", {
-    className: "text-slate-700 font-bold leading-[2.5] pt-2"
-  }, React.createElement(Rb, {
-    t: "\u73FE\u5728",
-    r: "\u3052\u3093\u3056\u3044"
-  }), React.createElement(Rb, {
-    t: "\u66F8",
-    r: "\u304B"
-  }), "\u3044\u3066\u3044\u308B", React.createElement(Rb, {
-    t: "\u5185\u5BB9",
-    r: "\u306A\u3044\u3088\u3046"
-  }), "\u306F\u30AF\u30EA\u30A2\u3055\u308C\u307E\u3059\u3002", React.createElement("br", null), React.createElement("span", {
-    className: "text-sm text-blue-500 leading-[2.5]"
-  }, "\uFF08", React.createElement(Rb, {
-    t: "\u4FDD\u5B58",
-    r: "\u307B\u305E\u3093"
-  }), "\u3057\u3066\u3044\u306A\u3044", React.createElement(Rb, {
-    t: "\u5834\u5408",
-    r: "\u3070\u3042\u3044"
-  }), "\u306F", React.createElement(Rb, {
-    t: "\u6D88",
-    r: "\u304D"
-  }), "\u3048\u3066\u3057\u307E\u3044\u307E\u3059\uFF09"), React.createElement("br", null), React.createElement("br", null), React.createElement(Rb, {
-    t: "\u672C\u5F53",
-    r: "\u307B\u3093\u3068\u3046"
-  }), "\u306B", React.createElement(Rb, {
-    t: "\u65B0",
-    r: "\u3042\u305F\u3089"
-  }), "\u3057\u304F", React.createElement(Rb, {
-    t: "\u66F8",
-    r: "\u304B"
-  }), "\u304D", React.createElement(Rb, {
-    t: "\u59CB",
-    r: "\u306F\u3058"
-  }), "\u3081\u307E\u3059\u304B\uFF1F"), React.createElement("div", {
-    className: "flex gap-3 pt-4 border-t border-slate-100"
-  }, React.createElement("button", {
-    onClick: () => setIsNewConfirmOpen(false),
-    className: "flex-1 py-3 bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95"
-  }, "\u30AD\u30E3\u30F3\u30BB\u30EB"), React.createElement("button", {
-    onClick: executeNewDraft,
-    className: "flex-1 py-3 bg-blue-500 text-white font-bold rounded-xl hover:bg-blue-600 transition-all active:scale-95 shadow-sm"
-  }, React.createElement(Rb, {
-    t: "\u65B0",
-    r: "\u3042\u305F\u3089"
-  }), "\u3057\u304F", React.createElement(Rb, {
-    t: "\u66F8",
-    r: "\u304B"
-  }), "\u304F")))), React.createElement(Modal, {
-    isOpen: isLoadModalOpen,
-    onClose: () => setLoadModalOpen(false),
-    title: React.createElement(React.Fragment, null, React.createElement(Rb, {
-      t: "\u4FDD\u5B58",
-      r: "\u307B\u305E\u3093"
-    }), "\u3057\u305F", React.createElement(Rb, {
-      t: "\u4F5C\u54C1",
-      r: "\u3055\u304F\u3072\u3093"
-    }), "\u3092", React.createElement(Rb, {
-      t: "\u958B",
-      r: "\u3072\u3089"
-    }), "\u304F"),
-    maxWidth: "max-w-xl"
-  }, React.createElement("div", {
-    className: "space-y-4 flex flex-col h-full max-h-[60vh]"
-  }, React.createElement("div", {
-    className: "flex flex-col gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 shrink-0"
-  }, React.createElement("div", {
-    className: "relative"
-  }, React.createElement("i", {
-    className: "bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"
-  }), React.createElement("input", {
-    type: "text",
-    placeholder: "\u30AD\u30FC\u30EF\u30FC\u30C9\u3067\u63A2\u3059",
-    value: loadSearchQuery,
-    onChange: e => setLoadSearchQuery(e.target.value),
-    className: "w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all font-bold"
-  }))), React.createElement("div", {
-    className: "flex-1 space-y-2 overflow-y-auto pr-2 hide-scrollbar min-h-[200px]"
-  }, filteredLoadData.length === 0 ? React.createElement("div", {
-    className: "text-center text-slate-400 py-10 font-bold leading-loose"
-  }, React.createElement(Rb, {
-    t: "\u898B",
-    r: "\u307F"
-  }), "\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F") : filteredLoadData.map(d => React.createElement("div", {
-    key: d.id,
-    onClick: () => {
-      setActiveDraft(d);
-      setLoadModalOpen(false);
-    },
-    className: "flex items-center justify-between p-4 bg-white border border-slate-200 rounded-xl hover:border-blue-300 hover:shadow-md cursor-pointer transition-all active:scale-[0.98] group"
-  }, React.createElement("div", {
-    className: "min-w-0"
-  }, React.createElement("div", {
-    className: "font-bold text-slate-800 text-lg group-hover:text-blue-600 transition-colors pt-2 truncate"
-  }, d.title || React.createElement(Rb, {
-    t: "\u7121\u984C",
-    r: "\u3080\u3060\u3044"
-  })), React.createElement("div", {
-    className: "text-sm text-slate-500 mt-1 truncate"
-  }, d.class, " ", d.name)), React.createElement("div", {
-    className: "flex flex-col items-end gap-1 shrink-0 ml-4"
-  }, React.createElement("span", {
-    className: `px-3 pt-2 pb-1 rounded-full text-xs font-bold text-white shadow-sm ${d.status === 'submitted' ? 'bg-blue-500' : d.status === 'completed' ? 'bg-emerald-500' : d.status === 'rework' ? 'bg-amber-500' : 'bg-slate-400'}`
-  }, d.status === 'submitted' ? React.createElement(Rb, {
-    t: "\u63D0\u51FA\u6E08",
-    r: "\u3066\u3044\u3057\u3085\u3064\u305A\u307F"
-  }) : d.status === 'completed' ? React.createElement(Rb, {
-    t: "\u5B8C\u4E86",
-    r: "\u304B\u3093\u308A\u3087\u3046"
-  }) : d.status === 'rework' ? React.createElement(Rb, {
-    t: "\u518D\u63D0\u51FA",
-    r: "\u3055\u3044\u3066\u3044\u3057\u3085\u3064"
-  }) : React.createElement(React.Fragment, null, React.createElement(Rb, {
-    t: "\u4E0B\u66F8",
-    r: "\u3057\u305F\u304C"
-  }), "\u304D")), React.createElement("span", {
-    className: "text-xs text-slate-400 font-bold"
-  }, d.updatedAt))))), React.createElement("div", {
-    className: "pt-4 border-t border-slate-200 shrink-0"
-  }, React.createElement("p", {
-    className: "text-xs text-slate-500 font-bold mb-3 mt-2 text-center leading-loose"
-  }, "\u307E\u305F\u306F\u3001", React.createElement(Rb, {
-    t: "\u5148\u751F",
-    r: "\u305B\u3093\u305B\u3044"
-  }), "\u304B\u3089\u3082\u3089\u3063\u305F\u30D5\u30A1\u30A4\u30EB\u3092", React.createElement(Rb, {
-    t: "\u958B",
-    r: "\u3072\u3089"
-  }), "\u304F"), React.createElement("input", {
-    type: "file",
-    accept: ".json",
-    style: {
-      display: 'none'
-    },
-    ref: fileInputRef,
-    onChange: handleFileChange
-  }), React.createElement("button", {
-    onClick: () => fileInputRef.current.click(),
-    className: "w-full py-3 bg-slate-100 text-slate-700 font-bold rounded-xl border border-slate-300 hover:bg-slate-200 transition-all active:scale-95 flex items-center justify-center gap-2 shadow-sm"
-  }, React.createElement("i", {
-    className: "bi bi-file-earmark-arrow-up"
-  }), " \u30D5\u30A1\u30A4\u30EB\u304B\u3089", React.createElement(Rb, {
-    t: "\u8AAD",
-    r: "\u3088"
-  }), "\u307F", React.createElement(Rb, {
-    t: "\u8FBC",
-    r: "\u3053"
-  }), "\u3080")))), React.createElement(Modal, {
-    isOpen: isNotificationModalOpen,
-    onClose: () => setNotificationModalOpen(false),
-    title: React.createElement(React.Fragment, null, React.createElement("i", {
-      className: "bi bi-bell-fill text-amber-500 mr-2"
-    }), React.createElement(Rb, {
-      t: "\u5148\u751F",
-      r: "\u305B\u3093\u305B\u3044"
-    }), "\u304B\u3089\u306E", React.createElement(Rb, {
-      t: "\u8FD4\u5374",
-      r: "\u3078\u3093\u304D\u3083\u304F"
-    })),
-    maxWidth: "max-w-xl"
-  }, returnedDrafts.length === 0 ? React.createElement("div", {
-    className: "text-center text-slate-400 py-10 pt-12 font-bold leading-loose"
-  }, "\u307E\u3060", React.createElement(Rb, {
-    t: "\u8FD4\u5374",
-    r: "\u3078\u3093\u304D\u3083\u304F"
-  }), "\u3055\u308C\u305F\u3082\u306E\u306F\u3042\u308A\u307E\u305B\u3093") : React.createElement("div", {
-    className: "space-y-2 max-h-[50vh] overflow-y-auto pr-2 hide-scrollbar"
-  }, returnedDrafts.map(d => {
-    const isUnread = readReceipts[d.id] !== (d.updatedTimestamp || d.updatedAt);
-    return React.createElement("div", {
-      key: d.id,
-      className: `flex items-center justify-between p-4 rounded-xl border transition-all ${isUnread ? 'bg-amber-50 border-amber-200 shadow-sm' : 'bg-slate-50 border-slate-200'}`
-    }, React.createElement("div", {
-      className: "min-w-0"
-    }, React.createElement("div", {
-      className: "flex items-center gap-2"
-    }, React.createElement("span", {
-      className: `text-xs font-bold px-2 py-0.5 rounded shadow-sm text-white ${d.status === 'completed' ? 'bg-emerald-500' : 'bg-rose-500'}`
-    }, d.status === 'completed' ? React.createElement(Rb, {
-      t: "\u5B8C\u4E86",
-      r: "\u304B\u3093\u308A\u3087\u3046"
-    }) : React.createElement(Rb, {
-      t: "\u518D\u63D0\u51FA",
-      r: "\u3055\u3044\u3066\u3044\u3057\u3085\u3064"
-    })), isUnread && React.createElement("span", {
-      className: "bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-sm animate-pulse shadow-sm"
-    }, "New")), React.createElement("div", {
-      className: "font-bold text-slate-800 text-lg pt-2 truncate mt-1"
-    }, d.title || React.createElement(Rb, {
-      t: "\u7121\u984C",
-      r: "\u3080\u3060\u3044"
-    }))), React.createElement("button", {
-      onClick: () => {
-        const newReceipts = {
-          ...readReceipts,
-          [d.id]: d.updatedTimestamp || d.updatedAt
-        };
-        setReadReceipts(newReceipts);
-        localStorage.setItem(READ_RECEIPTS_KEY, JSON.stringify(newReceipts));
-        setActiveDraft(d);
-        setNotificationModalOpen(false);
-      },
-      className: `shrink-0 ml-4 px-4 py-2 rounded-lg font-bold transition-all active:scale-95 ${isUnread ? 'bg-amber-500 text-white shadow-sm hover:bg-amber-600 hover:shadow-md' : 'bg-white border border-slate-300 text-slate-600 hover:bg-slate-50 shadow-sm'}`
-    }, React.createElement(Rb, {
-      t: "\u78BA\u8A8D",
-      r: "\u304B\u304F\u306B\u3093"
-    }), "\u3059\u308B"));
-  }))), React.createElement(Modal, {
-    isOpen: isSettingsModalOpen,
-    onClose: () => setSettingsModalOpen(false),
-    title: React.createElement(React.Fragment, null, React.createElement(Rb, {
-      t: "\u8A2D\u5B9A",
-      r: "\u305B\u3063\u3066\u3044"
-    })),
-    maxWidth: "max-w-md"
-  }, React.createElement("div", {
-    className: "space-y-6"
-  }, React.createElement("div", null, React.createElement("h4", {
-    className: "font-bold text-slate-700 mb-3 pt-3 leading-loose"
-  }, React.createElement(Rb, {
-    t: "\u7528\u7D19",
-    r: "\u3088\u3046\u3057"
-  }), "\u306E", React.createElement(Rb, {
-    t: "\u6587\u5B57\u6570",
-    r: "\u3082\u3058\u3059\u3046"
-  })), React.createElement("div", {
-    className: "space-y-3"
-  }, React.createElement("label", {
-    className: "flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-blue-50/50 transition-colors active:scale-[0.98]"
-  }, React.createElement("input", {
-    type: "radio",
-    name: "chars",
-    checked: settings.charsPerLine === 20,
-    onChange: () => setSettings({
-      ...settings,
-      charsPerLine: 20
-    }),
-    className: "w-4 h-4 text-blue-500 focus:ring-blue-500"
-  }), React.createElement("span", {
-    className: "font-bold text-slate-700 pt-2 leading-[2.5]"
-  }, "20", React.createElement(Rb, {
-    t: "\u6587\u5B57",
-    r: "\u3082\u3058"
-  }), " \xD7 20", React.createElement(Rb, {
-    t: "\u884C",
-    r: "\u304E\u3087\u3046"
-  }), " (", React.createElement(Rb, {
-    t: "\u9AD8\u5B66\u5E74",
-    r: "\u3053\u3046\u304C\u304F\u306D\u3093"
-  }), ")")), React.createElement("label", {
-    className: "flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-blue-50/50 transition-colors active:scale-[0.98]"
-  }, React.createElement("input", {
-    type: "radio",
-    name: "chars",
-    checked: settings.charsPerLine === 15,
-    onChange: () => setSettings({
-      ...settings,
-      charsPerLine: 15
-    }),
-    className: "w-4 h-4 text-blue-500 focus:ring-blue-500"
-  }), React.createElement("span", {
-    className: "font-bold text-slate-700 pt-2 leading-[2.5]"
-  }, "15", React.createElement(Rb, {
-    t: "\u6587\u5B57",
-    r: "\u3082\u3058"
-  }), " \xD7 16", React.createElement(Rb, {
-    t: "\u884C",
-    r: "\u304E\u3087\u3046"
-  }), " (", React.createElement(Rb, {
-    t: "\u4F4E\u5B66\u5E74",
-    r: "\u3066\u3044\u304C\u304F\u306D\u3093"
-  }), ")")))), React.createElement("div", null, React.createElement("h4", {
-    className: "font-bold text-slate-700 mb-3 pt-3 leading-loose"
-  }, React.createElement(Rb, {
-    t: "\u7981\u5247\u51E6\u7406",
-    r: "\u304D\u3093\u305D\u304F\u3057\u3087\u308A"
-  })), React.createElement("div", {
-    className: "space-y-3"
-  }, React.createElement("label", {
-    className: "flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-blue-50/50 transition-colors active:scale-[0.98]"
-  }, React.createElement("input", {
-    type: "radio",
-    name: "kinsoku",
-    checked: settings.kinsokuMode === 'oidashi',
-    onChange: () => setSettings({
-      ...settings,
-      kinsokuMode: 'oidashi'
-    }),
-    className: "w-4 h-4 text-blue-500 focus:ring-blue-500"
-  }), React.createElement("span", {
-    className: "font-bold text-slate-700 pt-2 leading-[2.5]"
-  }, React.createElement(Rb, {
-    t: "\u8FFD",
-    r: "\u304A"
-  }), "\u3044", React.createElement(Rb, {
-    t: "\u51FA",
-    r: "\u3060"
-  }), "\u3057\uFF08", React.createElement(Rb, {
-    t: "\u524D\u884C\u672B",
-    r: "\u305C\u3093\u304E\u3087\u3046\u307E\u3064"
-  }), "\u306E", React.createElement(Rb, {
-    t: "\u6587\u5B57",
-    r: "\u3082\u3058"
-  }), "\u3092", React.createElement(Rb, {
-    t: "\u6B21\u884C",
-    r: "\u3058\u304E\u3087\u3046"
-  }), "\u306B", React.createElement(Rb, {
-    t: "\u9001",
-    r: "\u304A\u304F"
-  }), "\u308B\uFF09")), React.createElement("label", {
-    className: "flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-blue-50/50 transition-colors active:scale-[0.98]"
-  }, React.createElement("input", {
-    type: "radio",
-    name: "kinsoku",
-    checked: settings.kinsokuMode === 'burasagari',
-    onChange: () => setSettings({
-      ...settings,
-      kinsokuMode: 'burasagari'
-    }),
-    className: "w-4 h-4 text-blue-500 focus:ring-blue-500"
-  }), React.createElement("span", {
-    className: "font-bold text-slate-700 pt-2 leading-[2.5]"
-  }, "\u3076\u3089", React.createElement(Rb, {
-    t: "\u4E0B",
-    r: "\u3055"
-  }), "\u304C\u308A\uFF08\u30DE\u30B9", React.createElement(Rb, {
-    t: "\u5916",
-    r: "\u305D\u3068"
-  }), "\u306B", React.createElement(Rb, {
-    t: "\u5C0F",
-    r: "\u3061\u3044"
-  }), "\u3055\u304F", React.createElement(Rb, {
-    t: "\u8868\u793A",
-    r: "\u3072\u3087\u3046\u3058"
-  }), "\uFF09")))), React.createElement("div", {
-    className: "flex justify-end pt-4 border-t border-slate-100 mt-2"
-  }, React.createElement("button", {
-    onClick: () => setSettingsModalOpen(false),
-    className: "px-6 pt-4 pb-3 rounded-xl bg-slate-800 text-white font-bold hover:bg-slate-700 hover:shadow-lg transition-all active:scale-95 shadow-md"
-  }, React.createElement(Rb, {
-    t: "\u4FDD\u5B58",
-    r: "\u307B\u305E\u3093"
-  }), "\u3057\u3066", React.createElement(Rb, {
-    t: "\u9589",
-    r: "\u3068"
-  }), "\u3058\u308B")))));
+  })), React.createElement(TeacherAuthModal, {
+    isOpen: auth,
+    onClose: () => setAuth(false),
+    onSubmit: login
+  }), React.createElement(AskHost, null), React.createElement(Toast, {
+    toast: toastNow,
+    onClose: () => setToast(null)
+  }), React.createElement(PrintArea, {
+    job: job
+  }));
 }
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(React.createElement(App, null));

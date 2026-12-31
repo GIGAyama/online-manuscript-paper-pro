@@ -199,8 +199,8 @@ export function formChecks(content, sents, band) {
       p += l.length + 1;
     }
   }
-  // 段落のはじめの 1 マス（会話文は下げなくてよい）。1 か所だけ知らせる
-  const flat = paras.filter(([, , l]) => !/^[　 ]/.test(l) && !/^[「『（(・]/.test(l) && l.length > 12);
+  // 段落のはじめの 1 マス（会話文と、会話文の次の行の「と言いました」は、下げなくてよい）。1 か所だけ知らせる
+  const flat = paras.filter(([, , l], i) => !/^[　 ]/.test(l) && !/^[「『（(・]/.test(l) && l.length > 12 && !(i && /[」』]$/.test(paras[i - 1][2]) && CITE.test(l)));
   if (flat.length) {
     const [a] = flat[0],
       many = flat.length > 1;

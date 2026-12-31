@@ -64,13 +64,15 @@
        先生も追えません。
 
     ⚠️ @babel/standalone（約3MB）はもう読みません。JSX は npm run build が
-       ビルド時に 1 回だけ翻訳します（原本は src/app.jsx）。
+       ビルド時に 1 回だけ翻訳します（原本は src/）。
 
     ⚠️ 書体は本文（Zen Maru Gothic 500）と原稿（Shippori Mincho 400）の
        2 つだけにしました。Zen Old Mincho は Shippori Mincho の控えとして
        名前が並んでいるだけなので、取りこんでいません。
-       収録は小学1〜2年の配当漢字までで、児童が打った珍しい字は
-       端末フォントに落ちます（豆腐にはなりません）。
+       収録は常用漢字（小学校で習う字は全部）と、人名用漢字です。
+       学年や種類ごとにファイルを分けてあり、画面に出た字のぶんだけ
+       あとから届きます。それより珍しい字は端末フォントに落ちます
+       （豆腐にはなりません）。
   -->
   <link rel="stylesheet" href="./css/fonts.css">
   <link rel="stylesheet" href="./vendor/icons.css">
@@ -90,15 +92,25 @@
       var vv = window.visualViewport;
       if (!vv) return;
       var root = document.documentElement;
+      var typing = function () {
+        var el = document.activeElement;
+        return !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|file)$/.test(el.type)));
+      };
       var sync = function () {
         // ピンチで拡大している間も visualViewport は小さくなる。
         // それを高さとして採用すると「拡大するほど画面が縮む」ため、
         // 縮めるのはキーボードが出ているとき（等倍のとき）だけにする。
-        if (vv.scale > 1.01) root.style.removeProperty('--vvh');
-        else root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+        if (vv.scale > 1.01) { root.style.removeProperty('--vvh'); return; }
+        root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+        // キーボードが出ているあいだは、書くこと以外の帯をたたむ（tools/extra.css の html.kb）
+        var kb = typing() && window.innerHeight - vv.height > 120;
+        root.classList.toggle('kb', kb);
+        // iPad の Safari は、入力欄が見えるように画面をずらす。高さはもう合わせてあるので、ずれだけを戻す
+        if (kb && vv.offsetTop > 0) window.scrollTo(0, 0);
       };
       vv.addEventListener('resize', sync);
       vv.addEventListener('scroll', sync);
+      addEventListener('focusout', function () { setTimeout(sync, 100); });
       sync();
     })();
   </script>
@@ -148,7 +160,7 @@
 <body class="app-shell bg-slate-50 text-slate-800 font-sans flex flex-col overflow-hidden selection:bg-blue-200 selection:text-blue-900">
   <div id="root" class="h-full flex flex-col"></div>
 
-  <!-- 画面の中身。原本は src/app.jsx（ここは生成物 js/app.js を読むだけ） -->
+  <!-- 画面の中身。原本は src/（ここは生成物 js/app.js を読むだけ） -->
   <script src="./js/app.js"></script>
 
   <!-- 利用規約・プライバシーへの行き先。中身は正本の部品

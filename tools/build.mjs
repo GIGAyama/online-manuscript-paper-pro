@@ -10,12 +10,12 @@
  *   @babel/standalone だけで約 3MB あった。
  *
  * 生成物（手で編集しない）:
- *   vendor/libs.js … react / react-dom / peerjs / diff-match-patch / sweetalert2
+ *   vendor/libs.js … react / react-dom / peerjs / diff-match-patch / lean-qr
  *   css/app.css    … Tailwind が生成した CSS ＋ tools/extra.css
- *   js/app.js      … src/app.jsx をコンパイルした JS
+ *   js/app.js      … src/ の JSX・JS を 1 つにつないで、コンパイルした JS
  *
  * 原本（ここを直す）:
- *   src/app.jsx / tools/extra.css / tailwind.config.js / index.html
+ *   src/ / tools/extra.css / tailwind.config.js / index.html
  *
  * ⚠️ 生成物をコミットしている。原本を直してビルドを走らせずに push すると、
  *    配信される画面だけが古いまま残る。tools/check-generated.mjs がそれを止める。
@@ -35,9 +35,8 @@ const BANNER = '/* 生成物。手で編集しない（npm run build で作り�
 const VENDOR = [
   ['react', 'node_modules/react/umd/react.production.min.js'],
   ['react-dom', 'node_modules/react-dom/umd/react-dom.production.min.js'],
-  // 児童どうしで原稿を回すための P2P。仲介サーバー（PeerServer）だけは外にある
+  // 先生と児童の端末をつなぐ P2P。仲介サーバー（PeerServer）だけは外にある
   ['peerjs', 'node_modules/peerjs/dist/peerjs.min.js'],
-  ['sweetalert2', 'node_modules/sweetalert2/dist/sweetalert2.all.min.js'],
 ];
 mkdirSync(join(ROOT, 'vendor'), { recursive: true });
 let libs = BANNER;
@@ -59,6 +58,13 @@ libs +=
   '  window.DIFF_DELETE = module.exports.DIFF_DELETE;\n' +
   '  window.DIFF_INSERT = module.exports.DIFF_INSERT;\n' +
   '  window.DIFF_EQUAL = module.exports.DIFF_EQUAL;\n})();\n';
+/* 二次元コード（lean-qr）。先生の部屋へつなぐリンクを、教室のスクリーンに映すため。
+   QR の画像を作ってくれる外のサービスは使わない（あいことばが外へ出てしまう）。 */
+libs +=
+  '\n/* lean-qr（CommonJS を素の script 向けに包んでいる） */\n' +
+  '(function () {\n  var module = { exports: {} }, exports = module.exports;\n' +
+  readFileSync(join(ROOT, 'node_modules/lean-qr/index.js'), 'utf8').replace(/\/\/#\s*sourceMappingURL=.*$/gm, '') +
+  '\n  window.makeQr = module.exports.generate || exports.generate;\n})();\n';
 writeFileSync(join(ROOT, 'vendor/libs.js'), libs);
 
 // ── ② css/app.css：使うクラスだけを先に作る（ブラウザ内で CSS を生成しない） ──
@@ -77,14 +83,23 @@ mkdirSync(join(ROOT, 'css'), { recursive: true });
 writeFileSync(join(ROOT, 'css/app.css'), BANNER + css);
 
 // ── ③ js/app.js：JSX の翻訳はビルド時に 1 回だけ ──
-const { code } = transformSync(readFileSync(join(ROOT, 'src/app.jsx'), 'utf8'), {
-  filename: 'app.jsx',
-  presets: [['@babel/preset-react', { runtime: 'classic' }]],
-  comments: false,
-  compact: false,
-  babelrc: false,
-  configFile: false,
-});
+// つなぐ順番。前のものが、後ろのものから使われる（const なので、順番を入れかえると動かない）
+const SRC = ['store.js', 'room.js', 'text.js', 'sync.js', 'check.js', 'words.js', 'samples.js', 'peer.js', 'parts.jsx', 'paper.jsx', 'ai.jsx', 'link.jsx', 'student.jsx', 'teacher.jsx', 'app.jsx'];
+const code = SRC.map((f) => {
+  // 先頭の import と export は、検査（tests/）から読むためのもの。画面では 1 つのスクリプトなので外す
+  const src = readFileSync(join(ROOT, 'src', f), 'utf8')
+    .replace(/^import [^;]*;$/gm, '')
+    .replace(/^export (?=const |function |class )/gm, '');
+  return transformSync(src, {
+    filename: f,
+    // useSpread … 別々に訳したファイルをつなぐので、下請けの関数（_extends）が何度も定義されないように
+    presets: [['@babel/preset-react', { runtime: 'classic', useSpread: true }]],
+    comments: false,
+    compact: false,
+    babelrc: false,
+    configFile: false,
+  }).code;
+}).join('\n');
 mkdirSync(join(ROOT, 'js'), { recursive: true });
 writeFileSync(join(ROOT, 'js/app.js'), BANNER + code);
 
