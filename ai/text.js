@@ -2,6 +2,7 @@
  *   Unigram … まちがいを見つける係（ModernBERT-Ja）の切り方
  *   Bpe     … 書く係（Gemma 3）の切り方
  *   phrases … 文節の区切り（BudouX。Google, Apache License 2.0）
+ *   plain   … 英字の言葉と、単位と、半角の数字の読みかえ
  * 位置はすべて JavaScript の文字列の位置（UTF-16）で返す。 */
 const enc = new TextEncoder(),
   dec = new TextDecoder();
@@ -177,6 +178,58 @@ function broken(p, c) {
   if (/^[んっゃゅょぁぃぅぇぉー]|^れ(?![んいっきつ])/.test(c)) return true; // 言葉のはじめに来ない字
   if (/^[ぁ-ん][をにがはともへので]、?$/.test(c)) return p.length < 6; // 1 字だけの「言葉」
   return p.length === 1 || (p.length < 4 && !/[をにがはとでもへのやて]$/.test(p));
+}
+
+/* 英字の言葉（YouTube、iPad、「I like dogs.」）と、単位（3cm、25m）。AI の語彙は作文に出てくる字と言葉だけに絞ってあるので、知らない。
+ * 「行きmした」のような、ローマ字の打ちのこし（小さい字で 2 字まで）は、読みかえずに見せて、直させる */
+const UNIT = {
+    mm: 'ミリ',
+    cm: 'センチ',
+    km: 'キロ',
+    m: 'メートル',
+    mg: 'ミリグラム',
+    kg: 'キロ',
+    g: 'グラム',
+    t: 'トン',
+    ml: 'ミリリットル',
+    dl: 'デシリットル',
+    kl: 'キロリットル',
+    l: 'リットル',
+    '℃': '度',
+    '%': 'パーセント',
+  },
+  WORD = ['テレビ', 'パソコン', 'カード', 'アニメ', 'ゲーム'],
+  LATIN =
+    /([0-9０-９一二三四五六七八九十百千])((?:[mckｍｃｋ]?[mｍ]|[mkｍｋ]?[gｇ]|[mdkｍｄｋ]?[lLｌＬ]|t)(?![A-Za-zＡ-Ｚａ-ｚ])|[℃%％])|(?:[A-ZＡ-Ｚ][A-Za-zＡ-Ｚａ-ｚ0-9０-９ .,!?'’&+-]|[a-zａ-ｚ]{1,2}[A-ZＡ-Ｚ]|[a-zａ-ｚ]{3})[A-Za-zＡ-Ｚａ-ｚ0-9０-９ .,!?'’&+-]*/g,
+  half = (s) => s.replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+/** 英字の言葉と単位を、AI の知っている言葉に読みかえる。半角の数字は、AI がよく知っている全角にする
+ *  → { text: 読みかえた文, at: [[もとの文でのはじめ, 終わり, 読みかえた文でのはじめ, 終わり], …] }（数字は長さが変わらないので、at には入れない） */
+export function plain(s) {
+  const at = [],
+    as = new Map();
+  let text = '',
+    p = 0;
+  for (const m of s.matchAll(LATIN)) {
+    // m[1] は単位の前の数字、m[2] は単位
+    const key = half(m[2] || m[0]).trim(),
+      a = m.index + (m[1] || '').length;
+    if (!as.has(key)) as.set(key, m[2] ? UNIT[key.toLowerCase()] : WORD.find((x) => !s.includes(x) && ![...as.values()].includes(x)) || WORD[0]);
+    text += s.slice(p, a);
+    at.push([a, (p = m.index + m[0].length), text.length, text.length + as.get(key).length]);
+    text += as.get(key);
+  }
+  text = (text + s.slice(p)).replace(/[0-9]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0));
+  return { text, at };
+}
+/** 読みかえた文の位置 i を、もとの文の位置にもどす。読みかえた言葉の中なら、その言葉のはじめ（end なら終わり） */
+export function unplain(at, i, end) {
+  let d = 0;
+  for (const [a, z, b, y] of at) {
+    if (i <= b) break;
+    if (i < y) return end ? z : a;
+    d = z - y;
+  }
+  return i + d;
 }
 
 const END = '、。！？」』）　 ',

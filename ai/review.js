@@ -7,7 +7,7 @@
  *   ⑤ 書く係が、くわしく書きたくなる問いかけを選ぶ。候補は、場面ごとの問いの型（asks.js）から作る
  * ②③④の意見を合わせて、確かなものだけを出すので、正しい文に赤を入れてしまうことが少ない。 */
 import { tender } from './asks.js';
-import { regions } from './text.js';
+import { plain, regions, unplain } from './text.js';
 import { applied, bandOf, explain, formChecks, gradeOf, lookAgain, splitSentences } from './rules.js';
 
 // tools/gemma/train/gem_data.py と同じ印の番号
@@ -171,11 +171,12 @@ export class Reviewer {
     });
     return q;
   }
-  /** 印のところの直し方を決める → { right, sure }。確かなものが無ければ right は無い。known は、そこが守る言葉か（そうなら「読み直してみよう」とも言わない） */
-  mend(u, a, z, c) {
+  /** 印のところの直し方を決める → { right, sure }。確かなものが無ければ right は無い。known は、そこが守る言葉か（そうなら「読み直してみよう」とも言わない）。
+   *  at は、読みかえた言葉の場所（text.js の plain）。ここも、守る言葉とおなじに守る */
+  mend(u, a, z, c, at = []) {
     const { pick, judge, show, sure: tick, swap } = this.opt,
       w = u.slice(a, z),
-      keep = this.edits.keep(u).filter(([i, j]) => i < z && a < j),
+      keep = [...this.edits.keep(u), ...at.map(([, , i, j]) => [i, j, true])].filter(([i, j]) => i < z && a < j),
       // 「休み時間」を「休みの時間」にするような、知っている言葉をこわす直し方は、はじめから考えない
       fits = (x) => x !== w && plausible(w, x) && !this.breaks(keep, a, w, x),
       { right, prompt, first } = this.fix(u, a, z),
@@ -201,12 +202,13 @@ export class Reviewer {
     // 「文章｜問題」のような、表に無いひと続きの言葉かもしれないときも、先生に決めてもらう（はじめから印は入れない）
     return { right: best.x, sure: sure < high || joins(u, a, w, best.x) ? Math.min(sure, tick - 0.01) : sure };
   }
-  /** 文の a から始まる w を x に直すと、守る言葉（keep は、文の中のその場所）の字が変わるか。
+  /** 文の a から始まる w を x に直すと、守る言葉（keep は、文の中のその場所）の字や、数字が変わるか。
    *  音や形の似た漢字の取りちがえ（味方・見方）は、知っている言葉どうしでも起きるので、strict のところでだけ止める */
   breaks(keep, a, w, x) {
     return changes(w, x).some(([i, j, k, l]) => {
       const kanji = isSwap(w.slice(i, j), x.slice(k, l)),
         [p, q] = [a + i, a + j];
+      if (/[0-9０-９]/.test(w.slice(i, j) + x.slice(k, l))) return true;
       if (kanji && this.edits.same(w.slice(i, j), x.slice(k, l))) return true;
       return keep.some(([m, n, strict]) => (strict || !kanji) && (p < q ? p < n && m < q : m < p && p < n));
     });
@@ -216,7 +218,7 @@ export class Reviewer {
   ask(band, title, prev, s, ok, list) {
     const all = list.filter(ok);
     if (!all.length) return null;
-    const e = (t) => this.w.tok.encode(t),
+    const e = (t) => this.w.tok.encode(plain(t).text),
       prompt = [BOS, ASK, BAND[band], ...e(title), SEP, ...e(prev), L, ...e(s), R],
       { first } = this.gen(prompt, 0),
       // 似た候補が多くて、計算の上限までに決まらなかったら、はじめの候補にする（どれも、この文に合う型から作ったもの）
@@ -283,12 +285,18 @@ export class Reviewer {
         done = [],
         near = (A, Z) => ruled.filter((y) => x.start + A < y.end && y.start < x.start + Z);
       for (const [p, e] of windows(t, this.ph)) {
-        const u = t.slice(p, e);
-        let { off, p: pr } = this.find(u);
-        for (const [a, z, c] of regions(this.ph, u, off, pr, o.find)) {
+        const u = t.slice(p, e),
+          { text: v, at } = plain(u), // 英字の言葉は、知っている言葉に読みかえて読ませる
+          { off, p: pr } = this.find(v);
+        for (let [a, z, c] of regions(this.ph, v, off, pr, o.find)) {
           if (stopped()) throw new Error('やめました');
-          const w = u.slice(a, z),
-            r = this.mend(u, a, z, c);
+          for (const [, , i, j] of at) {
+            if (i < a && a < j) a = i;
+            if (i < z && z < j) z = j;
+          }
+          const r = this.mend(v, a, z, c, at);
+          if (v !== u) [a, z, r.right] = original(u, v, at, a, z, r.right);
+          const w = u.slice(a, z);
           if (c >= o.find) doubt.add(k);
           if (!r.right) {
             // とてもあやしいのに、直し方が決まらなかったところは「読み直してみよう」とだけ伝える
@@ -424,6 +432,18 @@ export class Reviewer {
     return out.sort((a, b) => a.start - b.start || a.end - b.end);
   }
 }
+/** 読みかえた文 v の a〜z を x に直す、という結果を、もとの文 u のことばにもどす → [開始, 終わり, 直した形] */
+function original(u, v, at, a, z, x) {
+  const [A, Z] = [unplain(at, a), unplain(at, z, true)];
+  if (!x) return [A, Z, x];
+  let o = '',
+    p = A;
+  for (const [i, j, k, l] of changes(v.slice(a, z), x)) {
+    o += u.slice(p, unplain(at, a + i)) + x.slice(k, l);
+    p = unplain(at, a + j, true);
+  }
+  return [A, Z, o + u.slice(p, Z)];
+}
 /** w と x のちがうところ → [[w の中のはじめ, 終わり, x の中のはじめ, 終わり], …] */
 function changes(w, x) {
   const [n, m] = [w.length, x.length],
@@ -483,6 +503,7 @@ export function windows(t, ph, max = 60) {
 /** 直した形として、ありえる範囲か */
 export function plausible(w, r) {
   if (!r || /[<>▁\uFFFD]/.test(r) || Math.abs(r.length - w.length) > 5 || r.length > w.length * 2 + 3) return false;
+  if (/^(わは|おを|えへ)$/.test(w + r)) return true; // くっつきの字だけに印がついたとき
   const same = lcs(w, r);
   return same >= Math.min(w.length, r.length) * (w.length <= 3 ? 0.3 : 0.5);
 }
