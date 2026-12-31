@@ -176,7 +176,7 @@ const Menu = ({ label, icon = 'bi-three-dots', items, tone = 'plain', className 
         return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', key, true); document.removeEventListener('scroll', slid, true); window.removeEventListener('resize', shut); };
     }, [open]);
     return (
-        <div ref={root} className="shrink-0">
+        <div ref={root} className="shrink-0 flex">
             <Btn tone={tone} icon={icon} label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(v => !v)} className={className}>{children}</Btn>
             {open && (
                 <div ref={list} role="menu" aria-label={label} style={spot || { visibility: 'hidden' }} className="fixed z-[120] w-max max-w-[calc(100vw-16px)] overflow-y-auto py-1 bg-white border border-slate-300 rounded-xl shadow-xl">

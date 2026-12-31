@@ -13,6 +13,7 @@
  */
 import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -49,10 +50,12 @@ check('docs', 'README.md と MANUAL.md が両方ある', () => has('README.md') 
 // ---- B/C. セキュリティ・堅牢性 -------------------------------------------
 /* 画面に出るものは entry だけに書いてあるとはかぎらない。
    2026-08-28 に JSX の事前ビルドを入れたとき、index.html の中身は
-   src/app.jsx（JSX と GLOBAL_STYLES）と tools/extra.css（CSS）へ移った。
+   src/（画面と動き）と tools/extra.css（CSS）へ移った。
    entry だけを読むと、**配信物にはちゃんと入っているのに 8 項目が不合格**になる。
-   逆に、生成物だけを読むと原本の取りこぼしに気づけない。だから原本も一緒に読む。 */
-const html = [cfg.entry, ...(cfg.entrySources || [])]
+   逆に、生成物だけを読むと原本の取りこぼしに気づけない。だから原本も一緒に読む。
+   「src/」のように / で終わるものは、中のファイルをぜんぶ読む（ファイルを足したとき、一覧に書き忘れないように）。 */
+const sources = (cfg.entrySources || []).flatMap((f) => (f.endsWith('/') ? readdirSync(join(ROOT, f)).filter((n) => /\.jsx?$/.test(n)).map((n) => f + n) : [f]));
+const html = [cfg.entry, ...sources]
   .filter((f) => existsSync(join(ROOT, f)))
   .map(read)
   .join('\n');
@@ -87,8 +90,31 @@ check('sw-scoped-cache-delete', 'sw.js が自アプリ接頭辞のキャッシ�
 check('pagehide-flush', 'pagehide で保存を確定している（Chromebook のタブ破棄対策）',
   () => /addEventListener\(\s*['"]pagehide['"]/.test(html));
 
-check('csp-present', 'CSP が入っている',
-  () => /Content-Security-Policy/i.test(html));
+const csp = (() => {
+  const m = read(cfg.entry).replace(/<!--[\s\S]*?-->/g, '').match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i);
+  return Object.fromEntries(((m && m[1]) || '').split(';').map((d) => d.trim().split(/\s+/)).filter((d) => d[0]).map(([k, ...v]) => [k, v]));
+})();
+check('csp-present', 'CSP が効いている（決めた script だけが動く）', () => {
+  const s = csp['script-src'] || [];
+  if (!s.length) return { ok: false, detail: 'CSP が無い' };
+  // ここに unsafe-inline や unsafe-eval が入ると、書いてあるだけで何も止めない CSP になる
+  const loose = s.filter((x) => x === "'unsafe-inline'" || x === "'unsafe-eval'" || x === '*' || /^https?:/.test(x));
+  const inline = [...read(cfg.entry).replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+  const lost = inline.filter((h) => !s.includes(h)).length;
+  const old = s.filter((x) => x.startsWith("'sha256-") && !inline.includes(x)).length;
+  const open = ['object-src', 'base-uri', 'form-action'].filter((k) => (csp[k] || []).join() !== "'none'");
+  return {
+    ok: !loose.length && !lost && !old && !open.length,
+    detail: [loose.length && `ゆるすぎる: ${loose.join(' ')}`, (lost || old) && '直接書いた script と印が合わない（npm run build）', open.length && `${open.join('・')} が 'none' でない`].filter(Boolean).join(' / ') || `直接書いた script ${inline.length} 個`,
+  };
+});
+check('csp-connect', '画面がつなぐ先が、決めた場所だけ（作文を外へ出さない）', () => {
+  const want = new Set(["'self'", ...(cfg.connectHosts || []).flatMap((h) => [`https://${h}`, `wss://${h}`])]);
+  const got = csp['connect-src'] || [];
+  const extra = got.filter((x) => !want.has(x));
+  return { ok: got.length > 0 && !extra.length, detail: extra.length ? `決めていない場所: ${extra.join(' ')}` : (cfg.connectHosts || []).join(' ') };
+});
 
 // ---- D. 表示 -------------------------------------------------------------
 check('viewport-fit', 'viewport に viewport-fit=cover がある',
@@ -240,14 +266,17 @@ check('image-size', `画像が ${kb(cfg.limits.maxImageBytes)} 以内`, () => {
 });
 
 check('initial-js-budget', '初回JSが 300KB 以内', () => {
-  // 外部CDNを数える。ブラウザ上でBabel変換している間は必ず超える。
-  const cdn = [...html.matchAll(/<script[^>]+src=["'](https?:\/\/[^"']+)["']/g)].map((m) => m[1]);
-  return { ok: cdn.length === 0, detail: cdn.length ? `外部スクリプト ${cdn.length} 本` : '' };
+  // 画面を開くときに読む script の合計（通信で縮んだあとの大きさ）。外の script は 1 本でもあれば不合格
+  const src = [...read(cfg.entry).replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script[^>]+src=["']([^"']+)["']/g)].map((m) => m[1]);
+  const cdn = src.filter((x) => /^(https?:)?\/\//.test(x));
+  if (cdn.length) return { ok: false, detail: `外部スクリプト ${cdn.length} 本` };
+  const sum = src.reduce((n, x) => n + gzipSync(readFileSync(join(ROOT, x))).length, 0);
+  return { ok: sum <= 300 * 1024, detail: `${src.length} 本 / ${kb(sum)}（圧縮後）` };
 });
 
 // ---- 端末の中で動く AI（ai/） ---------------------------------------------
 check('ai-on-device', 'AI添削が外の API を呼んでいない（作文を外へ出さない）', () => {
-  const code = ['src/app.jsx', ...readdirSync(join(ROOT, 'ai')).filter((f) => f.endsWith('.js')).map((f) => `ai/${f}`)];
+  const code = [...sources, ...readdirSync(join(ROOT, 'ai')).filter((f) => f.endsWith('.js')).map((f) => `ai/${f}`)];
   const bad = code.filter((f) => /generativelanguage|api\.openai|x-goog-api-key|https?:\/\/(?!www\.w3\.org)[^\s'"`)]*\/v1/.test(read(f)));
   return { ok: bad.length === 0, detail: bad.join(' / ') };
 });

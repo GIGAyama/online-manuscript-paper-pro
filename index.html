@@ -2,6 +2,13 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <!-- このページが読むもの・つなぐ先を、ここに書いたものだけに限る（CSP）。
+       作文に書かれた文字や、先生と児童のあいだを流れてきたデータに、もし動く命令が
+       まぎれていても、ブラウザが実行を断る。作文がよその場所へ送られることもない。
+       ・connect-src の 0.peerjs.com は、先生と児童の端末を引き合わせるところ（PeerJS）。ほかには つながない
+       ・'sha256-…' は、このファイルに直接書いた script の印。npm run build が書きかえる（手で直さない）
+       ・'wasm-unsafe-eval' は、AI添削の計算部品（WebAssembly）のため。文字を命令として動かす eval は許していない -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-GXe5VmAbet26YU5tL1cT6DyVij+bxEQwzBRInEyObOw=' 'sha256-zakXcZiBckj3ng6pdyDiTLoa+Z07oX35PdiMWEa1EWY=' 'sha256-qArPRRC14eb4xNOzr4BunRNFgYK0Iva89OJau8dBuao='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <!-- maximum-scale / user-scalable=no は付けない。
        このアプリは「文章を書いて読み返す」道具であり、小さい字を指で広げて
        確かめる操作が学習そのものに含まれる。誤ズーム防止と引き換えに
@@ -10,7 +17,7 @@
 
   <!-- インストールの合図を「いちばん先に」受け取る。
        Chrome は条件が揃うと即座に beforeinstallprompt を出す。
-       この下にある Tailwind / React / Babel の読み込みより後ろに置くと、
+       この下にあるライブラリの読み込みより後ろに置くと、
        校内Wi-Fiが混んでいる時にこの合図を取りこぼし、
        画面に「インストール」ボタンが出なくなる。 -->
   <script>
@@ -165,7 +172,7 @@
 
   <!-- 利用規約・プライバシーへの行き先。中身は正本の部品
        standards/web/giga-app-links.js（配布物 web/giga-app-links.js）が、
-       src/app.jsx のフッターに置いた <span data-giga-links> の中に出す。
+       src/student.jsx と src/teacher.jsx に置いた <span data-giga-links> の中に出す。
        data-links は置き場所の側に書いてある。 -->
   <script src="./web/giga-app-links.js" defer></script>
 </body>

@@ -2,9 +2,9 @@
 /**
  * 生成物が原本と食い違っていないか確かめる。
  *
- * 原本（src/app.jsx・tools/extra.css・tailwind.config.js）を直したのに
- * npm run build を忘れて push すると、リポジトリの中身だけが古いまま残る。
- * 構文検査も通ってしまい、GAS へ貼って開くまで気づけない。
+ * 原本（src/・tools/extra.css・tailwind.config.js・index.html に直接書いた script）を直したのに
+ * npm run build を忘れて push すると、配信される画面だけが古いまま残る。
+ * 構文検査も通ってしまい、開いてみるまで気づけない。
  *
  * ⚠️ 比べる相手は「コミットされている中身」であって、作業ツリーのファイルではない。
  *    前の版は作業ツリーを控えてから作り直して比べていたので、先に
@@ -19,7 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { verifyAgainstCommitted } from './vendor/verify-generated.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const FILES = ["vendor/libs.js","css/app.css","js/app.js"];
+// index.html は原本だが、CSP に書く script の印（sha256）だけはビルドが作る
+const FILES = ["vendor/libs.js","css/app.css","js/app.js","index.html"];
 
 const code = await verifyAgainstCommitted(ROOT, FILES, () =>
   execFileSync(process.execPath, [join(ROOT, 'tools', 'build.mjs')], { stdio: 'pipe' }),

@@ -1478,7 +1478,7 @@ const Menu = ({
   }, [open]);
   return React.createElement("div", {
     ref: root,
-    className: "shrink-0"
+    className: "shrink-0 flex"
   }, React.createElement(Btn, {
     tone: tone,
     icon: icon,
@@ -3078,11 +3078,12 @@ const Panel = ({
   label,
   onClose,
   beside,
+  bare,
   children
 }) => React.createElement("section", {
   "aria-label": plainText(label),
   className: `min-h-0 flex flex-col bg-slate-50 animate-modal ${beside ? 'flex-1 min-w-0 rounded-2xl border border-slate-300 overflow-hidden' : 'shrink max-h-[52%] max-md:max-h-[58%] border-b border-slate-200'}`
-}, React.createElement("div", {
+}, !bare && React.createElement("div", {
   className: "shrink-0 flex items-center pl-3 pr-1 pt-1"
 }, React.createElement("h2", {
   className: "flex-1 font-bold text-slate-800"
@@ -3092,7 +3093,7 @@ const Panel = ({
   onClick: onClose,
   className: "text-sm"
 }, "\u3068\u3058\u308B")), React.createElement("div", {
-  className: "min-h-0 overflow-y-auto px-3 pb-3"
+  className: `min-h-0 overflow-y-auto px-3 pb-3 ${bare ? 'pt-2' : ''}`
 }, children));
 const KIND_WORDS = {
   note: ['ひとこと', null],
@@ -4286,6 +4287,7 @@ const StudentApp = ({
   const tools = {
     marks: () => React.createElement(Panel, {
       beside: flat,
+      bare: small && !flat && deck.length > 0,
       label: "{\u5148\u751F|\u305B\u3093\u305B\u3044}\u304B\u3089",
       onClose: () => setPanel(null)
     }, React.createElement("div", {
@@ -5889,6 +5891,8 @@ const TeacherApp = ({
     "aria-label": "\u4F5C\u54C1\u306E\u4E00\u89A7",
     className: `flex flex-col min-h-0 bg-white ${mid ? 'w-[300px] shrink-0 border-r border-slate-300' : 'flex-1'}`
   }, React.createElement("div", {
+    className: `flex-1 min-h-0 ${low || more && !mid ? 'overflow-y-auto' : 'flex flex-col'}`
+  }, React.createElement("div", {
     className: "shrink-0 p-2 space-y-2 border-b border-slate-300 bg-slate-50"
   }, React.createElement("div", {
     role: "tablist",
@@ -5917,7 +5921,7 @@ const TeacherApp = ({
     onClick: () => setMore(v => !v),
     className: filtered ? '!border-rose-700 !text-rose-800' : ''
   })), more && React.createElement("div", {
-    className: "space-y-1.5 text-sm font-bold text-slate-800"
+    className: "grid gap-1.5 min-[560px]:max-md:grid-cols-2 min-[560px]:max-md:gap-x-4 text-sm font-bold text-slate-800"
   }, React.createElement("label", {
     className: "flex items-center gap-2"
   }, React.createElement("span", {
@@ -5979,9 +5983,9 @@ const TeacherApp = ({
       from: '',
       to: ''
     }),
-    className: "w-full"
+    className: "min-[560px]:max-md:col-span-2"
   }, "\u3057\u307C\u308A\u3053\u307F\u3092\u3084\u3081\u308B"))), React.createElement("ul", {
-    className: "flex-1 min-h-0 overflow-y-auto"
+    className: low || more && !mid ? '' : 'flex-1 min-h-0 overflow-y-auto'
   }, rows.length === 0 && React.createElement("li", {
     className: "p-5 text-center text-slate-700 leading-relaxed"
   }, !mid && !db.length ? guide : q || filtered ? '見つかりませんでした' : LISTS.find(x => x[0] === tab)[2]), rows.map(d => React.createElement("li", {
@@ -6032,7 +6036,7 @@ const TeacherApp = ({
     "aria-hidden": "true"
   }), " \u66F8\u304D\u76F4\u3057"), React.createElement("span", {
     className: "shrink-0 text-xs text-slate-600"
-  }, countChars(d.content), "\u5B57")))))), rows.length > 0 && React.createElement("div", {
+  }, countChars(d.content), "\u5B57"))))))), rows.length > 0 && React.createElement("div", {
     className: "shrink-0 p-2 border-t border-slate-300 bg-slate-50 flex flex-wrap items-center gap-1.5"
   }, React.createElement("label", {
     className: "flex items-center gap-2 min-h-[44px] pl-2 pr-1 text-sm font-bold text-slate-800 cursor-pointer"

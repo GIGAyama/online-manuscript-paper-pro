@@ -13,6 +13,7 @@
  *   vendor/libs.js … react / react-dom / peerjs / diff-match-patch / lean-qr
  *   css/app.css    … Tailwind が生成した CSS ＋ tools/extra.css
  *   js/app.js      … src/ の JSX・JS を 1 つにつないで、コンパイルした JS
+ *   index.html     … CSP に書く 'sha256-…'（直接書いた script の印）だけを書きかえる。ほかは原本
  *
  * 原本（ここを直す）:
  *   src/ / tools/extra.css / tailwind.config.js / index.html
@@ -21,6 +22,7 @@
  *    配信される画面だけが古いまま残る。tools/check-generated.mjs がそれを止める。
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -103,7 +105,19 @@ const code = SRC.map((f) => {
 mkdirSync(join(ROOT, 'js'), { recursive: true });
 writeFileSync(join(ROOT, 'js/app.js'), BANNER + code);
 
+// ── ④ index.html：直接書いた script の印（CSP）を書きかえる ──
+// 1 文字でも直したのに印が前のままだと、ブラウザがその script を断る。画面は出るのに、
+// 新しい版のお知らせやキーボードの高さ合わせだけが止まるので、気づきにくい。だから、ここで必ず作り直す
+const page = join(ROOT, 'index.html');
+const html = readFileSync(page, 'utf8');
+const marks = [...html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  .map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+const locked = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*?script-src 'self' 'wasm-unsafe-eval')[^;"]*/, (_, head) => [head, ...marks].join(' '));
+if (!marks.every((m) => locked.includes(m))) throw new Error('index.html の CSP（script-src）が見つかりません');
+if (locked !== html) writeFileSync(page, locked);
+
 console.log('ビルド完了');
 console.log('  vendor/libs.js', kb(libs));
 console.log('  css/app.css   ', kb(css));
 console.log('  js/app.js     ', kb(code));
+console.log('  index.html     直接書いた script', marks.length, '個の印');

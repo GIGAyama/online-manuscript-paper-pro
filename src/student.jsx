@@ -17,13 +17,14 @@ const Tool = ({ icon, text, on, badge, onClick }) => (
     </button>
 );
 /** 道具の中身。ふだんは書くところの上に、低い画面（beside）では原稿用紙の場所に出す */
-const Panel = ({ label, onClose, beside, children }) => (
+const Panel = ({ label, onClose, beside, bare, children }) => (
     <section aria-label={plainText(label)} className={`min-h-0 flex flex-col bg-slate-50 animate-modal ${beside ? 'flex-1 min-w-0 rounded-2xl border border-slate-300 overflow-hidden' : 'shrink max-h-[52%] max-md:max-h-[58%] border-b border-slate-200'}`}>
-        <div className="shrink-0 flex items-center pl-3 pr-1 pt-1">
+        {/* bare … 小さい画面で、中身に自分の見出しがあるとき。閉じるのは、上の道具をもう一度おす */}
+        {!bare && <div className="shrink-0 flex items-center pl-3 pr-1 pt-1">
             <h2 className="flex-1 font-bold text-slate-800">{furi(label)}</h2>
             <Btn tone="ghost" icon={beside ? 'bi-x-lg' : 'bi-chevron-up'} onClick={onClose} className="text-sm">とじる</Btn>
-        </div>
-        <div className="min-h-0 overflow-y-auto px-3 pb-3">{children}</div>
+        </div>}
+        <div className={`min-h-0 overflow-y-auto px-3 pb-3 ${bare ? 'pt-2' : ''}`}>{children}</div>
     </section>
 );
 
@@ -527,7 +528,7 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     // small … 道具を開いているあいだ、せまい画面では、題名の行をたたむ   fold … 学年・組と名前を、ボタン 1 つにまとめる
     const writing = wide || tab === 'write', small = !!panel && (!wide || short), fold = !wide || flat;
     const tools = {
-        marks: () => <Panel beside={flat} label="{先生|せんせい}から" onClose={() => setPanel(null)}>
+        marks: () => <Panel beside={flat} bare={small && !flat && deck.length > 0} label="{先生|せんせい}から" onClose={() => setPanel(null)}>
             <div className="space-y-2">
                 {deck.length > 0 && <MarkCard marks={deck} at={at} onAt={setAt} text={shown.content} onDone={fixMark} onGo={goMark} locked={locked} />}
                 {!cards.length && <p className="px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-300 font-bold text-emerald-900 leading-loose">{furi(marks.length ? '赤ペンは ぜんぶ 見ました！' : '赤ペンは ありません')}</p>}

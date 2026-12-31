@@ -459,6 +459,8 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
             <main className="flex-1 min-h-0 flex">
                 {showList && (
                     <section aria-label="作品の一覧" className={`flex flex-col min-h-0 bg-white ${mid ? 'w-[300px] shrink-0 border-r border-slate-300' : 'flex-1'}`}>
+                        {/* 低い画面や、せまい画面でしぼりこみを開いたときは、さがす欄も一覧といっしょに流す（一覧が見えなくならないように） */}
+                        <div className={`flex-1 min-h-0 ${low || (more && !mid) ? 'overflow-y-auto' : 'flex flex-col'}`}>
                         <div className="shrink-0 p-2 space-y-2 border-b border-slate-300 bg-slate-50">
                             <div role="tablist" aria-label="作品の状態" className="flex flex-wrap gap-1">
                                 {LISTS.map(([v, t]) => <button key={v} type="button" role="tab" aria-selected={tab === v} onClick={() => setTab(v)} className={`min-h-[44px] px-2.5 rounded-xl border text-sm font-bold whitespace-nowrap ${tab === v ? 'bg-rose-700 border-rose-700 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-rose-50'}`}>{t} {counts[v]}</button>)}
@@ -468,16 +470,16 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
                                 <Btn icon="bi-funnel" label="ならべ方・しぼりこみ" aria-expanded={more} onClick={() => setMore(v => !v)} className={filtered ? '!border-rose-700 !text-rose-800' : ''} />
                             </div>
                             {more && (
-                                <div className="space-y-1.5 text-sm font-bold text-slate-800">
+                                <div className="grid gap-1.5 min-[560px]:max-md:grid-cols-2 min-[560px]:max-md:gap-x-4 text-sm font-bold text-slate-800">
                                     <label className="flex items-center gap-2"><span className="w-20 shrink-0">ならべ方</span><select value={only.sort} onChange={e => setOnly({ ...only, sort: e.target.value })} className="field flex-1 min-w-0">{Object.entries(SORTS).map(([v, [t]]) => <option key={v} value={v}>{t}</option>)}</select></label>
                                     {classes.length > 0 && <label className="flex items-center gap-2"><span className="w-20 shrink-0">学級</span><select value={only.klass} onChange={e => setOnly({ ...only, klass: e.target.value })} className="field flex-1 min-w-0"><option value="">すべての学級</option>{classes.map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
                                     <label className="flex items-center gap-2"><span className="w-20 shrink-0">この日から</span><input type="date" value={only.from} onChange={e => setOnly({ ...only, from: e.target.value })} className="field flex-1 min-w-0" /></label>
                                     <label className="flex items-center gap-2"><span className="w-20 shrink-0">この日まで</span><input type="date" value={only.to} onChange={e => setOnly({ ...only, to: e.target.value })} className="field flex-1 min-w-0" /></label>
-                                    {filtered && <Btn onClick={() => setOnly({ klass: '', sort: only.sort, from: '', to: '' })} className="w-full">しぼりこみをやめる</Btn>}
+                                    {filtered && <Btn onClick={() => setOnly({ klass: '', sort: only.sort, from: '', to: '' })} className="min-[560px]:max-md:col-span-2">しぼりこみをやめる</Btn>}
                                 </div>
                             )}
                         </div>
-                        <ul className="flex-1 min-h-0 overflow-y-auto">
+                        <ul className={low || (more && !mid) ? '' : 'flex-1 min-h-0 overflow-y-auto'}>
                             {rows.length === 0 && <li className="p-5 text-center text-slate-700 leading-relaxed">{!mid && !db.length ? guide : q || filtered ? '見つかりませんでした' : LISTS.find(x => x[0] === tab)[2]}</li>}
                             {rows.map(d => (
                                 <li key={d.id} aria-current={sel === d.id} className={`flex items-stretch border-b border-slate-200 border-l-4 ${sel === d.id && mid ? 'bg-rose-50 border-l-rose-700' : 'border-l-transparent'}`}>
@@ -497,6 +499,7 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
                                 </li>
                             ))}
                         </ul>
+                        </div>
                         {rows.length > 0 && (
                             <div className="shrink-0 p-2 border-t border-slate-300 bg-slate-50 flex flex-wrap items-center gap-1.5">
                                 <label className="flex items-center gap-2 min-h-[44px] pl-2 pr-1 text-sm font-bold text-slate-800 cursor-pointer"><input type="checkbox" checked={allPicked} onChange={pickAll} className="w-5 h-5 accent-rose-700" />{picked.length ? `${picked.length}件` : 'ぜんぶ選ぶ'}</label>

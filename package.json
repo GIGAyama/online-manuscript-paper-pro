@@ -7,8 +7,9 @@
   "scripts": {
     "build": "node tools/vendor/build-vendor.mjs && node tools/build.mjs && node tools/build-sw.mjs",
     "build:fonts": "node tools/fonts/build-fonts.mjs",
+    "test": "node --test tests/*.test.mjs",
     "verify": "node tools/vendor/verify-generated.mjs && node tools/check-generated.mjs",
-    "check": "npm run build && npm run verify && node tools/build-sw.mjs --check && node scripts/check-project.mjs && node tools/gemma/words.mjs --check && node tools/gemma/measure.mjs --quick",
+    "check": "npm run build && npm run verify && node tools/build-sw.mjs --check && node scripts/check-project.mjs && npm test && node tools/gemma/words.mjs --check && node tools/gemma/measure.mjs --quick",
     "measure:ai": "node tools/gemma/measure.mjs --essays"
   },
   "devDependencies": {
