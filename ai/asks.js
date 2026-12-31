@@ -161,7 +161,7 @@ export class Asks {
     }
     // もう書いてあることは、たずねない（だれとしたか、何と言ったか）
     const alone = WITH.test(s),
-      said = /「[^」]+」/.test(s);
+      said = /「[^」]/.test(s);
     return [...out].filter((q) => q.length <= 40 && !(alone && /だれと/.test(q)) && !(said && /(何と|なんて)(言|い|こた|答)/.test(q)));
   }
   /** 文節の切れ目 at が言葉の途中だったら、その言葉のはじめに直す（「そのは｜なしを」→ はなし）。「きの｜ううみへ」の「う」は、きのうのもの */

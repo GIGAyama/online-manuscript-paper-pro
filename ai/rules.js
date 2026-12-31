@@ -259,7 +259,7 @@ export function formChecks(content, sents, band) {
     e = [];
   for (const x of sents) {
     const t = x.s;
-    if (/[「『]/.test(t[0]) || /[」』]/.test(t)) continue;
+    if (x.talk || /[「『]/.test(t[0]) || /[」』]/.test(t)) continue;
     if (DESU.test(t)) d.push(x);
     else if (DEARU.test(t)) e.push(x);
   }
@@ -328,28 +328,42 @@ export function formChecks(content, sents, band) {
 }
 
 /** 作文を文に分ける → [{ s, start, end, para }]。かぎかっこの中の「。」では切らない */
+// 「」のあとに続く「と言いました」「って教えてくれました」。「とても」「ところが」などで始まる、つぎの文ではないもの
+const CITE =
+  /^、?(って|と(?!ても|ころ|うとう|つぜん|つ然|もだち|もに|にかく|ちゅう|なりの|おく[のにへ]|くに|しょ|んぼ|けい|きどき|き々|り(あえず|[がをはに])|び(ばこ|ら)))/;
+/** 作文を文に分ける。かぎかっこの中の「。」では切らない → [{ s, start, end, para: 何番めの段落か, talk: 話した言葉かもしれない文か }, …]
+ *  閉じわすれた「 のあとは、かっこが無いものとして切る。「…だよ。と教えてくれました。」と続いていたら、そこまでを 1 つの文にする */
 export function splitSentences(content) {
   const o = [];
   let base = 0,
     para = 0;
   for (const l of content.split('\n')) {
+    const st = [],
+      closed = new Set(); // 組になるかっこがある「
+    for (let i = 0; i < l.length; i++)
+      if ('「『（'.includes(l[i])) st.push(i);
+      else if ('」』）'.includes(l[i]) && st.length) closed.add(st.pop());
     let a = 0,
-      depth = 0;
+      depth = 0,
+      talk = false;
     const push = (z) => {
       let x = a,
         y = z;
       while (x < y && /[　 \t]/.test(l[x])) x++;
       while (y > x && /[　 \t]/.test(l[y - 1])) y--;
-      if (y > x) o.push({ s: l.slice(x, y), start: base + x, end: base + y, para });
+      if (y > x) o.push({ s: l.slice(x, y), start: base + x, end: base + y, para, talk });
       a = z;
     };
     for (let i = 0; i < l.length; i++) {
       const c = l[i];
-      if ('「『（'.includes(c)) depth++;
-      else if ('」』）'.includes(c)) depth = Math.max(0, depth - 1);
+      if ('「『（'.includes(c)) {
+        if (closed.has(i)) depth++;
+        else talk = true;
+      } else if ('」』）'.includes(c)) depth = Math.max(0, depth - 1);
       else if ('。！？'.includes(c) && !depth) {
         while ('。！？」』）'.includes(l[i + 1] || ' ')) i++;
-        push(i + 1);
+        if ((talk || '」』'.includes(l[i])) && CITE.test(l.slice(i + 1))) talk = false;
+        else push(i + 1);
       }
     }
     push(l.length);
