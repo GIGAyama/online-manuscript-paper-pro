@@ -14,7 +14,8 @@
  * 書き出す前に、正しい文（eval/ok.tsv と eval/tricky.txt）をまちがいと言ってしまわないかを見る。
  * 当たったら書き出さない。その行に条件をつけるか、消すこと。
  * あわせて、児童に見せる理由の言葉（「送りがなをたしかめよう」など）が、まちがいの種類と合っているかを eval/comments.tsv で、
- * つらい出来事を書いた文に問いかけをしないかを eval/tender.tsv で、場面に合わない問いかけが出ないかを eval/asks.tsv で見る。
+ * つらい出来事を書いた文に問いかけをしないかを eval/tender.tsv で、場面に合わない問いかけが出ないかを eval/asks.tsv で、
+ * かぎかっこを閉じわすれた作文も、文ごとに分けて読めるかを eval/split.tsv で見る。
  * ※ 作ったときは、これに加えて、正しい文 75 万（青空文庫・田中コーパス・やさしい日本語コーパスを、
  *    1〜6 年の表記に直したもの。train/dump_ok.py で作る）にも当てて、当たった行をすべて読んで確かめた。
  *    残っているのは、むかしの送りがな（「終った」「新らしい」）など、いまの学校では直すものだけ。 */
@@ -22,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Asks, ending, tender } from '../../ai/asks.js';
-import { Rules, explain } from '../../ai/rules.js';
+import { Rules, explain, splitSentences } from '../../ai/rules.js';
 import { Phrases } from '../../ai/text.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)),
@@ -133,6 +134,22 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (off.length) {
     console.error('✗ 理由の言葉が、まちがいの種類と合いません:');
     for (const [w, r, e] of off) console.error(`   ${explain(w, r, '中')}  ← 「${e}」のはず`);
+    process.exit(1);
+  }
+  const cuts = read('eval/split.tsv')
+    .trim()
+    .split('\n')
+    .filter((l) => l[0] !== '#')
+    .map((l) => [
+      l.replaceAll('／', ''),
+      splitSentences(l.replaceAll('｜', '').replaceAll('／', '\n'))
+        .map((x) => x.s)
+        .join('｜'),
+    ])
+    .filter(([want, got]) => want !== got);
+  if (cuts.length) {
+    console.error('✗ 文の切れ目が、見本とちがいます（ai/rules.js の splitSentences）:');
+    for (const [want, got] of cuts) console.error(`   ${got}  ← ${want}`);
     process.exit(1);
   }
   const sad = read('eval/tender.tsv')

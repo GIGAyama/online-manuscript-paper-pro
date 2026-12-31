@@ -68,7 +68,7 @@ Gemma を丸ごと入れると、いちばん小さな Gemma 3 270M でも 4 ビ
 - `eval/tricky.txt` … まぎらわしいけれど正しい文 199（「給食のおばちゃん」「おじいちゃんと行った海」など。同じ文は学習に使っていませんが、**形の似た文は使っている**ので、ほかの 2 つより甘い数字です）
 - `eval/essays.json` … 作文 10 本（まちがい 16 か所）。問いかけも、ここで読んで確かめる
 - `eval/tune.tsv` … 線引きを決めるときに使った文 101。**上の 4 つとは別**で、ここの数字は下の結果に入れていません
-- `eval/tender.tsv`・`eval/asks.tsv`・`eval/comments.tsv` … 問いかけをしない文、場面に合わない問い、児童に見せる理由の言葉の例（AI は使わず、`words.mjs --check` が見ます）
+- `eval/tender.tsv`・`eval/asks.tsv`・`eval/comments.tsv`・`eval/split.tsv` … 問いかけをしない文、場面に合わない問い、児童に見せる理由の言葉、文の切れ目の例（AI は使わず、`words.mjs --check` が見ます）
 
 ```bash
 node tools/gemma/measure.mjs               # 1 文ずつの数字（1〜2 分）。-v をつけると、できなかった文も出す

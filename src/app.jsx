@@ -897,8 +897,7 @@ const AiPreparePanel = ({ onReady, showToast }) => {
     return (
         <div className="space-y-3">
             <p className="text-sm text-slate-600 leading-relaxed">
-                AI は<b>この端末の中だけ</b>で動きます。作文は外へ送りません。APIキーも、回数の上限も、料金もありません。
-                はじめに 1 回だけ、AI の部品{st && st.total ? `（${formatMB(st.total)}）` : ''}を取りこみます。そのあとは、ネットにつながなくても使えます。
+                AI は<b>この端末の中だけ</b>で動きます。作文は外へ送りません。APIキーも、回数の上限も、料金もありません。はじめに 1 回だけ、AI の部品{st && st.total ? `（${formatMB(st.total)}）` : ''}を取りこみます。そのあとは、ネットにつながなくても使えます。
             </p>
             {st && st.unsupported && <p className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm font-bold text-amber-900">このブラウザでは AI を動かせません。Chrome・Edge・Safari などを新しくするか、シークレットではない、ふつうのウィンドウで開き直してください。</p>}
             {error && <p role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm font-bold text-rose-700">{error}</p>}

@@ -16,7 +16,7 @@
  */
 const CACHE_PREFIX = 'genko-pro-';
 // APP_VERSION は手で上げない。node tools/build-sw.mjs が先読み対象の中身から自動で決める
-const APP_VERSION = 'v2c26f759'; /* __APP_VERSION__ */
+const APP_VERSION = 'v1b05c912'; /* __APP_VERSION__ */
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 
 const APP_SHELL = [
@@ -113,20 +113,25 @@ self.addEventListener('fetch', (event) => {
 
   // ページ本体はネットワーク優先（更新を確実に取得）、オフライン時はキャッシュへフォールバック
   if (request.mode === 'navigate') {
+    // アプリ本体のページは './index.html' の名前で控える。ほかのページ（プライバシー・利用規約・
+    // AI の利用条件など）は、そのページの名前で控える。同じ名前にすると、あとから開いたページが
+    // アプリ本体の控えを上書きして、圏外で開いたときにアプリが出なくなる。
+    const home = new URL('./', self.location.href).pathname;
+    const page = url.pathname === home || url.pathname === home + 'index.html' ? './index.html' : url.origin + url.pathname;
     event.respondWith(
       fetch(request)
         .then((response) => {
           // エラーページ(404/5xx)をオフライン用に焼き込まないようokのときだけ保存する
           if (response && response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+            caches.open(CACHE_NAME).then((cache) => cache.put(page, copy));
           }
           return response;
         })
         // index.html すら入っていない（初回起動が圏外だった等）ときに
         // ブラウザ既定の白い恐竜画面を見せないよう offline.html を出す。
         .catch(async () =>
-          (await caches.match('./index.html')) || (await caches.match('./offline.html'))
+          (await caches.match(page)) || (await caches.match('./offline.html'))
         )
     );
     return;
