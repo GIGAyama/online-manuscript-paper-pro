@@ -96,7 +96,10 @@ export class Edits {
       } else if (KANJI.test(c)) {
         for (const x of this.shape[c] || []) put(i, 1, x);
         for (const [r, g] of this.kun[c] || []) if (r.includes(next ?? after[0])) for (const x of g) put(i, 1, x);
-        const run = w.slice(i).match(/^[一-龠々]+/)[0].length;
+        const run = t
+          .slice(i)
+          .join('')
+          .match(/^[一-龠々]+/)[0].length;
         if (run === 1 && !KANJI.test(t[i - 1] || '')) for (const x of this.one[c] || []) put(i, 1, x);
         for (const l of [2, 3]) if (run >= l) for (const x of this.alike(t.slice(i, i + l))) put(i, l, x);
       }

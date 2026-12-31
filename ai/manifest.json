@@ -1,5 +1,5 @@
 {
- "version": "563d6ca3",
+ "version": "dadb10d0",
  "notice": "Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms / writer-*.bin はもとの Gemma 3 270M から変更しています（NOTICE.txt）",
  "finder": [
   "finder.bin"
@@ -44,17 +44,17 @@
   {
    "name": "writer-1.bin",
    "bytes": 24986176,
-   "sha256": "148ce2d27a30823608ec551f2e3ed7104f20123b36262687af4d0ab1e0a1da2a"
+   "sha256": "27798ad0b8f9d933cb137030d3de10a200bfab22182ead7ecc0428b0fe82b04c"
   },
   {
    "name": "writer-2.bin",
    "bytes": 25165824,
-   "sha256": "b647f6acfc10fe5a0b56056a784cdf4b8d87f27912331a6c1d0f5799d5c33ae1"
+   "sha256": "e57ceb56e85ef5d8db80cb4ac81e73bc5986a5f5449a30898f8c65256fc75743"
   },
   {
    "name": "writer-3.bin",
    "bytes": 8515584,
-   "sha256": "fed93550de7155d81bdb7b4b8236819c251666df1889f104e23bb2c45a675d55"
+   "sha256": "a3545403ecfa29cceb72e73d84c0a3274c30a402f576a0365cacd178791a3629"
   }
  ]
 }

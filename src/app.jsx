@@ -573,6 +573,9 @@ const GenkoCell = memo(({ charObj, isLastLineChar, hangingChars, cellSize, showC
     return prev.charObj.c === next.charObj.c && prev.charObj.idx === next.charObj.idx && prev.showCorrection === next.showCorrection && prev.isResolved === next.isResolved && prev.hangingChars === next.hangingChars && prev.cellSize === next.cellSize;
 });
 
+/* 升目 idx に出す赤ペン。重なるところは、いちばんせまいものを出す（文ぜんたいへのコメントの中の、1 字の直しもかくれない）。すんだものは、児童には出さない */
+const correctionAt = (list, idx, isTeacher) => list.reduce((m, c) => idx >= c.start && idx < c.end && (isTeacher || c.status !== 'resolved') && (!m || c.end - c.start < m.end - m.start) ? c : m, null);
+
 const GenkoLineComponent = memo(({ line, charsPerLine, cellSize, isFirst, isLast, safeCorrections, isTeacher, onClickCorrection }) => {
     return (
         <div className={`flex flex-col flex-shrink-0 border-l border-genkoLine ${isFirst ? 'border-r border-genkoStrong' : ''} ${isLast ? 'border-l-genkoStrong' : ''}`}>
@@ -581,7 +584,7 @@ const GenkoLineComponent = memo(({ line, charsPerLine, cellSize, isFirst, isLast
                 const idx = charObj.idx;
                 let correction = null;
                 if (idx !== null && safeCorrections.length > 0) {
-                    correction = safeCorrections.find(c => idx >= c.start && idx < c.end);
+                    correction = correctionAt(safeCorrections, idx, isTeacher);
                 }
                 const isResolved = correction?.status === 'resolved';
                 const showCorrection = !!(correction && (isTeacher || !isResolved));
@@ -619,6 +622,7 @@ const GenkoPaper = ({ draft, settings, corrections, isTeacher, onCorrectionAdded
     const renderLen = pageCount * linesPerPage;
 
     const dragRef = useRef({ isDragging: false, startIdx: null, currentIdx: null });
+    const tapRef = useRef(null);
     const paperRef = useRef(null);
 
     const updateHighlightDOM = (start, end) => {
@@ -680,6 +684,7 @@ const GenkoPaper = ({ draft, settings, corrections, isTeacher, onCorrectionAdded
         dragRef.current.isDragging = false;
         const start = dragRef.current.startIdx;
         const end = dragRef.current.currentIdx;
+        tapRef.current = start === end ? start : null;
         if (start !== null && end !== null && onCorrectionAdded) {
             onCorrectionAdded(Math.min(start, end), Math.max(start, end));
         }
@@ -694,9 +699,16 @@ const GenkoPaper = ({ draft, settings, corrections, isTeacher, onCorrectionAdded
         clearHighlightDOM();
     }, []);
 
+    // マウスでは、用紙がポインタをつかまえているので、升目の onClick は呼ばれず、用紙に届く。赤ペンのある升なら、ここでコメントを開く
+    const handleClick = () => {
+        const cor = tapRef.current !== null && correctionAt(safeCorrections, tapRef.current, isTeacher);
+        tapRef.current = null;
+        if (cor && onClickCorrection) onClickCorrection(cor);
+    };
+
     // pan-x: 横スワイプはページ送りスクロール、縦ドラッグは添削の範囲選択として扱う
     return (
-        <div ref={paperRef} className="flex flex-row-reverse p-10 gap-8 font-genko w-max text-slate-800 select-none bg-[#fffaf0]" style={{ touchAction: isTeacher ? 'pan-x' : 'auto' }} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerCancel}>
+        <div ref={paperRef} className="flex flex-row-reverse p-10 gap-8 font-genko w-max text-slate-800 select-none bg-[#fffaf0]" style={{ touchAction: isTeacher ? 'pan-x' : 'auto' }} onClick={handleClick} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerCancel}>
             <div className="flex flex-row-reverse border-y border-genkoStrong bg-paper shadow-sm">
                 {Array.from({ length: renderLen }).map((_, i) => (
                     <GenkoLineComponent key={i} line={lines[i] || []} charsPerLine={charsPerLine} cellSize={cellSize} isFirst={i === 0} isLast={i === renderLen - 1} safeCorrections={safeCorrections} isTeacher={isTeacher} onClickCorrection={onClickCorrection} />
@@ -915,9 +927,10 @@ const AI_KINDS = { fix: ['なおす', 'bg-rose-100 text-rose-700'], look: ['読�
 
 /* AI の提案を先生がたしかめて、つけるものだけを選ぶ。「つける」を押すまで児童には届かない */
 const AiReviewModal = ({ entry, position, total, onApply, onSkip, onClose }) => {
-    const [rows, setRows] = useState([]);
-    useEffect(() => { setRows(entry ? entry.items.map(x => ({ ...x, on: x.sure >= 0.5 })) : []); }, [entry]);
-    if (!entry) return null;
+    const [rows, setRows] = useState(entry.items);
+    // 「つける」を 2 回押してしまっても、つぎの児童の分まで送らないように、出てすぐは押せない
+    const [open, setOpen] = useState(false);
+    useEffect(() => { const t = setTimeout(() => setOpen(true), 700); return () => clearTimeout(t); }, []);
     const text = entry.draft.content || '';
     const chosen = rows.filter(r => r.on && r.comment.trim());
     const change = (i, v) => setRows(rs => rs.map((r, k) => k === i ? { ...r, ...v } : r));
@@ -925,7 +938,7 @@ const AiReviewModal = ({ entry, position, total, onApply, onSkip, onClose }) => 
         <Modal isOpen={true} onClose={onClose} keepOpen title={<><i className="bi bi-magic text-amber-600 mr-2"></i>AIの提案をたしかめる{total > 1 && <span className="ml-2 text-sm text-slate-500">{position} / {total}</span>}</>}>
             <div className="space-y-3">
                 <p className="font-bold text-slate-800">{entry.draft.name}　「{entry.draft.title}」</p>
-                <p className="text-sm text-slate-600 leading-relaxed">AI はまちがえることがあります。つけるものだけに印を入れてください。コメントは、ここで書き直せます。<b>下の「つける」を押すまで、児童には届きません。</b></p>
+                <p className="text-sm text-slate-600 leading-relaxed">AI はまちがえることがあります。つけるものだけに印を入れてください（AI に自信のないものは、はじめは印が入っていません）。コメントは、ここで書き直せます。<b>下の「つける」を押すまで、児童には届きません。</b></p>
                 <ul className="space-y-2">
                     {rows.map((r, i) => {
                         const [label, color] = AI_KINDS[r.kind] || AI_KINDS.fix;
@@ -940,14 +953,18 @@ const AiReviewModal = ({ entry, position, total, onApply, onSkip, onClose }) => 
                                         {r.start > 12 ? '…' : ''}{text.slice(Math.max(0, r.start - 12), r.start).replace(/\n/g, ' ')}<mark className="bg-rose-100 text-rose-800 font-bold rounded px-0.5">{text.slice(r.start, r.end)}</mark>{text.slice(r.end, r.end + 12).replace(/\n/g, ' ')}{r.end + 12 < text.length ? '…' : ''}
                                     </p>
                                     <textarea ref={fitHeight} value={r.comment} onChange={e => change(i, { comment: e.target.value })} rows={2} aria-label="児童に見せるコメント" className="w-full p-2 bg-white border border-slate-300 rounded-lg text-slate-800 leading-relaxed outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 resize-y"></textarea>
+                                    {/* 問いかけは、同じ場面のほかの候補に取りかえられる。書き直した言葉も、ひと回りすると戻ってくる */}
+                                    {r.others && r.others.length > 0 && (
+                                        <button onClick={() => change(i, { comment: r.others[0], others: [...r.others.slice(1), r.comment].filter(Boolean) })} className="min-h-[44px] px-2 text-sm font-bold text-blue-700 hover:text-blue-800 underline"><i className="bi bi-arrow-repeat mr-1"></i>べつの問いかけにする</button>
+                                    )}
                                 </div>
                             </li>
                         );
                     })}
                 </ul>
                 <div className="sticky -bottom-4 sm:-bottom-5 -mx-4 sm:-mx-5 px-4 sm:px-5 py-3 bg-white border-t border-slate-200 flex gap-3">
-                    <button onClick={onSkip} className="flex-1 min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95">{position < total ? 'つけずに次へ' : 'つけない'}</button>
-                    <button onClick={() => onApply(chosen)} disabled={chosen.length === 0} className="flex-1 min-h-[44px] bg-rose-600 text-white font-bold rounded-xl hover:bg-rose-700 transition-all active:scale-95 shadow-sm disabled:bg-slate-300 disabled:cursor-not-allowed">{chosen.length}件をつける{position < total ? '（次へ）' : ''}</button>
+                    <button onClick={onSkip} disabled={!open} className="flex-1 min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95">{position < total ? 'つけずに次へ' : 'つけない'}</button>
+                    <button onClick={() => onApply(chosen)} disabled={!open || chosen.length === 0} className="flex-1 min-h-[44px] bg-rose-600 text-white font-bold rounded-xl hover:bg-rose-700 transition-all active:scale-95 shadow-sm disabled:bg-slate-300 disabled:cursor-not-allowed">{chosen.length}件をつける{position < total ? '（次へ）' : ''}</button>
                 </div>
             </div>
         </Modal>
@@ -1613,8 +1630,8 @@ const TeacherView = ({ db, setDb, settings, updateStatus, updateDraftInDB, selec
     const runAi = async (targets) => {
         if (aiBusy.current || targets.length === 0) return;
         aiBusy.current = true;
-        const results = [];
-        let stopped = false, message = '', sleepOk = () => {};
+        const results = [], failed = [];
+        let stopped = false, message = '', sleepOk = () => {}, inRow = 0;
         try {
             const st = await AI.status();
             if (!st.ready) { setAiPrepareFor(targets); return; }
@@ -1629,7 +1646,13 @@ const TeacherView = ({ db, setDb, settings, updateStatus, updateDraftInDB, selec
                 // 名前は渡さない。学年を読むための学級と、題名・本文だけ
                 const job = AI.review({ title: d.title || '', klass: d.class || '', content: d.content || '' }, (value, text) => setAiRun({ value, text, label }));
                 aiStop.current = () => { stopped = true; job.stop(); };
-                const items = await job.promise;
+                let items;
+                try { items = await job.promise; inRow = 0; } catch (e) {
+                    // 1 人分が読めなくても、残りの人はつづける。2 人つづけてだめなら端末のほうの問題なので、そこでやめる
+                    if (!stopped) { failed.push(d.name || d.title || '名前なし'); message = e.message; }
+                    if (stopped || ++inRow > 1) break;
+                    continue;
+                }
                 const pc = parseCorrectionData(d.correction, d.content);
                 const already = getAdjustedCorrections(pc.baseText, d.content || '', pc.items);
                 const fresh = items.filter(x => !already.some(c => c.start < x.end && x.start < c.end && (c.comment || '').replace('【AI】', '') === x.comment));
@@ -1638,7 +1661,11 @@ const TeacherView = ({ db, setDb, settings, updateStatus, updateDraftInDB, selec
         } catch (e) { if (!stopped) message = e.message; }
         finally { aiStop.current = null; aiBusy.current = false; sleepOk(); setAiRun(null); }
         const found = results.filter(r => r.items.length > 0);
-        if (message) showToast(message, 'error');
+        if (failed.length && targets.length > 1) Swal.fire({
+            title: '読めなかった作品があります', icon: 'warning', confirmButtonColor: '#b45309',
+            text: `${failed.slice(0, 5).join('、')}${failed.length > 5 ? ` ほか${failed.length - 5}人` : ''}：${message}${inRow > 1 ? '　ここで止めたので、このあとの作品は読んでいません。' : ''}`
+        });
+        else if (message) showToast(message, 'error');
         else if (stopped) showMiniToast('AI添削をやめました', 'info');
         else if (found.length === 0) showToast('AI の提案はありませんでした', 'success');
         setAiQueue({ list: found, at: 0 });
@@ -1665,11 +1692,15 @@ const TeacherView = ({ db, setDb, settings, updateStatus, updateDraftInDB, selec
         const before = entry.draft.content || '', currentContent = d.content || '';
         const pc = parseCorrectionData(d.correction, currentContent);
         const currentItems = getAdjustedCorrections(pc.baseText, currentContent, pc.items);
-        const added = getAdjustedCorrections(before, currentContent, chosen.map(x => ({ id: uuid(), start: x.start, end: x.end, comment: '【AI】' + x.comment.trim(), originalText: before.slice(x.start, x.end), status: 'active' })));
+        const moved = getAdjustedCorrections(before, currentContent, chosen.map(x => ({ id: uuid(), start: x.start, end: x.end, comment: '【AI】' + x.comment.trim(), originalText: before.slice(x.start, x.end), status: 'active' })));
+        // 書き直して、もう言葉が変わっているところには、つけない
+        const added = moved.filter(c => c.end > c.start && currentContent.slice(c.start, c.end) === c.originalText);
+        const note = moved.length > added.length ? `児童が書き直したところの${moved.length - added.length}件は、つけませんでした` : '';
+        if (added.length === 0) { showToast(note, 'info'); nextAi(); return; }
         const updatedDraft = { ...d, correction: JSON.stringify({ baseText: currentContent, items: [...currentItems, ...added] }), updatedAt: new Date().toLocaleString('ja-JP'), updatedTimestamp: Date.now() };
         updateDraftInDB(updatedDraft);
         if (updatedDraft.peerId) sendToClient(updatedDraft.peerId, { type: 'return', data: updatedDraft });
-        showToast(`${added.length}件のAI提案をつけました`, 'success');
+        showToast(`${added.length}件のAI提案をつけました${note ? `（${note}）` : ''}`, 'success');
         nextAi();
     };
 
@@ -1943,7 +1974,7 @@ const TeacherView = ({ db, setDb, settings, updateStatus, updateDraftInDB, selec
                 )}
             </Modal>
 
-            <AiReviewModal entry={aiQueue.list[aiQueue.at] || null} position={aiQueue.at + 1} total={aiQueue.list.length} onApply={(chosen) => applyAiItems(aiQueue.list[aiQueue.at], chosen)} onSkip={nextAi} onClose={closeAi} />
+            {aiQueue.list[aiQueue.at] && <AiReviewModal key={aiQueue.list[aiQueue.at].draft.id} entry={aiQueue.list[aiQueue.at]} position={aiQueue.at + 1} total={aiQueue.list.length} onApply={(chosen) => applyAiItems(aiQueue.list[aiQueue.at], chosen)} onSkip={nextAi} onClose={closeAi} />}
 
             <Modal isOpen={isShortcutModalOpen} onClose={() => setIsShortcutModalOpen(false)} title={<><i className="bi bi-keyboard mr-2"></i>ショートカット一覧</>} maxWidth="max-w-xl">
                 <div className="space-y-2">

@@ -16,7 +16,7 @@
  */
 const CACHE_PREFIX = 'genko-pro-';
 // APP_VERSION は手で上げない。node tools/build-sw.mjs が先読み対象の中身から自動で決める
-const APP_VERSION = 'v99b5e395'; /* __APP_VERSION__ */
+const APP_VERSION = 'v7b16866a'; /* __APP_VERSION__ */
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 
 const APP_SHELL = [
@@ -37,7 +37,7 @@ const APP_SHELL = [
   './css/app.css',
   './css/fonts.css',
   './js/app.js',
-  // AI添削の動かし方（合わせて170KBほど）。AI の部品そのもの（ai/model/、数十MB）は
+  // AI添削の動かし方（合わせて250KBほど）。AI の部品そのもの（ai/model/、数十MB）は
   // 先生が「AI を準備する」を押したときだけ取りこむので、ここには並べない。
   './ai/worker.js',
   './ai/engine.js',
@@ -46,6 +46,8 @@ const APP_SHELL = [
   './ai/words.json',
   './ai/edits.js',
   './ai/kanji.json',
+  './ai/asks.js',
+  './ai/asks.json',
   './ai/review.js',
   './ai/manifest.json',
   './icons/icon-192.png',

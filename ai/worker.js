@@ -11,6 +11,7 @@ import { RELAXED_PROBE, open, parse, load } from './engine.js';
 import { Unigram, Bpe, Phrases } from './text.js';
 import { Rules } from './rules.js';
 import { Edits } from './edits.js';
+import { Asks } from './asks.js';
 import { Reviewer } from './review.js';
 
 const STORE = 'genko-ai-parts',
@@ -21,7 +22,9 @@ const keyOf = (f) => `${url(f.name)}?${f.sha256.slice(0, 12)}`;
 const say = (id, m) => self.postMessage({ id, ...m });
 let list = null,
   ready = null;
-const stopped = new Set();
+const stopped = new Set(),
+  halt = new Map(); // 取りこみの仕事 → いまの通信を切るもの（「やめる」で、返事を待たずに切る）
+const FULL = 'この端末の空きが足りません。いらないデータを消してから、もう一度ためしてください。';
 // 取りこんだ部品が、手もとの一覧と合わない。たいていは、アプリが新しくなったのに画面が古いまま、のとき
 const MOVED = 'AI の部品が新しくなっています。ページを開き直してから、もう一度ためしてください。';
 
@@ -60,7 +63,58 @@ async function status() {
   for (const f of needs(m)) if (await c.match(keyOf(f))) have += f.bytes;
   return { ready: have === total, total, have };
 }
-/** 部品を 1 つずつ取りこむ。途中で切れても、そろった分は残るので続きから始まる */
+/** 部品を 1 つ取りこむ。とぎれたら、届いたところから続ける。30 秒のあいだ何も届かないときも、つなぎ直す */
+async function part(id, f, tell) {
+  const b = new Uint8Array(f.bytes);
+  let n = 0,
+    fails = 0,
+    moved = 0;
+  for (;;) {
+    const ac = new AbortController(),
+      from = n;
+    let timer = 0;
+    const alive = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => ac.abort(), 30000);
+    };
+    halt.set(id, ac);
+    try {
+      if (stopped.has(id)) throw new Error('やめました');
+      alive();
+      // Range をつけるのは、続きからもらうため。古い版の Service Worker が、同じ部品をもう 1 組ためこむのも防げる（206 の返事は、控えに入れられない）
+      const r = await fetch(url(f.name), { cache: 'no-store', headers: { Range: `bytes=${n}-` }, signal: ac.signal });
+      if (r.status === 416) throw new Error(MOVED);
+      if (!r.ok || !r.body) throw new Error('読みこめませんでした（' + r.status + '）');
+      if (r.status !== 206) n = 0; // 続きから送れないサーバーは、はじめから送ってくる
+      const rd = r.body.getReader();
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        alive();
+        if (n + value.length > b.length) throw new Error(MOVED);
+        b.set(value, n);
+        n += value.length;
+        tell(n);
+      }
+      if (n < f.bytes) throw new Error('とちゅうで切れました');
+      if ((await hex(b)) !== f.sha256) throw new Error(MOVED);
+      return b;
+    } catch (e) {
+      if (stopped.has(id)) throw new Error('やめました');
+      if (e.message === MOVED) {
+        n = 0;
+        if (++moved > 1) throw e;
+      } else {
+        fails = n > from ? 0 : fails + 1; // 少しでも進んでいるあいだは、あきらめない
+        if (fails > 2) throw new Error('AI の部品を取りこめませんでした。ネットワークを確かめて、もう一度ためしてください。続きから始まります。');
+      }
+      await new Promise((s) => setTimeout(s, 1500 * (fails + 1)));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+/** 部品を 1 つずつ取りこむ。途中でやめても、そろった分は残るので続きから始まる */
 async function prepare(id) {
   const m = await manifest(),
     F = needs(m),
@@ -76,45 +130,20 @@ async function prepare(id) {
     }
   };
   const est = await (navigator.storage?.estimate?.() ?? {});
-  if (est.quota && est.quota - est.usage < left * 1.2)
-    throw new Error('この端末の空きが足りません。いらないデータを消してから、もう一度ためしてください。');
+  if (est.quota && est.quota - est.usage < left * 1.2) throw new Error(FULL);
   for (const f of F) {
     if (await c.match(keyOf(f))) {
       done += f.bytes;
       tell(done);
       continue;
     }
-    for (let t = 0; ; t++) {
-      try {
-        const r = await fetch(url(f.name), { cache: 'no-store' });
-        if (!r.ok || !r.body) throw new Error('読みこめませんでした（' + r.status + '）');
-        const b = new Uint8Array(f.bytes),
-          rd = r.body.getReader();
-        let n = 0;
-        for (;;) {
-          const { value, done: end } = await rd.read();
-          if (end) break;
-          if (stopped.has(id)) {
-            rd.cancel();
-            throw new Error('やめました');
-          }
-          if (n + value.length > b.length) throw new Error(MOVED);
-          b.set(value, n);
-          n += value.length;
-          tell(done + n);
-        }
-        if (n !== f.bytes || (await hex(b)) !== f.sha256) throw new Error(MOVED);
-        await c.put(keyOf(f), new Response(b, { headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(f.bytes) } }));
-        done += f.bytes;
-        break;
-      } catch (e) {
-        if (stopped.has(id)) throw new Error('やめました');
-        if (/quota/i.test(e.name + e.message)) throw new Error('この端末の空きが足りません。');
-        if (t >= 2 && e.message === MOVED) throw e;
-        if (t >= 2) throw new Error('AI の部品を取りこめませんでした。ネットワークを確かめて、もう一度ためしてください。続きから始まります。');
-        await new Promise((s) => setTimeout(s, 1500 * (t + 1)));
-      }
-    }
+    const b = await part(id, f, (n) => tell(done + n));
+    await c
+      .put(keyOf(f), new Response(b, { headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(f.bytes) } }))
+      .catch((e) => {
+        throw /quota/i.test(e.name + e.message) ? new Error(FULL) : e;
+      });
+    done += f.bytes;
   }
   const keep = new Set(F.map(keyOf));
   for (const r of await c.keys()) if (!keep.has(r.url)) await c.delete(r); // 古い部品を片づける
@@ -165,17 +194,19 @@ async function boot(id) {
       return T;
     };
   say(id, { type: 'step', value: 0, text: 'AI を起こしています' });
-  // きまりの表と漢字の表は、アプリ本体といっしょに届く（表を直しても、部品の取りこみ直しはいらない）
-  const [fix, kanji, a, b, ph] = await Promise.all([
-    ...['words.json', 'kanji.json'].map((n) => fetch(new URL(n, HERE)).then((r) => r.json())),
+  // きまり・漢字・問いの型の表は、アプリ本体といっしょに届く（表を直しても、部品の取りこみ直しはいらない）
+  const [fix, kanji, types, a, b, ph] = await Promise.all([
+    ...['words.json', 'kanji.json', 'asks.json'].map((n) => fetch(new URL(n, HERE)).then((r) => r.json())),
     ...['words-finder.json', 'words-writer.json', 'phrases.json'].map(json),
   ]);
   const f = await net(m.finder, { ctx: 128 }),
-    w = await net(m.writer, { ctx: 224, batch: 32 });
+    w = await net(m.writer, { ctx: 224, batch: 32 }),
+    phrases = new Phrases(ph);
   return new Reviewer({
     rules: new Rules(fix),
-    phrases: new Phrases(ph),
+    phrases,
     edits: new Edits(kanji),
+    asks: new Asks(types, phrases),
     finder: { tok: new Unigram(a), net: f },
     writer: { tok: new Bpe(b), net: w },
     opt: m.opt || {},
@@ -185,6 +216,7 @@ self.onmessage = async ({ data: { id, type, job } }) => {
   try {
     if (type === 'stop') {
       stopped.add(job);
+      halt.get(job)?.abort();
       return;
     }
     let result;
@@ -203,13 +235,17 @@ self.onmessage = async ({ data: { id, type, job } }) => {
     }
     say(id, { type: 'done', result });
   } catch (e) {
+    if (!/[ぁ-ん]/.test(e.message)) console.error(e);
     say(id, {
       type: 'error',
       message: /memory|allocat/i.test(e.message)
         ? 'メモリが足りません。ほかのタブやアプリを閉じてから、もう一度ためしてください。'
-        : e.message || 'うまくいきませんでした。',
+        : /[ぁ-ん]/.test(e.message)
+          ? e.message
+          : 'うまくいきませんでした。もう一度ためしてください。',
     });
   } finally {
     stopped.delete(id);
+    halt.delete(id);
   }
 };

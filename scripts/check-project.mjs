@@ -276,6 +276,12 @@ check('ai-cache-kept', 'アプリの更新で AI の部品が消えない', () =
   const c = sw.match(/CACHE_PREFIX\s*=\s*'([^']+)'/);
   return !!p && !!c && !p[1].startsWith(c[1]) && sw.includes("'/ai/model/'");
 });
+check('ai-offline', 'AI添削の動かし方（ai/ の .js と .json）が、ぜんぶ先に取りこまれる', () => {
+  // 1 つでも抜けると、ネットがないときだけ AI添削が止まる。つながっているときは動くので、気づけない
+  const sw = read('sw.js');
+  const lost = readdirSync(join(ROOT, 'ai')).filter((f) => /\.(js|json)$/.test(f) && !sw.includes(`'./ai/${f}'`));
+  return { ok: !lost.length, detail: lost.length ? `sw.js の一覧に無い: ${lost.join('、')}` : '' };
+});
 
 // ---- 出力 ---------------------------------------------------------------
 const pad = (s, n) => s + ' '.repeat(Math.max(0, n - [...s].reduce((a, c) => a + (c.charCodeAt(0) > 0x2e80 ? 2 : 1), 0)));

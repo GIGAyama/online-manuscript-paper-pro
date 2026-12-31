@@ -617,6 +617,7 @@ const GenkoCell = memo(({
 }, (prev, next) => {
   return prev.charObj.c === next.charObj.c && prev.charObj.idx === next.charObj.idx && prev.showCorrection === next.showCorrection && prev.isResolved === next.isResolved && prev.hangingChars === next.hangingChars && prev.cellSize === next.cellSize;
 });
+const correctionAt = (list, idx, isTeacher) => list.reduce((m, c) => idx >= c.start && idx < c.end && (isTeacher || c.status !== 'resolved') && (!m || c.end - c.start < m.end - m.start) ? c : m, null);
 const GenkoLineComponent = memo(({
   line,
   charsPerLine,
@@ -639,7 +640,7 @@ const GenkoLineComponent = memo(({
     const idx = charObj.idx;
     let correction = null;
     if (idx !== null && safeCorrections.length > 0) {
-      correction = safeCorrections.find(c => idx >= c.start && idx < c.end);
+      correction = correctionAt(safeCorrections, idx, isTeacher);
     }
     const isResolved = correction?.status === 'resolved';
     const showCorrection = !!(correction && (isTeacher || !isResolved));
@@ -692,6 +693,7 @@ const GenkoPaper = ({
     startIdx: null,
     currentIdx: null
   });
+  const tapRef = useRef(null);
   const paperRef = useRef(null);
   const updateHighlightDOM = (start, end) => {
     if (!paperRef.current) return;
@@ -753,6 +755,7 @@ const GenkoPaper = ({
     dragRef.current.isDragging = false;
     const start = dragRef.current.startIdx;
     const end = dragRef.current.currentIdx;
+    tapRef.current = start === end ? start : null;
     if (start !== null && end !== null && onCorrectionAdded) {
       onCorrectionAdded(Math.min(start, end), Math.max(start, end));
     }
@@ -768,12 +771,18 @@ const GenkoPaper = ({
     dragRef.current.isDragging = false;
     clearHighlightDOM();
   }, []);
+  const handleClick = () => {
+    const cor = tapRef.current !== null && correctionAt(safeCorrections, tapRef.current, isTeacher);
+    tapRef.current = null;
+    if (cor && onClickCorrection) onClickCorrection(cor);
+  };
   return React.createElement("div", {
     ref: paperRef,
     className: "flex flex-row-reverse p-10 gap-8 font-genko w-max text-slate-800 select-none bg-[#fffaf0]",
     style: {
       touchAction: isTeacher ? 'pan-x' : 'auto'
     },
+    onClick: handleClick,
     onPointerDown: handlePointerDown,
     onPointerMove: handlePointerMove,
     onPointerUp: handlePointerUp,
@@ -1162,14 +1171,12 @@ const AiReviewModal = ({
   onSkip,
   onClose
 }) => {
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState(entry.items);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
-    setRows(entry ? entry.items.map(x => ({
-      ...x,
-      on: x.sure >= 0.5
-    })) : []);
-  }, [entry]);
-  if (!entry) return null;
+    const t = setTimeout(() => setOpen(true), 700);
+    return () => clearTimeout(t);
+  }, []);
   const text = entry.draft.content || '';
   const chosen = rows.filter(r => r.on && r.comment.trim());
   const change = (i, v) => setRows(rs => rs.map((r, k) => k === i ? {
@@ -1191,7 +1198,7 @@ const AiReviewModal = ({
     className: "font-bold text-slate-800"
   }, entry.draft.name, "\u3000\u300C", entry.draft.title, "\u300D"), React.createElement("p", {
     className: "text-sm text-slate-600 leading-relaxed"
-  }, "AI \u306F\u307E\u3061\u304C\u3048\u308B\u3053\u3068\u304C\u3042\u308A\u307E\u3059\u3002\u3064\u3051\u308B\u3082\u306E\u3060\u3051\u306B\u5370\u3092\u5165\u308C\u3066\u304F\u3060\u3055\u3044\u3002\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u3053\u3053\u3067\u66F8\u304D\u76F4\u305B\u307E\u3059\u3002", React.createElement("b", null, "\u4E0B\u306E\u300C\u3064\u3051\u308B\u300D\u3092\u62BC\u3059\u307E\u3067\u3001\u5150\u7AE5\u306B\u306F\u5C4A\u304D\u307E\u305B\u3093\u3002")), React.createElement("ul", {
+  }, "AI \u306F\u307E\u3061\u304C\u3048\u308B\u3053\u3068\u304C\u3042\u308A\u307E\u3059\u3002\u3064\u3051\u308B\u3082\u306E\u3060\u3051\u306B\u5370\u3092\u5165\u308C\u3066\u304F\u3060\u3055\u3044\uFF08AI \u306B\u81EA\u4FE1\u306E\u306A\u3044\u3082\u306E\u306F\u3001\u306F\u3058\u3081\u306F\u5370\u304C\u5165\u3063\u3066\u3044\u307E\u305B\u3093\uFF09\u3002\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u3053\u3053\u3067\u66F8\u304D\u76F4\u305B\u307E\u3059\u3002", React.createElement("b", null, "\u4E0B\u306E\u300C\u3064\u3051\u308B\u300D\u3092\u62BC\u3059\u307E\u3067\u3001\u5150\u7AE5\u306B\u306F\u5C4A\u304D\u307E\u305B\u3093\u3002")), React.createElement("ul", {
     className: "space-y-2"
   }, rows.map((r, i) => {
     const [label, color] = AI_KINDS[r.kind] || AI_KINDS.fix;
@@ -1225,15 +1232,24 @@ const AiReviewModal = ({
       rows: 2,
       "aria-label": "\u5150\u7AE5\u306B\u898B\u305B\u308B\u30B3\u30E1\u30F3\u30C8",
       className: "w-full p-2 bg-white border border-slate-300 rounded-lg text-slate-800 leading-relaxed outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 resize-y"
-    })));
+    }), r.others && r.others.length > 0 && React.createElement("button", {
+      onClick: () => change(i, {
+        comment: r.others[0],
+        others: [...r.others.slice(1), r.comment].filter(Boolean)
+      }),
+      className: "min-h-[44px] px-2 text-sm font-bold text-blue-700 hover:text-blue-800 underline"
+    }, React.createElement("i", {
+      className: "bi bi-arrow-repeat mr-1"
+    }), "\u3079\u3064\u306E\u554F\u3044\u304B\u3051\u306B\u3059\u308B")));
   })), React.createElement("div", {
     className: "sticky -bottom-4 sm:-bottom-5 -mx-4 sm:-mx-5 px-4 sm:px-5 py-3 bg-white border-t border-slate-200 flex gap-3"
   }, React.createElement("button", {
     onClick: onSkip,
+    disabled: !open,
     className: "flex-1 min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95"
   }, position < total ? 'つけずに次へ' : 'つけない'), React.createElement("button", {
     onClick: () => onApply(chosen),
-    disabled: chosen.length === 0,
+    disabled: !open || chosen.length === 0,
     className: "flex-1 min-h-[44px] bg-rose-600 text-white font-bold rounded-xl hover:bg-rose-700 transition-all active:scale-95 shadow-sm disabled:bg-slate-300 disabled:cursor-not-allowed"
   }, chosen.length, "\u4EF6\u3092\u3064\u3051\u308B", position < total ? '（次へ）' : ''))));
 };
@@ -2326,10 +2342,12 @@ const TeacherView = ({
   const runAi = async targets => {
     if (aiBusy.current || targets.length === 0) return;
     aiBusy.current = true;
-    const results = [];
+    const results = [],
+      failed = [];
     let stopped = false,
       message = '',
-      sleepOk = () => {};
+      sleepOk = () => {},
+      inRow = 0;
     try {
       const st = await AI.status();
       if (!st.ready) {
@@ -2360,7 +2378,18 @@ const TeacherView = ({
           stopped = true;
           job.stop();
         };
-        const items = await job.promise;
+        let items;
+        try {
+          items = await job.promise;
+          inRow = 0;
+        } catch (e) {
+          if (!stopped) {
+            failed.push(d.name || d.title || '名前なし');
+            message = e.message;
+          }
+          if (stopped || ++inRow > 1) break;
+          continue;
+        }
         const pc = parseCorrectionData(d.correction, d.content);
         const already = getAdjustedCorrections(pc.baseText, d.content || '', pc.items);
         const fresh = items.filter(x => !already.some(c => c.start < x.end && x.start < c.end && (c.comment || '').replace('【AI】', '') === x.comment));
@@ -2378,7 +2407,12 @@ const TeacherView = ({
       setAiRun(null);
     }
     const found = results.filter(r => r.items.length > 0);
-    if (message) showToast(message, 'error');else if (stopped) showMiniToast('AI添削をやめました', 'info');else if (found.length === 0) showToast('AI の提案はありませんでした', 'success');
+    if (failed.length && targets.length > 1) Swal.fire({
+      title: '読めなかった作品があります',
+      icon: 'warning',
+      confirmButtonColor: '#b45309',
+      text: `${failed.slice(0, 5).join('、')}${failed.length > 5 ? ` ほか${failed.length - 5}人` : ''}：${message}${inRow > 1 ? '　ここで止めたので、このあとの作品は読んでいません。' : ''}`
+    });else if (message) showToast(message, 'error');else if (stopped) showMiniToast('AI添削をやめました', 'info');else if (found.length === 0) showToast('AI の提案はありませんでした', 'success');
     setAiQueue({
       list: found,
       at: 0
@@ -2422,7 +2456,7 @@ const TeacherView = ({
       currentContent = d.content || '';
     const pc = parseCorrectionData(d.correction, currentContent);
     const currentItems = getAdjustedCorrections(pc.baseText, currentContent, pc.items);
-    const added = getAdjustedCorrections(before, currentContent, chosen.map(x => ({
+    const moved = getAdjustedCorrections(before, currentContent, chosen.map(x => ({
       id: uuid(),
       start: x.start,
       end: x.end,
@@ -2430,6 +2464,13 @@ const TeacherView = ({
       originalText: before.slice(x.start, x.end),
       status: 'active'
     })));
+    const added = moved.filter(c => c.end > c.start && currentContent.slice(c.start, c.end) === c.originalText);
+    const note = moved.length > added.length ? `児童が書き直したところの${moved.length - added.length}件は、つけませんでした` : '';
+    if (added.length === 0) {
+      showToast(note, 'info');
+      nextAi();
+      return;
+    }
     const updatedDraft = {
       ...d,
       correction: JSON.stringify({
@@ -2444,7 +2485,7 @@ const TeacherView = ({
       type: 'return',
       data: updatedDraft
     });
-    showToast(`${added.length}件のAI提案をつけました`, 'success');
+    showToast(`${added.length}件のAI提案をつけました${note ? `（${note}）` : ''}`, 'success');
     nextAi();
   };
   const handleAiCorrection = () => {
@@ -2886,8 +2927,9 @@ const TeacherView = ({
       if (aiStop.current) aiStop.current();
     },
     className: "w-full min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95"
-  }, "\u3084\u3081\u308B"))), React.createElement(AiReviewModal, {
-    entry: aiQueue.list[aiQueue.at] || null,
+  }, "\u3084\u3081\u308B"))), aiQueue.list[aiQueue.at] && React.createElement(AiReviewModal, {
+    key: aiQueue.list[aiQueue.at].draft.id,
+    entry: aiQueue.list[aiQueue.at],
     position: aiQueue.at + 1,
     total: aiQueue.list.length,
     onApply: chosen => applyAiItems(aiQueue.list[aiQueue.at], chosen),

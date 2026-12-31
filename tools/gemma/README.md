@@ -13,7 +13,8 @@ Gemma を丸ごと入れると、いちばん小さな Gemma 3 270M でも 4 ビ
 3. **見つける仕事は、得意なモデルにまかせる。** 日本語の誤字を見つけるために作られた SB Intuitions のモデルを、子どもの書きまちがいで学習し直して使う
 4. **4 ビットに丸める。** 丸めることを見こんで学習する（QAT）ので、丸めても正確さがほとんど落ちない
 5. **自由に書かせるだけにしない。** 子どものまちがい方は、だいたい決まっている。1 か所だけ元に戻した形をぜんぶ作り（`ai/edits.js`）、
-   Gemma には「どれがいちばん、この文らしいか」の点をつけさせる。小さなモデルは、書くより選ぶほうがずっと得意（学習のとちゅうで比べたとき、正しく直せた場所が 40 のうち 14 から 23 にふえた）
+   Gemma には「どれがいちばん、この文らしいか」の点をつけさせる。小さなモデルは、書くより選ぶほうがずっと得意（学習のとちゅうで比べたとき、正しく直せた場所が 40 のうち 14 から 23 にふえた）。
+   問いかけも同じで、場面ごとの問いの型（`ai/asks.js`）から作った候補の中から選ばせる。一から書かせると「数字は、どんなふうに動いていましたか？」のような、文に合わない問いが 4 つに 1 つはまじっていた
 
 | 部品 | もとにしたもの | 大きさ | 中身 |
 | --- | --- | --- | --- |
@@ -39,6 +40,16 @@ Gemma を丸ごと入れると、いちばん小さな Gemma 3 270M でも 4 ビ
 「記**時**を書く」→「記事」のように、同じ読みや似た形の漢字の取りちがえは、`data-src/kanji.tsv` の表から候補を作っています。
 直してほしい語が表に無いと、AI はそれを思いつけません。「語」の行に熟語を足して、上と同じ 2 と 3 をしてください。こちらは候補がふえるだけで、どれにするか、直さないでおくかは AI が決めます。
 
+### 問いかけの型を、1 つ足す
+
+「〜に行きました」「くやしかった」のような場面ごとに、どんな問いをかけるかを `data-src/asks-rules.tsv` に書いています。授業でよく使う問いを足すと、そのまま AI の候補になります。
+
+1. `data-src/asks-rules.tsv` に 1 行書く（合図の言葉、助詞、低学年の問い、中・高学年の問い。書き方はファイルの先頭にあります）
+2. `node tools/gemma/words.mjs --ask 'お父さんと、海に行きました。'` … その文に出る問いを、書き出さずに見る
+3. `node tools/gemma/words.mjs` → `npm run build:fonts`（新しい漢字を使ったとき。画面の字の形がそろう）→ `npm run build`
+
+つらい出来事（病気、別れ、いじめなど）を書いた文には、何もたずねません。見分ける言葉は `ai/asks.js` の `TENDER` にあり、`eval/tender.tsv` の例で、取りちがえていないかを `words.mjs` が確かめます。
+
 ### 気をつけること
 
 正しい使い方が 1 つでもある書き方は、`words.tsv` にそのまま入れないこと。「おもちや」は「おもちゃ」のまちがいに見えて、「**おもちや**おせちを食べた」では正しい書き方です。
@@ -52,12 +63,13 @@ Gemma を丸ごと入れると、いちばん小さな Gemma 3 270M でも 4 ビ
 - `eval/err.tsv` … まちがいのある文 159
 - `eval/ok.tsv` … 正しい文 173
 - `eval/tricky.txt` … まぎらわしいけれど正しい文 199（「給食のおばちゃん」「おじいちゃんと行った海」など。同じ文は学習に使っていませんが、**形の似た文は使っている**ので、ほかの 2 つより甘い数字です）
-- `eval/essays.json` … 作文 10 本（まちがい 16 か所）
+- `eval/essays.json` … 作文 10 本（まちがい 16 か所）。問いかけも、ここで読んで確かめる
 - `eval/tune.tsv` … 線引きを決めるときに使った文 101。**上の 4 つとは別**で、ここの数字は下の結果に入れていません
+- `eval/tender.tsv`・`eval/comments.tsv` … 問いかけをしない文と、児童に見せる理由の言葉の例（AI は使わず、`words.mjs --check` が見ます）
 
 ```bash
-node tools/gemma/measure.mjs               # 数字だけ（1〜2 分）
-node tools/gemma/measure.mjs -v --essays   # できなかった文と、作文 10 本の結果も
+node tools/gemma/measure.mjs               # 1 文ずつの数字（1〜2 分）。-v をつけると、できなかった文も出す
+node tools/gemma/measure.mjs --essays      # 作文 10 本を読ませて、出てきた提案をぜんぶ出す
 node tools/gemma/measure.mjs --quick       # 一部だけ。前より悪くなっていたら失敗で終わる（npm run check と CI が使う）
 node tools/gemma/measure.mjs --half 0      # 半分の文だけ。しきい値はこちらで決めて、残りの半分（--half 1）で確かめる
 ```
@@ -90,12 +102,13 @@ pip install torch transformers tokenizers sentencepiece tensorstore sudachipy su
 3. **見つける係** … `train/mkdet.py`（正しい文に、子どもの書きまちがいを入れる）→ `train/det_train.py`（ふつうに学習したあと、`--qat` で仕上げ）。
    最後に `train/mkneg.py` で「正しいのに、印がつきやすい文」（ひらがなの名前、「おじいちゃんと行った海」「おばあちゃんちに」など）を作り、混ぜてもう 10 分学習する
 4. **書く係の語彙** … `train/gem_vocab.py 40000 10`
-5. **問いかけの手本** … `data-src/asks.tsv` と `data-src/asks-context.tsv`（1 組ずつ書いた手本、合わせて 512 組。問いかけをよくしたいときは、ここに足すのがいちばん効きます）、`train/qtemplates.py`（型）、`train/gen_essays.py`（教師役が書いた作文と問いかけ）
+5. **問いかけの手本** … `data-src/asks.tsv` と `data-src/asks-context.tsv`（1 組ずつ書いた手本、合わせて 775 組）、`train/qtemplates.py`（型）、`train/gen_essays.py`（教師役が書いた作文と問いかけ）
 6. **書く係** … `train/gem_data.py fix …`・`train/gem_data.py ask …` → `train/gem_train.py`（メモリを使いすぎないように、`LD_PRELOAD=libjemalloc.so.2` をつけて走らせる）
 7. **計算の部品** … `engine/build.sh`（clang と wasm-ld が要ります）
 8. **まとめる** … `engine/pack_tok.py`（語の表）→ `engine/make_assets.py`（`ai/model/` と `ai/manifest.json`）
 9. **線引きを合わせる** … 2 つの係の自信をどう合わせて「指摘する・しない」を決めるかは、数字の足し算（ロジスティック回帰）で決めています。
-   `train/mkcal.py`（学習とは別の種で作ったまちがい）と `eval/tune.tsv`（手で書いた線引き用の文）→ `train/feat.mjs` → `train/fit.py` で出た数字を、`ai/review.js` の `pick` と `judge` に書く
+   `train/mkcal.py`（学習とは別の種で作ったまちがい）と `eval/tune.tsv`（手で書いた線引き用の文）→ `train/feat.mjs` → `train/fit.py` で出た数字を、`ai/review.js` の `pick` と `judge` に書く。
+   もとの文に、はじめからまちがいがあったところは、`data-src/spots.tsv` で「まちがい」に直してから合わせる
 10. **測る** … 上の `measure.mjs`。前より悪くなっていたら、配らないこと
 
 部品が変わると、使う人の画面に、もう一度「AI を準備する」が出ます。中身の変わっていない部品は取りこみ直しません。

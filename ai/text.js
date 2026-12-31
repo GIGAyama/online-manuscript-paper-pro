@@ -163,6 +163,20 @@ export class Phrases {
     out.push(s.length);
     return out;
   }
+  /** bounds から、「かた｜つむりを」「あさが｜おの」のように、ひらがなの言葉の途中で切れているところを除いたもの。
+   *  直し方を決めるときは使わない（学習に使った区切りと、ちがってしまう）。人に見せる場所や、言葉を取り出すときに使う */
+  words(s) {
+    const B = this.bounds(s);
+    return B.filter((b, i) => !i || i === B.length - 1 || !broken(s.slice(B[i - 1], b), s.slice(b, B[i + 1])));
+  }
+}
+const KANA = /^[ぁ-んー]+$/;
+function broken(p, c) {
+  if (/^とて$/.test(p) && c[0] === 'も') return true;
+  if (!KANA.test(p) || !/^[ぁ-んー]/.test(c)) return false;
+  if (/^[んっゃゅょぁぃぅぇぉー]|^れ(?![んいっきつ])/.test(c)) return true; // 言葉のはじめに来ない字
+  if (/^[ぁ-ん][をにがはともへので]、?$/.test(c)) return p.length < 6; // 1 字だけの「言葉」
+  return p.length === 1 || (p.length < 4 && !/[をにがはとでもへのやて]$/.test(p));
 }
 
 const END = '、。！？」』）　 ',
