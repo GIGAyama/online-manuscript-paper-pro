@@ -5,8 +5,8 @@
     { "family": "Shippori Mincho", "weights": [400] }
   ],
   "grades": [1, 2],
-  "scan": ["src", "index.html", "offline.html", "tools/extra.css"],
-  "scanExt": [".jsx", ".html", ".css"],
+  "scan": ["src", "index.html", "offline.html", "tools/extra.css", "ai/rules.js", "ai/worker.js", "ai/asks.json"],
+  "scanExt": [".jsx", ".html", ".css", ".js", ".json"],
   "outDir": "fonts",
   "cssPath": "css/fonts.css",
   "hrefPrefix": "../fonts/",

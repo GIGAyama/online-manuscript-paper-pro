@@ -21,37 +21,19 @@ const DRAFT_STATUSES = ['draft', 'submitted', 'rework', 'completed', 'returned']
 const RETURNED_STATUSES = ['rework', 'completed', 'returned'];
 
 /* ------------------------------------------------------------------
-   先生用の秘密（APIキー・合言葉）の持ち方
+   先生用の合言葉の持ち方
 
-   ⚠️ もとは両方とも localStorage にそのままの文字で入れていた。
-      ・Gemini の APIキー … 端末に残り続ける。先生用モードは合言葉が未設定なら
-        素通りできるので、次に同じ端末を使う児童が開発者ツールから
-        localStorage.getItem('gemini_api_key') と打てば読めた。
-        キーは先生の Google アカウントの請求につながる。
-      ・先生の合言葉 … 平文なので、上と同じ手順で読めた。
-        合言葉を読めるということは、先生モードに入れるということ。
+   ⚠️ もとは localStorage にそのままの文字で入れていた。合言葉を読めるという
+      ことは先生モードに入れるということなので、いまは SHA-256 のハッシュだけを
+      置く。元の文字には戻せないので、読まれても入られない。
 
-   いまは、
-      ・APIキー  … sessionStorage に置く。タブを閉じれば消える。
-                   授業1コマのあいだ入れ直さずに使え、端末には残らない。
-      ・合言葉    … SHA-256 のハッシュだけを localStorage に置く。
-                   元の文字には戻せないので、読まれても入られない。
-   前の版で保存された平文は、起動時に片づける（migrateLegacySecrets）。
+   Gemini の APIキーは、もう使わない。AI添削はこの端末の中だけで動く
+   （下の「AI添削」のところ）。前の版が残したキーと平文の合言葉は、
+   起動時に片づける（migrateLegacySecrets）。
    ------------------------------------------------------------------ */
-const LEGACY_API_KEY = 'gemini_api_key';       // 前の版の置き場所（localStorage）
-const API_KEY_SESSION = 'gemini_api_key';      // いまの置き場所（sessionStorage）
+const LEGACY_API_KEY = 'gemini_api_key';       // 前の版の置き場所（localStorage と sessionStorage）
 const LEGACY_PASS_KEY = 'teacher_password';    // 前の版の平文
 const TEACHER_PASS_HASH_KEY = 'teacher_password_hash';
-
-const getApiKey = () => {
-    try { return sessionStorage.getItem(API_KEY_SESSION) || ''; } catch (e) { return ''; }
-};
-const setApiKeyForSession = (key) => {
-    try {
-        if (key) sessionStorage.setItem(API_KEY_SESSION, key);
-        else sessionStorage.removeItem(API_KEY_SESSION);
-    } catch (e) { /* プライベートモードなどで使えないことがある */ }
-};
 
 // crypto.subtle はセキュアコンテキスト（https / localhost）でしか使えない。
 // 使えない環境では合言葉を安全にしまえないので、黙って平文に戻さず、はっきり断る。
@@ -69,14 +51,8 @@ const hasTeacherPassword = () => !!localStorage.getItem(TEACHER_PASS_HASH_KEY);
 
 /** 前の版が localStorage に残した平文を、起動時に片づける。 */
 const migrateLegacySecrets = async () => {
-    // APIキー：このセッションのあいだは使えるように移してから、端末からは消す。
-    try {
-        const legacyKey = localStorage.getItem(LEGACY_API_KEY);
-        if (legacyKey) {
-            if (!getApiKey()) setApiKeyForSession(legacyKey);
-            localStorage.removeItem(LEGACY_API_KEY);
-        }
-    } catch (e) { /* localStorage が使えない環境 */ }
+    // APIキー：もう使わないので、残っていたら消す。
+    try { localStorage.removeItem(LEGACY_API_KEY); sessionStorage.removeItem(LEGACY_API_KEY); } catch (e) { /* 保存領域が使えない環境 */ }
 
     // 合言葉：ハッシュに移してから平文を消す。先生は今までの合言葉のまま入れる。
     try {
@@ -369,62 +345,62 @@ const UpdateBanner = () => {
     );
 };
 
-const analyzeEssayWithGemini = async (title, grade, content) => {
-    const apiKey = getApiKey();
-    if (!apiKey) throw new Error('先生用設定からGemini APIキーを登録してください。（タブを閉じると消えます）');
+/* ------------------------------------------------------------------
+   AI添削：この端末の中だけで動く AI（ai/worker.js）とのやりとり
 
-    // ⚠️ APIキーを ?key=... でURLに載せない。
-    //    URLはブラウザの履歴・Service Worker のログ・途中の機器の記録に残る。
-    //    キーはヘッダ（x-goog-api-key）で渡す。
-    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
-    const systemPrompt = `あなたは日本の公立小学校で長年作文指導を行ってきたプロのベテラン教師です。
-以下の基準に従って、小学生の作文に対する添削とアドバイスを行ってください。
+   以前は児童の作文を Gemini API へ送っていた。キーの登録・回数の上限・
+   外部送信の手続きが要るうえ、作文が学校の外へ出ていた。
+   いまは Gemma をもとにした小さな AI をこのアプリと一緒に配り、
+   先生の端末の中で動かす。通信は、はじめの 1 回に AI の部品を
+   同じ場所（./ai/model/）から取りこむときだけ。作文は外へ出ない。
 
-【添削の基本方針】
-1. 表記の修正（必須）: 誤字脱字、送り仮名の誤り、句読点の抜け漏れや誤用など、原稿用紙の基本的なルールや日本語の表記として絶対に守るべきルールは完璧に指摘してください。
-2. 内容へのアドバイス: 内容が乏しい場合や、さらに膨らませる余地がある場合は、児童が「もっと書きたい！」と思えるような、思考を促す短くてわかりやすい質問やアドバイスを提供してください。（例: 「この時、どんな気持ちだったのかな？」「一番楽しかったのはどの部分？」）
-3. 児童への配慮: 相手は小学生です。発達段階に合わせて、必要以上に厳しすぎる指摘や難しすぎる言葉は避け、温かく励ますようなトーンを心がけてください。
-
-出力は以下のJSON配列のみとしてください。Markdownのコードブロック（\`\`\`json など）は絶対に含めないでください。
-[
-  {
-"quote": "指摘対象の文字列（本文からそのまま抜き出すこと。全体に対するアドバイスの場合は本文の一部を指定してください）",
-"comment": "先生からのアドバイスや修正の提案"
-  }
-]`;
-
-    const userMessage = `【学年】${grade}\n【題名】${title}\n【本文】\n${content}`;
-    const payload = {
-        contents: [{ parts: [{ text: userMessage }] }],
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        generationConfig: { responseMimeType: "application/json" }
+   5 分使わなければ Worker を止めて、メモリを返す。
+   ------------------------------------------------------------------ */
+const AI = (() => {
+    let worker = null, seq = 0, sleepTimer = 0;
+    const jobs = new Map();
+    const close = () => { if (worker) worker.terminate(); worker = null; };
+    const rest = () => { clearTimeout(sleepTimer); sleepTimer = setTimeout(() => { if (jobs.size === 0) close(); }, 5 * 60 * 1000); };
+    const open = () => {
+        if (worker) return worker;
+        worker = new Worker('./ai/worker.js', { type: 'module' });
+        worker.onmessage = ({ data }) => {
+            const j = jobs.get(data.id);
+            if (!j) return;
+            if (data.type === 'step') { if (j.onStep) j.onStep(data.value, data.text); return; }
+            jobs.delete(data.id); rest();
+            if (data.type === 'done') j.resolve(data.result); else j.reject(new Error(data.message));
+        };
+        worker.onerror = () => {
+            const waiting = Array.from(jobs.values());
+            jobs.clear(); close();
+            waiting.forEach(j => j.reject(new Error('AI を動かせませんでした。ページを開き直して、もう一度ためしてください。')));
+        };
+        return worker;
     };
-
-    const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-        },
-        body: JSON.stringify(payload)
-    });
-    
-    const json = await response.json().catch(() => null);
-    if (json && json.error) throw new Error(json.error.message || 'APIエラーが発生しました。');
-    if (!response.ok) throw new Error('APIとの通信に失敗しました。キーが正しいか確認してください。');
-    if (!json || !Array.isArray(json.candidates) || json.candidates.length === 0) return [];
-
-    const text = json.candidates[0]?.content?.parts?.[0]?.text;
-    if (typeof text !== 'string') return [];
-
-    // responseMimeType を指定していてもコードブロックで返ることがあるため取り除く
-    const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, '').trim();
-    const parsed = safeParse(cleaned, null);
-    const items = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : null);
-    if (!items) throw new Error('AIの応答を読み取れませんでした。もう一度お試しください。');
-
-    return items.filter(it => it && typeof it.quote === 'string' && it.quote && typeof it.comment === 'string' && it.comment);
+    const call = (type, job = null, onStep = null) => {
+        const id = ++seq;
+        clearTimeout(sleepTimer);
+        const promise = new Promise((resolve, reject) => {
+            jobs.set(id, { resolve, reject, onStep });
+            try { open().postMessage({ id, type, job }); } catch (e) { jobs.delete(id); reject(new Error('このブラウザでは AI を動かせません。')); }
+        });
+        return { promise, stop: () => { if (worker) worker.postMessage({ id: 0, type: 'stop', job: id }); } };
+    };
+    return {
+        status: () => call('status').promise,
+        prepare: (onStep) => call('prepare', null, onStep),
+        remove: () => call('remove').promise,
+        review: (job, onStep) => call('review', job, onStep),
+    };
+})();
+const AI_STOPPED = 'やめました';   // ai/worker.js・ai/review.js が「やめる」に応えたときの言葉
+/** 取りこみや読みこみのあいだ、画面が消えて止まらないようにする → やめるときに呼ぶ関数 */
+const keepAwake = () => {
+    const lock = navigator.wakeLock ? navigator.wakeLock.request('screen').catch(() => null) : Promise.resolve(null);
+    return () => { lock.then(l => l && l.release()).catch(() => {}); };
 };
+const formatMB = (bytes) => `約${Math.max(1, Math.round((bytes || 0) / 1048576))}MB`;
 
 const parseCorrectionData = (raw, fallbackText) => {
     let parsed = raw;
@@ -597,6 +573,9 @@ const GenkoCell = memo(({ charObj, isLastLineChar, hangingChars, cellSize, showC
     return prev.charObj.c === next.charObj.c && prev.charObj.idx === next.charObj.idx && prev.showCorrection === next.showCorrection && prev.isResolved === next.isResolved && prev.hangingChars === next.hangingChars && prev.cellSize === next.cellSize;
 });
 
+/* 升目 idx に出す赤ペン。重なるところは、いちばんせまいものを出す（文ぜんたいへのコメントの中の、1 字の直しもかくれない）。すんだものは、児童には出さない */
+const correctionAt = (list, idx, isTeacher) => list.reduce((m, c) => idx >= c.start && idx < c.end && (isTeacher || c.status !== 'resolved') && (!m || c.end - c.start < m.end - m.start) ? c : m, null);
+
 const GenkoLineComponent = memo(({ line, charsPerLine, cellSize, isFirst, isLast, safeCorrections, isTeacher, onClickCorrection }) => {
     return (
         <div className={`flex flex-col flex-shrink-0 border-l border-genkoLine ${isFirst ? 'border-r border-genkoStrong' : ''} ${isLast ? 'border-l-genkoStrong' : ''}`}>
@@ -605,7 +584,7 @@ const GenkoLineComponent = memo(({ line, charsPerLine, cellSize, isFirst, isLast
                 const idx = charObj.idx;
                 let correction = null;
                 if (idx !== null && safeCorrections.length > 0) {
-                    correction = safeCorrections.find(c => idx >= c.start && idx < c.end);
+                    correction = correctionAt(safeCorrections, idx, isTeacher);
                 }
                 const isResolved = correction?.status === 'resolved';
                 const showCorrection = !!(correction && (isTeacher || !isResolved));
@@ -643,6 +622,7 @@ const GenkoPaper = ({ draft, settings, corrections, isTeacher, onCorrectionAdded
     const renderLen = pageCount * linesPerPage;
 
     const dragRef = useRef({ isDragging: false, startIdx: null, currentIdx: null });
+    const tapRef = useRef(null);
     const paperRef = useRef(null);
 
     const updateHighlightDOM = (start, end) => {
@@ -704,6 +684,7 @@ const GenkoPaper = ({ draft, settings, corrections, isTeacher, onCorrectionAdded
         dragRef.current.isDragging = false;
         const start = dragRef.current.startIdx;
         const end = dragRef.current.currentIdx;
+        tapRef.current = start === end ? start : null;
         if (start !== null && end !== null && onCorrectionAdded) {
             onCorrectionAdded(Math.min(start, end), Math.max(start, end));
         }
@@ -718,9 +699,16 @@ const GenkoPaper = ({ draft, settings, corrections, isTeacher, onCorrectionAdded
         clearHighlightDOM();
     }, []);
 
+    // マウスでは、用紙がポインタをつかまえているので、升目の onClick は呼ばれず、用紙に届く。赤ペンのある升なら、ここでコメントを開く
+    const handleClick = () => {
+        const cor = tapRef.current !== null && correctionAt(safeCorrections, tapRef.current, isTeacher);
+        tapRef.current = null;
+        if (cor && onClickCorrection) onClickCorrection(cor);
+    };
+
     // pan-x: 横スワイプはページ送りスクロール、縦ドラッグは添削の範囲選択として扱う
     return (
-        <div ref={paperRef} className="flex flex-row-reverse p-10 gap-8 font-genko w-max text-slate-800 select-none bg-[#fffaf0]" style={{ touchAction: isTeacher ? 'pan-x' : 'auto' }} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerCancel}>
+        <div ref={paperRef} className="flex flex-row-reverse p-10 gap-8 font-genko w-max text-slate-800 select-none bg-[#fffaf0]" style={{ touchAction: isTeacher ? 'pan-x' : 'auto' }} onClick={handleClick} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerCancel}>
             <div className="flex flex-row-reverse border-y border-genkoStrong bg-paper shadow-sm">
                 {Array.from({ length: renderLen }).map((_, i) => (
                     <GenkoLineComponent key={i} line={lines[i] || []} charsPerLine={charsPerLine} cellSize={cellSize} isFirst={i === 0} isLast={i === renderLen - 1} safeCorrections={safeCorrections} isTeacher={isTeacher} onClickCorrection={onClickCorrection} />
@@ -851,7 +839,8 @@ const ScalableWrapper = ({ children, externalScrollRatio }) => {
   );
 };
 
-const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-2xl' }) => {
+/* keepOpen … 窓の外をさわっても閉じない（読んでいる途中や、たしかめている途中のものが、さわっただけで消えないように） */
+const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-2xl', keepOpen = false }) => {
   useEffect(() => {
     const handleEsc = (e) => { if (e.key === 'Escape') onClose(); };
     if (isOpen) window.addEventListener('keydown', handleEsc);
@@ -859,16 +848,126 @@ const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-2xl' }) => 
   }, [isOpen, onClose]);
   if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-2 sm:p-4 no-print transition-opacity" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-2 sm:p-4 no-print transition-opacity" onMouseDown={keepOpen ? undefined : onClose}>
       <div className={`bg-white rounded-2xl shadow-2xl w-full ${maxWidth} flex flex-col max-h-[95vh] overflow-hidden transform transition-all animate-modal ring-1 ring-slate-900/5`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex justify-between items-center p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 shrink-0">
           <h3 className="font-bold text-lg text-slate-800 pt-3 leading-loose">{title}</h3>
-          <button onClick={onClose} aria-label="閉じる" className="p-1.5 hover:bg-slate-200 rounded-full text-slate-500 transition-all active:scale-90"><i className="bi bi-x-lg text-[20px]"></i></button>
+          <button onClick={onClose} aria-label="閉じる" className="min-w-[44px] min-h-[44px] -my-1 -mr-2 hover:bg-slate-200 rounded-full text-slate-500 transition-all active:scale-90"><i className="bi bi-x-lg text-[20px]"></i></button>
         </div>
         <div className="flex-1 overflow-auto p-4 sm:p-5">{children}</div>
       </div>
     </div>
   );
+};
+
+/* 入力欄の高さを、中の文の行数に合わせる（狭い画面で、コメントの終わりが隠れないように） */
+const fitHeight = (el) => { if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px`; } };
+
+const AiProgress = ({ value, text }) => (
+    <div role="status" aria-live="polite">
+        <div className="h-3 rounded-full bg-slate-200 overflow-hidden" aria-hidden="true"><div className="h-full bg-amber-500 transition-all" style={{ width: `${Math.round(Math.min(1, value || 0) * 100)}%` }}></div></div>
+        <p className="mt-2 text-sm font-bold text-slate-700">{text}</p>
+    </div>
+);
+
+/* AI の部品を、この端末に取りこむ・消す。先生用設定と、はじめて AI添削を押したときの両方で使う */
+const AiPreparePanel = ({ onReady, showToast }) => {
+    const [st, setSt] = useState(null);
+    const [run, setRun] = useState(null);
+    const [error, setError] = useState('');
+    const job = useRef(null);
+    useEffect(() => {
+        let alive = true;
+        AI.status().then(r => { if (alive) setSt(r); }).catch(e => { if (alive) setError(e.message); });
+        // 閉じたら取りこみも止める。そろった分は端末に残るので、次は続きから始まる
+        return () => { alive = false; if (job.current) job.current.stop(); };
+    }, []);
+    const start = async () => {
+        setError(''); setRun({ value: (st?.have || 0) / (st?.total || 1), text: 'はじめています' });
+        // 空きが減ったときに、ブラウザが部品をかってに消さないようにお願いしておく（断られても、そのまま使える）
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+        const j = AI.prepare((value, text) => { if (job.current === j) setRun({ value, text }); });
+        job.current = j;
+        const sleepOk = keepAwake();
+        try { const r = await j.promise; job.current = null; setRun(null); setSt(r); if (onReady) onReady(); }
+        catch (e) { job.current = null; setRun(null); if (e.message !== AI_STOPPED) setError(e.message); AI.status().then(setSt).catch(() => {}); }
+        finally { sleepOk(); }
+    };
+    const remove = async () => { try { setSt(await AI.remove()); showToast('AI の部品を、この端末から消しました', 'success'); } catch (e) { setError(e.message); } };
+    return (
+        <div className="space-y-3">
+            <p className="text-sm text-slate-600 leading-relaxed">
+                AI は<b>この端末の中だけ</b>で動きます。作文は外へ送りません。APIキーも、回数の上限も、料金もありません。はじめに 1 回だけ、AI の部品{st && st.total ? `（${formatMB(st.total)}）` : ''}を取りこみます。そのあとは、ネットにつながなくても使えます。
+            </p>
+            {st && st.unsupported && <p className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm font-bold text-amber-900">このブラウザでは AI を動かせません。Chrome・Edge・Safari などを新しくするか、シークレットではない、ふつうのウィンドウで開き直してください。</p>}
+            {error && <p role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm font-bold text-rose-700">{error}</p>}
+            {run ? (
+                <>
+                    <AiProgress value={run.value} text={`取りこんでいます…　${run.text}`} />
+                    <button onClick={() => job.current && job.current.stop()} className="w-full min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95">やめる</button>
+                </>
+            ) : st && st.ready ? (
+                <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-sm font-bold text-emerald-700"><i className="bi bi-check-circle-fill mr-1"></i>準備ずみです</span>
+                    <button onClick={remove} className="min-h-[44px] px-3 text-sm font-bold text-rose-600 hover:text-rose-700 underline">この端末から消す</button>
+                </div>
+            ) : (
+                <button onClick={start} disabled={!st || st.unsupported} className="w-full min-h-[44px] py-2 bg-amber-700 text-white font-bold rounded-xl hover:bg-amber-800 transition-all active:scale-95 shadow-sm disabled:bg-slate-300 disabled:cursor-not-allowed">{st && st.have ? '続きから準備する' : 'AI を準備する'}</button>
+            )}
+            <p className="text-xs text-slate-500 leading-relaxed">
+                Google の Gemma と、SB Intuitions の日本語モデルをもとに、作文添削だけに絞って作り直した小さな AI です。
+                <a href="./ai/NOTICE.txt" target="_blank" rel="noopener" className="underline text-blue-700">もとにしたものと利用条件</a>
+            </p>
+        </div>
+    );
+};
+
+const AI_KINDS = { fix: ['なおす', 'bg-rose-100 text-rose-700'], look: ['読み直す', 'bg-violet-100 text-violet-800'], form: ['きまり', 'bg-amber-100 text-amber-800'], ask: ['問いかけ', 'bg-blue-100 text-blue-700'] };
+
+/* AI の提案を先生がたしかめて、つけるものだけを選ぶ。「つける」を押すまで児童には届かない */
+const AiReviewModal = ({ entry, position, total, onApply, onSkip, onClose }) => {
+    const [rows, setRows] = useState(entry.items);
+    // 「つける」を 2 回押してしまっても、つぎの児童の分まで送らないように、出てすぐは押せない
+    const [open, setOpen] = useState(false);
+    useEffect(() => { const t = setTimeout(() => setOpen(true), 700); return () => clearTimeout(t); }, []);
+    const text = entry.draft.content || '';
+    const chosen = rows.filter(r => r.on && r.comment.trim());
+    const change = (i, v) => setRows(rs => rs.map((r, k) => k === i ? { ...r, ...v } : r));
+    return (
+        <Modal isOpen={true} onClose={onClose} keepOpen title={<><i className="bi bi-magic text-amber-600 mr-2"></i>AIの提案をたしかめる{total > 1 && <span className="ml-2 text-sm text-slate-500">{position} / {total}</span>}</>}>
+            <div className="space-y-3">
+                <p className="font-bold text-slate-800">{entry.draft.name}　「{entry.draft.title}」</p>
+                <p className="text-sm text-slate-600 leading-relaxed">AI はまちがえることがあります。つけるものだけに印を入れてください（AI に自信のないものは、はじめは印が入っていません）。コメントは、ここで書き直せます。<b>下の「つける」を押すまで、児童には届きません。</b></p>
+                <ul className="space-y-2">
+                    {rows.map((r, i) => {
+                        const [label, color] = AI_KINDS[r.kind] || AI_KINDS.fix;
+                        return (
+                            <li key={i} className={`flex gap-1 sm:gap-2 p-2 rounded-xl border ${r.on ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200 bg-slate-50'}`}>
+                                <label className="shrink-0 w-11 h-11 flex items-center justify-center cursor-pointer">
+                                    <input type="checkbox" checked={r.on} onChange={e => change(i, { on: e.target.checked })} aria-label={`「${text.slice(r.start, r.end)}」への提案をつける`} className="w-6 h-6 accent-amber-600 cursor-pointer" />
+                                </label>
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-sm text-slate-600 leading-relaxed mb-1">
+                                        <span className={`inline-block mr-2 px-2 py-0.5 rounded-full text-xs font-bold ${color}`}>{label}</span>
+                                        {r.start > 12 ? '…' : ''}{text.slice(Math.max(0, r.start - 12), r.start).replace(/\n/g, ' ')}<mark className="bg-rose-100 text-rose-800 font-bold rounded px-0.5">{text.slice(r.start, r.end)}</mark>{text.slice(r.end, r.end + 12).replace(/\n/g, ' ')}{r.end + 12 < text.length ? '…' : ''}
+                                    </p>
+                                    <textarea ref={fitHeight} value={r.comment} onChange={e => change(i, { comment: e.target.value })} rows={2} aria-label="児童に見せるコメント" className="w-full p-2 bg-white border border-slate-300 rounded-lg text-slate-800 leading-relaxed outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 resize-y"></textarea>
+                                    {/* 問いかけは、同じ場面のほかの候補に取りかえられる。書き直した言葉も、ひと回りすると戻ってくる */}
+                                    {r.others && r.others.length > 0 && (
+                                        <button onClick={() => change(i, { comment: r.others[0], others: [...r.others.slice(1), r.comment].filter(Boolean) })} className="min-h-[44px] px-2 text-sm font-bold text-blue-700 hover:text-blue-800 underline"><i className="bi bi-arrow-repeat mr-1"></i>べつの問いかけにする</button>
+                                    )}
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+                <div className="sticky -bottom-4 sm:-bottom-5 -mx-4 sm:-mx-5 px-4 sm:px-5 py-3 bg-white border-t border-slate-200 flex gap-3">
+                    <button onClick={onSkip} disabled={!open} className="flex-1 min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95">{position < total ? 'つけずに次へ' : 'つけない'}</button>
+                    <button onClick={() => onApply(chosen)} disabled={!open || chosen.length === 0} className="flex-1 min-h-[44px] bg-rose-600 text-white font-bold rounded-xl hover:bg-rose-700 transition-all active:scale-95 shadow-sm disabled:bg-slate-300 disabled:cursor-not-allowed">{chosen.length}件をつける{position < total ? '（次へ）' : ''}</button>
+                </div>
+            </div>
+        </Modal>
+    );
 };
 
 const ConnectModal = ({ isOpen, onClose, onConnect }) => {
@@ -1424,6 +1523,12 @@ const TeacherView = ({ db, setDb, settings, updateStatus, updateDraftInDB, selec
     const [correctionModal, setCorrectionModal] = useState({ isOpen: false, text: '', start: null, end: null });
     const [deleteConfirmInfo, setDeleteConfirmInfo] = useState(null);
     const [isShortcutModalOpen, setIsShortcutModalOpen] = useState(false);
+    const [aiRun, setAiRun] = useState(null);                       // 読んでいるときの進みぐあい
+    const [aiPrepareFor, setAiPrepareFor] = useState(null);         // 準備がすんだら読む作品
+    const [aiQueue, setAiQueue] = useState({ list: [], at: 0 });    // たしかめを待っている提案
+    const aiStop = useRef(null);
+    const aiBusy = useRef(false);                                   // 二度押しで、同じ作品を 2 回読まないように
+    useEffect(() => () => { if (aiStop.current) aiStop.current(); }, []);
 
     useEffect(() => {
         const handleKeyDown = (e) => {
@@ -1433,7 +1538,7 @@ const TeacherView = ({ db, setDb, settings, updateStatus, updateDraftInDB, selec
             }
 
             // ダイアログを開いている間は、背後の作品が操作されないようにする
-            const dialogOpen = correctionModal.isOpen || !!deleteConfirmInfo || !!document.querySelector('.swal2-container');
+            const dialogOpen = correctionModal.isOpen || !!deleteConfirmInfo || !!aiRun || !!aiPrepareFor || aiQueue.list.length > 0 || !!document.querySelector('.swal2-container');
             if (dialogOpen) return;
 
             if (e.key === '?') { setIsShortcutModalOpen(prev => !prev); return; }
@@ -1459,7 +1564,7 @@ const TeacherView = ({ db, setDb, settings, updateStatus, updateDraftInDB, selec
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [selectedDraft, filteredDrafts, checkedIds, previewMode, correctionModal.isOpen, deleteConfirmInfo, isShortcutModalOpen]);
+    }, [selectedDraft, filteredDrafts, checkedIds, previewMode, correctionModal.isOpen, deleteConfirmInfo, isShortcutModalOpen, aiRun, aiPrepareFor, aiQueue]);
 
     const toggleCheck = (e, id) => {
         e.stopPropagation();
@@ -1520,81 +1625,100 @@ const TeacherView = ({ db, setDb, settings, updateStatus, updateDraftInDB, selec
         if (updatedDraft.peerId) sendToClient(updatedDraft.peerId, { type: 'return', data: updatedDraft });
     };
 
-    const handleAiCorrection = async () => {
-        if (!selectedDraft) return;
-        showLoading('AIが添削中...');
+    /* AI添削の流れ： 準備がまだなら準備 → 1 作品ずつ読む → 先生がたしかめて選ぶ → 児童へ届く */
+    const runAi = async (targets) => {
+        if (aiBusy.current || targets.length === 0) return;
+        aiBusy.current = true;
+        const results = [], failed = [];
+        let stopped = false, message = '', sleepOk = () => {}, inRow = 0;
         try {
-            const resultItems = await analyzeEssayWithGemini(selectedDraft.title, selectedDraft.class, selectedDraft.content);
-            if (!resultItems || resultItems.length === 0) { showToast('修正提案はありませんでした', 'success'); return; }
-            
-            const currentContent = selectedDraft.content || '';
-            let parsedCorrections = parseCorrectionData(selectedDraft.correction, currentContent);
-            let currentItems = getAdjustedCorrections(parsedCorrections.baseText, currentContent, parsedCorrections.items);
-            let addedCount = 0;
-            
-            (Array.isArray(resultItems) ? resultItems : []).forEach(aiItem => {
-                const idx = currentContent.indexOf(aiItem.quote);
-                if (idx !== -1) { currentItems.push({ id: uuid(), start: idx, end: idx + aiItem.quote.length, comment: '【AI】' + aiItem.comment, originalText: aiItem.quote, status: 'active' }); addedCount++; }
-            });
-            
-            const updatedDraft = { ...selectedDraft, correction: JSON.stringify({ baseText: currentContent, items: currentItems }), updatedAt: new Date().toLocaleString('ja-JP'), updatedTimestamp: Date.now() };
-            
-            updateDraftInDB(updatedDraft);
-            showToast(`${addedCount}件のAI提案を追加しました`, 'success');
-            if (updatedDraft.peerId) sendToClient(updatedDraft.peerId, { type: 'return', data: updatedDraft });
-        } catch(e) { showToast(e.message, 'error'); } finally { hideLoading(); }
+            const st = await AI.status();
+            if (!st.ready) { setAiPrepareFor(targets); return; }
+            sleepOk = keepAwake();
+            const began = performance.now();
+            for (let i = 0; i < targets.length && !stopped; i++) {
+                const d = targets[i];
+                // 2 人目からは、ここまでの速さから残り時間を出す
+                const left = i ? `（のこり 約${Math.ceil((performance.now() - began) / i * (targets.length - i) / 60000)}分）` : '';
+                const label = targets.length > 1 ? `${i + 1} / ${targets.length}${left}　${d.name || ''}` : (d.title || '');
+                setAiRun({ value: 0, text: 'AI を起こしています', label });
+                // 名前は渡さない。学年を読むための学級と、題名・本文だけ
+                const job = AI.review({ title: d.title || '', klass: d.class || '', content: d.content || '' }, (value, text) => setAiRun({ value, text, label }));
+                aiStop.current = () => { stopped = true; job.stop(); };
+                let items;
+                try { items = await job.promise; inRow = 0; } catch (e) {
+                    // 1 人分が読めなくても、残りの人はつづける。2 人つづけてだめなら端末のほうの問題なので、そこでやめる
+                    if (!stopped) { failed.push(d.name || d.title || '名前なし'); message = e.message; }
+                    if (stopped || ++inRow > 1) break;
+                    continue;
+                }
+                const pc = parseCorrectionData(d.correction, d.content);
+                const already = getAdjustedCorrections(pc.baseText, d.content || '', pc.items);
+                const fresh = items.filter(x => !already.some(c => c.start < x.end && x.start < c.end && (c.comment || '').replace('【AI】', '') === x.comment));
+                results.push({ draft: d, items: fresh });
+            }
+        } catch (e) { if (!stopped) message = e.message; }
+        finally { aiStop.current = null; aiBusy.current = false; sleepOk(); setAiRun(null); }
+        const found = results.filter(r => r.items.length > 0);
+        if (failed.length && targets.length > 1) Swal.fire({
+            title: '読めなかった作品があります', icon: 'warning', confirmButtonColor: '#b45309',
+            text: `${failed.slice(0, 5).join('、')}${failed.length > 5 ? ` ほか${failed.length - 5}人` : ''}：${message}${inRow > 1 ? '　ここで止めたので、このあとの作品は読んでいません。' : ''}`
+        });
+        else if (message) showToast(message, 'error');
+        else if (stopped) showMiniToast('AI添削をやめました', 'info');
+        else if (found.length === 0) showToast('AI の提案はありませんでした', 'success');
+        setAiQueue({ list: found, at: 0 });
     };
+
+    const closeAi = async () => {
+        const left = aiQueue.list.length - aiQueue.at;
+        if (left > 1) {
+            const answer = await Swal.fire({
+                title: 'たしかめを終わりますか？',
+                text: `まだ見ていない提案が ${left} 人分あります。閉じると消えます。もう一度 AI に読ませれば、また出せます。`,
+                icon: 'question', showCancelButton: true, confirmButtonColor: '#b45309', cancelButtonColor: '#64748b', confirmButtonText: '終わる', cancelButtonText: 'つづける'
+            });
+            if (!answer.isConfirmed) return;
+        }
+        setAiQueue({ list: [], at: 0 });
+    };
+    const nextAi = () => setAiQueue(q => q.at + 1 < q.list.length ? { ...q, at: q.at + 1 } : { list: [], at: 0 });
+
+    const applyAiItems = (entry, chosen) => {
+        // たしかめている間に児童が書き直して出し直すことがあるので、いまの本文に合わせてからつける
+        const d = db.find(x => x.id === entry.draft.id);
+        if (!d) { showToast('この作品は見つかりませんでした', 'error'); nextAi(); return; }
+        const before = entry.draft.content || '', currentContent = d.content || '';
+        const pc = parseCorrectionData(d.correction, currentContent);
+        const currentItems = getAdjustedCorrections(pc.baseText, currentContent, pc.items);
+        const moved = getAdjustedCorrections(before, currentContent, chosen.map(x => ({ id: uuid(), start: x.start, end: x.end, comment: '【AI】' + x.comment.trim(), originalText: before.slice(x.start, x.end), status: 'active' })));
+        // 書き直して、もう言葉が変わっているところには、つけない
+        const added = moved.filter(c => c.end > c.start && currentContent.slice(c.start, c.end) === c.originalText);
+        const note = moved.length > added.length ? `児童が書き直したところの${moved.length - added.length}件は、つけませんでした` : '';
+        if (added.length === 0) { showToast(note, 'info'); nextAi(); return; }
+        const updatedDraft = { ...d, correction: JSON.stringify({ baseText: currentContent, items: [...currentItems, ...added] }), updatedAt: new Date().toLocaleString('ja-JP'), updatedTimestamp: Date.now() };
+        updateDraftInDB(updatedDraft);
+        if (updatedDraft.peerId) sendToClient(updatedDraft.peerId, { type: 'return', data: updatedDraft });
+        showToast(`${added.length}件のAI提案をつけました${note ? `（${note}）` : ''}`, 'success');
+        nextAi();
+    };
+
+    const handleAiCorrection = () => { if (selectedDraft) runAi([selectedDraft]); };
 
     const handleBulkAiCorrection = async () => {
         if (checkedIds.size === 0) return showToast('一括添削する作品にチェックを入れてください', 'error');
-        
+        const targets = drafts.filter(d => checkedIds.has(d.id));
         const confirmResult = await Swal.fire({
             title: '一括AI添削の実行',
-            text: `選択した ${checkedIds.size} 件の作品にAI添削を実行しますか？`,
-            icon: 'warning',
+            text: `選択した ${targets.length} 件の作品を、AI が順番に読みます。読み終わったら、提案を1件ずつたしかめて、つけるものを選べます。`,
+            icon: 'question',
             showCancelButton: true,
-            confirmButtonColor: '#f59e0b',
-            cancelButtonColor: '#94a3b8',
+            confirmButtonColor: '#b45309',
+            cancelButtonColor: '#64748b',
             confirmButtonText: '実行する',
             cancelButtonText: 'キャンセル'
         });
-        if (!confirmResult.isConfirmed) return;
-
-        showLoading(`一括AI添削中... (0/${checkedIds.size})`);
-        let successCount = 0; let failCount = 0; let lastError = '';
-        const total = checkedIds.size; let i = 0;
-        for (let id of checkedIds) {
-            i++; const d = drafts.find(x => x.id === id);
-            if (d) {
-                showLoading(`一括AI添削中... (${i}/${total})\n${d.name}`);
-                try {
-                    const resultItems = await analyzeEssayWithGemini(d.title, d.class, d.content);
-                    if (resultItems && resultItems.length > 0) {
-                        const currentContent = d.content || '';
-                        let parsedCorrections = parseCorrectionData(d.correction, currentContent);
-                        let currentItems = getAdjustedCorrections(parsedCorrections.baseText, currentContent, parsedCorrections.items);
-                        (Array.isArray(resultItems) ? resultItems : []).forEach(aiItem => {
-                            const idx = currentContent.indexOf(aiItem.quote);
-                            if (idx !== -1) { currentItems.push({ id: uuid(), start: idx, end: idx + aiItem.quote.length, comment: '【AI】' + aiItem.comment, originalText: aiItem.quote, status: 'active' }); }
-                        });
-                        const updatedDraft = { ...d, correction: JSON.stringify({ baseText: currentContent, items: currentItems }), updatedAt: new Date().toLocaleString('ja-JP'), updatedTimestamp: Date.now() };
-                        
-                        updateDraftInDB(updatedDraft);
-                        if (updatedDraft.peerId) sendToClient(updatedDraft.peerId, { type: 'return', data: updatedDraft });
-                    }
-                    successCount++;
-                } catch(e){
-                    // 以前は失敗しても成功件数に数えていたため、実際には添削されていないのに
-                    // 「完了しました」と表示されていた。
-                    failCount++; lastError = e.message || '';
-                    // APIキー未設定などは全件で同じ失敗を繰り返すので中断する
-                    if (/APIキー/.test(lastError)) break;
-                }
-            }
-        }
-        hideLoading();
-        if (failCount > 0) showToast(`${successCount}件成功 / ${failCount}件失敗${lastError ? '（' + lastError + '）' : ''}`, 'error');
-        else showToast(`${successCount} 件のAI添削が完了しました`, 'success');
+        if (confirmResult.isConfirmed) runAi(targets);
     };
 
     const handleBulkComplete = async () => {
@@ -1835,6 +1959,22 @@ const TeacherView = ({ db, setDb, settings, updateStatus, updateDraftInDB, selec
                 </div>
             </Modal>
 
+            <Modal keepOpen isOpen={!!aiPrepareFor} onClose={() => setAiPrepareFor(null)} title={<><i className="bi bi-magic text-amber-600 mr-2"></i>AI添削の準備（はじめの1回だけ）</>} maxWidth="max-w-md">
+                <AiPreparePanel showToast={showToast} onReady={() => { const targets = aiPrepareFor; setAiPrepareFor(null); showMiniToast('AI の準備ができました', 'success'); runAi(targets || []); }} />
+            </Modal>
+
+            <Modal keepOpen isOpen={!!aiRun} onClose={() => { if (aiStop.current) aiStop.current(); }} title={<><i className="bi bi-magic text-amber-600 mr-2"></i>AI が読んでいます</>} maxWidth="max-w-md">
+                {aiRun && (
+                    <div className="space-y-4">
+                        <p className="font-bold text-slate-800 truncate">{aiRun.label}</p>
+                        <AiProgress value={aiRun.value} text={aiRun.text} />
+                        <button onClick={() => { if (aiStop.current) aiStop.current(); }} className="w-full min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95">やめる</button>
+                    </div>
+                )}
+            </Modal>
+
+            {aiQueue.list[aiQueue.at] && <AiReviewModal key={aiQueue.list[aiQueue.at].draft.id} entry={aiQueue.list[aiQueue.at]} position={aiQueue.at + 1} total={aiQueue.list.length} onApply={(chosen) => applyAiItems(aiQueue.list[aiQueue.at], chosen)} onSkip={nextAi} onClose={closeAi} />}
+
             <Modal isOpen={isShortcutModalOpen} onClose={() => setIsShortcutModalOpen(false)} title={<><i className="bi bi-keyboard mr-2"></i>ショートカット一覧</>} maxWidth="max-w-xl">
                 <div className="space-y-2">
                     <div className="flex justify-between items-center p-3 border-b border-slate-100"><span className="text-slate-600 font-bold">児童の切り替え</span><span className="bg-slate-100 px-2 py-1 rounded text-slate-600 font-mono text-sm border border-slate-200 shadow-sm">↑ / ↓</span></div>
@@ -1854,7 +1994,6 @@ const TeacherView = ({ db, setDb, settings, updateStatus, updateDraftInDB, selec
 };
 
 const TeacherSettingsModal = ({ isOpen, onClose, db, setDb, showLoading, hideLoading, showToast }) => {
-    const [apiKey, setApiKey] = useState(getApiKey());
     // 合言葉はハッシュしか持っていないので、元の文字は入れられない。
     // 「変えるときだけ入力する」欄にする。
     const [newPassword, setNewPassword] = useState('');
@@ -1863,7 +2002,6 @@ const TeacherSettingsModal = ({ isOpen, onClose, db, setDb, showLoading, hideLoa
     // 開き直すたびに、いまの状態を読み直す
     useEffect(() => {
         if (!isOpen) return;
-        setApiKey(getApiKey());
         setNewPassword('');
         setPasswordSet(hasTeacherPassword());
     }, [isOpen]);
@@ -1871,9 +2009,6 @@ const TeacherSettingsModal = ({ isOpen, onClose, db, setDb, showLoading, hideLoa
     const handleSave = async () => {
         showLoading('システム設定を保存中...');
         try {
-            // APIキーはこのタブのあいだだけ覚える（端末には残さない）
-            setApiKeyForSession(apiKey.trim());
-
             if (newPassword) {
                 localStorage.setItem(TEACHER_PASS_HASH_KEY, await sha256Hex(newPassword));
                 setPasswordSet(true);
@@ -1922,35 +2057,31 @@ const TeacherSettingsModal = ({ isOpen, onClose, db, setDb, showLoading, hideLoa
                 <div>
                     <h4 className="font-bold text-slate-700 mb-2">
                         ログインパスワードの設定
-                        <span className={`ml-2 text-xs px-2 py-0.5 rounded-full font-bold ${passwordSet ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                        <span className={`ml-2 text-xs px-2 py-0.5 rounded-full font-bold ${passwordSet ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
                             {passwordSet ? '設定ずみ' : 'まだ未設定'}
                         </span>
                     </h4>
-                    <input type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} autoComplete="new-password" placeholder={passwordSet ? '変えるときだけ入力してください' : '（設定しなくても入れます）'} className="w-full px-4 py-2 border border-slate-200 rounded-lg outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-100 transition-all" />
+                    <input type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} autoComplete="new-password" placeholder={passwordSet ? '変えるときだけ入力してください' : '（設定しなくても入れます）'} className="w-full min-h-[44px] px-4 py-2 placeholder:text-slate-500 border border-slate-200 rounded-lg outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-100 transition-all" />
                     <p className="text-xs text-slate-500 mt-1 leading-relaxed">
                         パスワードそのものは保存しません（元に戻せない形にして保存します）。
                         忘れたときは下の「パスワードをなくす」で設定し直してください。
                     </p>
                     {passwordSet && (
-                        <button onClick={handleClearPassword} className="mt-2 text-xs font-bold text-rose-600 hover:text-rose-700 underline">
+                        <button onClick={handleClearPassword} className="min-h-[44px] mt-1 text-xs font-bold text-rose-600 hover:text-rose-700 underline">
                             パスワードをなくす
                         </button>
                     )}
                 </div>
                 <div>
-                    <h4 className="font-bold text-slate-700 mb-2">Gemini APIキー (AI添削用)</h4>
-                    <input type="password" value={apiKey} onChange={e=>setApiKey(e.target.value)} autoComplete="off" placeholder="AI添削を使用する場合に入力" className="w-full px-4 py-2 border border-slate-200 rounded-lg outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-100 transition-all" />
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                        キーは<b>この タブを 閉じるまで</b>だけ覚えます。端末には残しません。
-                        共用の端末に置きっぱなしにしないためです。次に開いたときは入れ直してください。
-                    </p>
+                    <h4 className="font-bold text-slate-700 mb-2">AI添削の準備</h4>
+                    <AiPreparePanel showToast={showToast} />
                 </div>
                 <div className="pt-4 border-t border-slate-100">
                     <h4 className="font-bold text-slate-700 mb-2">データの管理</h4>
-                    <button onClick={handleClearData} disabled={db.length === 0} className="w-full py-2 border-2 border-rose-500 text-rose-600 font-bold rounded-lg hover:bg-rose-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">全データを消去する</button>
+                    <button onClick={handleClearData} disabled={db.length === 0} className="w-full min-h-[44px] py-2 border-2 border-rose-500 text-rose-600 font-bold rounded-lg hover:bg-rose-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">全データを消去する</button>
                 </div>
                 <div className="flex justify-end pt-2 border-t border-slate-100 mt-6">
-                    <button onClick={handleSave} className="px-6 py-2 rounded-xl bg-slate-800 text-white font-bold hover:bg-slate-700 transition-all active:scale-95 shadow-sm">保存して閉じる</button>
+                    <button onClick={handleSave} className="min-h-[44px] px-6 py-2 rounded-xl bg-slate-800 text-white font-bold hover:bg-slate-700 transition-all active:scale-95 shadow-sm">保存して閉じる</button>
                 </div>
             </div>
         </Modal>
@@ -2043,7 +2174,7 @@ function App() {
       return () => window.removeEventListener('beforeprint', handleBeforePrint);
   }, []);
 
-  // 前の版が localStorage に平文で残した APIキー・合言葉を、起動のときに片づける。
+  // 前の版が平文で残した APIキー・合言葉を、起動のときに片づける。
   // すでに使っている先生の端末に、そのままの文字が残り続けるのを止めるため。
   useEffect(() => { migrateLegacySecrets(); }, []);
 

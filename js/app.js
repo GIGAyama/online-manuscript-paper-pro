@@ -20,21 +20,8 @@ const DEFAULT_SETTINGS = {
 const DRAFT_STATUSES = ['draft', 'submitted', 'rework', 'completed', 'returned'];
 const RETURNED_STATUSES = ['rework', 'completed', 'returned'];
 const LEGACY_API_KEY = 'gemini_api_key';
-const API_KEY_SESSION = 'gemini_api_key';
 const LEGACY_PASS_KEY = 'teacher_password';
 const TEACHER_PASS_HASH_KEY = 'teacher_password_hash';
-const getApiKey = () => {
-  try {
-    return sessionStorage.getItem(API_KEY_SESSION) || '';
-  } catch (e) {
-    return '';
-  }
-};
-const setApiKeyForSession = key => {
-  try {
-    if (key) sessionStorage.setItem(API_KEY_SESSION, key);else sessionStorage.removeItem(API_KEY_SESSION);
-  } catch (e) {}
-};
 const sha256Hex = async text => {
   const c = window.crypto;
   if (!c || !c.subtle) {
@@ -46,11 +33,8 @@ const sha256Hex = async text => {
 const hasTeacherPassword = () => !!localStorage.getItem(TEACHER_PASS_HASH_KEY);
 const migrateLegacySecrets = async () => {
   try {
-    const legacyKey = localStorage.getItem(LEGACY_API_KEY);
-    if (legacyKey) {
-      if (!getApiKey()) setApiKeyForSession(legacyKey);
-      localStorage.removeItem(LEGACY_API_KEY);
-    }
+    localStorage.removeItem(LEGACY_API_KEY);
+    sessionStorage.removeItem(LEGACY_API_KEY);
   } catch (e) {}
   try {
     const legacyPass = localStorage.getItem(LEGACY_PASS_KEY);
@@ -305,61 +289,93 @@ const UpdateBanner = () => {
     className: "bi bi-x-lg"
   })));
 };
-const analyzeEssayWithGemini = async (title, grade, content) => {
-  const apiKey = getApiKey();
-  if (!apiKey) throw new Error('先生用設定からGemini APIキーを登録してください。（タブを閉じると消えます）');
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
-  const systemPrompt = `あなたは日本の公立小学校で長年作文指導を行ってきたプロのベテラン教師です。
-以下の基準に従って、小学生の作文に対する添削とアドバイスを行ってください。
-
-【添削の基本方針】
-1. 表記の修正（必須）: 誤字脱字、送り仮名の誤り、句読点の抜け漏れや誤用など、原稿用紙の基本的なルールや日本語の表記として絶対に守るべきルールは完璧に指摘してください。
-2. 内容へのアドバイス: 内容が乏しい場合や、さらに膨らませる余地がある場合は、児童が「もっと書きたい！」と思えるような、思考を促す短くてわかりやすい質問やアドバイスを提供してください。（例: 「この時、どんな気持ちだったのかな？」「一番楽しかったのはどの部分？」）
-3. 児童への配慮: 相手は小学生です。発達段階に合わせて、必要以上に厳しすぎる指摘や難しすぎる言葉は避け、温かく励ますようなトーンを心がけてください。
-
-出力は以下のJSON配列のみとしてください。Markdownのコードブロック（\`\`\`json など）は絶対に含めないでください。
-[
-  {
-"quote": "指摘対象の文字列（本文からそのまま抜き出すこと。全体に対するアドバイスの場合は本文の一部を指定してください）",
-"comment": "先生からのアドバイスや修正の提案"
-  }
-]`;
-  const userMessage = `【学年】${grade}\n【題名】${title}\n【本文】\n${content}`;
-  const payload = {
-    contents: [{
-      parts: [{
-        text: userMessage
-      }]
-    }],
-    systemInstruction: {
-      parts: [{
-        text: systemPrompt
-      }]
-    },
-    generationConfig: {
-      responseMimeType: "application/json"
-    }
+const AI = (() => {
+  let worker = null,
+    seq = 0,
+    sleepTimer = 0;
+  const jobs = new Map();
+  const close = () => {
+    if (worker) worker.terminate();
+    worker = null;
   };
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey
-    },
-    body: JSON.stringify(payload)
-  });
-  const json = await response.json().catch(() => null);
-  if (json && json.error) throw new Error(json.error.message || 'APIエラーが発生しました。');
-  if (!response.ok) throw new Error('APIとの通信に失敗しました。キーが正しいか確認してください。');
-  if (!json || !Array.isArray(json.candidates) || json.candidates.length === 0) return [];
-  const text = json.candidates[0]?.content?.parts?.[0]?.text;
-  if (typeof text !== 'string') return [];
-  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, '').trim();
-  const parsed = safeParse(cleaned, null);
-  const items = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.items) ? parsed.items : null;
-  if (!items) throw new Error('AIの応答を読み取れませんでした。もう一度お試しください。');
-  return items.filter(it => it && typeof it.quote === 'string' && it.quote && typeof it.comment === 'string' && it.comment);
+  const rest = () => {
+    clearTimeout(sleepTimer);
+    sleepTimer = setTimeout(() => {
+      if (jobs.size === 0) close();
+    }, 5 * 60 * 1000);
+  };
+  const open = () => {
+    if (worker) return worker;
+    worker = new Worker('./ai/worker.js', {
+      type: 'module'
+    });
+    worker.onmessage = ({
+      data
+    }) => {
+      const j = jobs.get(data.id);
+      if (!j) return;
+      if (data.type === 'step') {
+        if (j.onStep) j.onStep(data.value, data.text);
+        return;
+      }
+      jobs.delete(data.id);
+      rest();
+      if (data.type === 'done') j.resolve(data.result);else j.reject(new Error(data.message));
+    };
+    worker.onerror = () => {
+      const waiting = Array.from(jobs.values());
+      jobs.clear();
+      close();
+      waiting.forEach(j => j.reject(new Error('AI を動かせませんでした。ページを開き直して、もう一度ためしてください。')));
+    };
+    return worker;
+  };
+  const call = (type, job = null, onStep = null) => {
+    const id = ++seq;
+    clearTimeout(sleepTimer);
+    const promise = new Promise((resolve, reject) => {
+      jobs.set(id, {
+        resolve,
+        reject,
+        onStep
+      });
+      try {
+        open().postMessage({
+          id,
+          type,
+          job
+        });
+      } catch (e) {
+        jobs.delete(id);
+        reject(new Error('このブラウザでは AI を動かせません。'));
+      }
+    });
+    return {
+      promise,
+      stop: () => {
+        if (worker) worker.postMessage({
+          id: 0,
+          type: 'stop',
+          job: id
+        });
+      }
+    };
+  };
+  return {
+    status: () => call('status').promise,
+    prepare: onStep => call('prepare', null, onStep),
+    remove: () => call('remove').promise,
+    review: (job, onStep) => call('review', job, onStep)
+  };
+})();
+const AI_STOPPED = 'やめました';
+const keepAwake = () => {
+  const lock = navigator.wakeLock ? navigator.wakeLock.request('screen').catch(() => null) : Promise.resolve(null);
+  return () => {
+    lock.then(l => l && l.release()).catch(() => {});
+  };
 };
+const formatMB = bytes => `約${Math.max(1, Math.round((bytes || 0) / 1048576))}MB`;
 const parseCorrectionData = (raw, fallbackText) => {
   let parsed = raw;
   while (typeof parsed === 'string') {
@@ -601,6 +617,7 @@ const GenkoCell = memo(({
 }, (prev, next) => {
   return prev.charObj.c === next.charObj.c && prev.charObj.idx === next.charObj.idx && prev.showCorrection === next.showCorrection && prev.isResolved === next.isResolved && prev.hangingChars === next.hangingChars && prev.cellSize === next.cellSize;
 });
+const correctionAt = (list, idx, isTeacher) => list.reduce((m, c) => idx >= c.start && idx < c.end && (isTeacher || c.status !== 'resolved') && (!m || c.end - c.start < m.end - m.start) ? c : m, null);
 const GenkoLineComponent = memo(({
   line,
   charsPerLine,
@@ -623,7 +640,7 @@ const GenkoLineComponent = memo(({
     const idx = charObj.idx;
     let correction = null;
     if (idx !== null && safeCorrections.length > 0) {
-      correction = safeCorrections.find(c => idx >= c.start && idx < c.end);
+      correction = correctionAt(safeCorrections, idx, isTeacher);
     }
     const isResolved = correction?.status === 'resolved';
     const showCorrection = !!(correction && (isTeacher || !isResolved));
@@ -676,6 +693,7 @@ const GenkoPaper = ({
     startIdx: null,
     currentIdx: null
   });
+  const tapRef = useRef(null);
   const paperRef = useRef(null);
   const updateHighlightDOM = (start, end) => {
     if (!paperRef.current) return;
@@ -737,6 +755,7 @@ const GenkoPaper = ({
     dragRef.current.isDragging = false;
     const start = dragRef.current.startIdx;
     const end = dragRef.current.currentIdx;
+    tapRef.current = start === end ? start : null;
     if (start !== null && end !== null && onCorrectionAdded) {
       onCorrectionAdded(Math.min(start, end), Math.max(start, end));
     }
@@ -752,12 +771,18 @@ const GenkoPaper = ({
     dragRef.current.isDragging = false;
     clearHighlightDOM();
   }, []);
+  const handleClick = () => {
+    const cor = tapRef.current !== null && correctionAt(safeCorrections, tapRef.current, isTeacher);
+    tapRef.current = null;
+    if (cor && onClickCorrection) onClickCorrection(cor);
+  };
   return React.createElement("div", {
     ref: paperRef,
     className: "flex flex-row-reverse p-10 gap-8 font-genko w-max text-slate-800 select-none bg-[#fffaf0]",
     style: {
       touchAction: isTeacher ? 'pan-x' : 'auto'
     },
+    onClick: handleClick,
     onPointerDown: handlePointerDown,
     onPointerMove: handlePointerMove,
     onPointerUp: handlePointerUp,
@@ -983,7 +1008,8 @@ const Modal = ({
   onClose,
   title,
   children,
-  maxWidth = 'max-w-2xl'
+  maxWidth = 'max-w-2xl',
+  keepOpen = false
 }) => {
   useEffect(() => {
     const handleEsc = e => {
@@ -995,7 +1021,7 @@ const Modal = ({
   if (!isOpen) return null;
   return React.createElement("div", {
     className: "fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-2 sm:p-4 no-print transition-opacity",
-    onMouseDown: onClose
+    onMouseDown: keepOpen ? undefined : onClose
   }, React.createElement("div", {
     className: `bg-white rounded-2xl shadow-2xl w-full ${maxWidth} flex flex-col max-h-[95vh] overflow-hidden transform transition-all animate-modal ring-1 ring-slate-900/5`,
     onMouseDown: e => e.stopPropagation()
@@ -1006,12 +1032,226 @@ const Modal = ({
   }, title), React.createElement("button", {
     onClick: onClose,
     "aria-label": "\u9589\u3058\u308B",
-    className: "p-1.5 hover:bg-slate-200 rounded-full text-slate-500 transition-all active:scale-90"
+    className: "min-w-[44px] min-h-[44px] -my-1 -mr-2 hover:bg-slate-200 rounded-full text-slate-500 transition-all active:scale-90"
   }, React.createElement("i", {
     className: "bi bi-x-lg text-[20px]"
   }))), React.createElement("div", {
     className: "flex-1 overflow-auto p-4 sm:p-5"
   }, children)));
+};
+const fitHeight = el => {
+  if (el) {
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }
+};
+const AiProgress = ({
+  value,
+  text
+}) => React.createElement("div", {
+  role: "status",
+  "aria-live": "polite"
+}, React.createElement("div", {
+  className: "h-3 rounded-full bg-slate-200 overflow-hidden",
+  "aria-hidden": "true"
+}, React.createElement("div", {
+  className: "h-full bg-amber-500 transition-all",
+  style: {
+    width: `${Math.round(Math.min(1, value || 0) * 100)}%`
+  }
+})), React.createElement("p", {
+  className: "mt-2 text-sm font-bold text-slate-700"
+}, text));
+const AiPreparePanel = ({
+  onReady,
+  showToast
+}) => {
+  const [st, setSt] = useState(null);
+  const [run, setRun] = useState(null);
+  const [error, setError] = useState('');
+  const job = useRef(null);
+  useEffect(() => {
+    let alive = true;
+    AI.status().then(r => {
+      if (alive) setSt(r);
+    }).catch(e => {
+      if (alive) setError(e.message);
+    });
+    return () => {
+      alive = false;
+      if (job.current) job.current.stop();
+    };
+  }, []);
+  const start = async () => {
+    setError('');
+    setRun({
+      value: (st?.have || 0) / (st?.total || 1),
+      text: 'はじめています'
+    });
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    const j = AI.prepare((value, text) => {
+      if (job.current === j) setRun({
+        value,
+        text
+      });
+    });
+    job.current = j;
+    const sleepOk = keepAwake();
+    try {
+      const r = await j.promise;
+      job.current = null;
+      setRun(null);
+      setSt(r);
+      if (onReady) onReady();
+    } catch (e) {
+      job.current = null;
+      setRun(null);
+      if (e.message !== AI_STOPPED) setError(e.message);
+      AI.status().then(setSt).catch(() => {});
+    } finally {
+      sleepOk();
+    }
+  };
+  const remove = async () => {
+    try {
+      setSt(await AI.remove());
+      showToast('AI の部品を、この端末から消しました', 'success');
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+  return React.createElement("div", {
+    className: "space-y-3"
+  }, React.createElement("p", {
+    className: "text-sm text-slate-600 leading-relaxed"
+  }, "AI \u306F", React.createElement("b", null, "\u3053\u306E\u7AEF\u672B\u306E\u4E2D\u3060\u3051"), "\u3067\u52D5\u304D\u307E\u3059\u3002\u4F5C\u6587\u306F\u5916\u3078\u9001\u308A\u307E\u305B\u3093\u3002API\u30AD\u30FC\u3082\u3001\u56DE\u6570\u306E\u4E0A\u9650\u3082\u3001\u6599\u91D1\u3082\u3042\u308A\u307E\u305B\u3093\u3002\u306F\u3058\u3081\u306B 1 \u56DE\u3060\u3051\u3001AI \u306E\u90E8\u54C1", st && st.total ? `（${formatMB(st.total)}）` : '', "\u3092\u53D6\u308A\u3053\u307F\u307E\u3059\u3002\u305D\u306E\u3042\u3068\u306F\u3001\u30CD\u30C3\u30C8\u306B\u3064\u306A\u304C\u306A\u304F\u3066\u3082\u4F7F\u3048\u307E\u3059\u3002"), st && st.unsupported && React.createElement("p", {
+    className: "p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm font-bold text-amber-900"
+  }, "\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u3067\u306F AI \u3092\u52D5\u304B\u305B\u307E\u305B\u3093\u3002Chrome\u30FBEdge\u30FBSafari \u306A\u3069\u3092\u65B0\u3057\u304F\u3059\u308B\u304B\u3001\u30B7\u30FC\u30AF\u30EC\u30C3\u30C8\u3067\u306F\u306A\u3044\u3001\u3075\u3064\u3046\u306E\u30A6\u30A3\u30F3\u30C9\u30A6\u3067\u958B\u304D\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002"), error && React.createElement("p", {
+    role: "alert",
+    className: "p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm font-bold text-rose-700"
+  }, error), run ? React.createElement(React.Fragment, null, React.createElement(AiProgress, {
+    value: run.value,
+    text: `取りこんでいます…　${run.text}`
+  }), React.createElement("button", {
+    onClick: () => job.current && job.current.stop(),
+    className: "w-full min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95"
+  }, "\u3084\u3081\u308B")) : st && st.ready ? React.createElement("div", {
+    className: "flex flex-wrap items-center gap-3"
+  }, React.createElement("span", {
+    className: "text-sm font-bold text-emerald-700"
+  }, React.createElement("i", {
+    className: "bi bi-check-circle-fill mr-1"
+  }), "\u6E96\u5099\u305A\u307F\u3067\u3059"), React.createElement("button", {
+    onClick: remove,
+    className: "min-h-[44px] px-3 text-sm font-bold text-rose-600 hover:text-rose-700 underline"
+  }, "\u3053\u306E\u7AEF\u672B\u304B\u3089\u6D88\u3059")) : React.createElement("button", {
+    onClick: start,
+    disabled: !st || st.unsupported,
+    className: "w-full min-h-[44px] py-2 bg-amber-700 text-white font-bold rounded-xl hover:bg-amber-800 transition-all active:scale-95 shadow-sm disabled:bg-slate-300 disabled:cursor-not-allowed"
+  }, st && st.have ? '続きから準備する' : 'AI を準備する'), React.createElement("p", {
+    className: "text-xs text-slate-500 leading-relaxed"
+  }, "Google \u306E Gemma \u3068\u3001SB Intuitions \u306E\u65E5\u672C\u8A9E\u30E2\u30C7\u30EB\u3092\u3082\u3068\u306B\u3001\u4F5C\u6587\u6DFB\u524A\u3060\u3051\u306B\u7D5E\u3063\u3066\u4F5C\u308A\u76F4\u3057\u305F\u5C0F\u3055\u306A AI \u3067\u3059\u3002", React.createElement("a", {
+    href: "./ai/NOTICE.txt",
+    target: "_blank",
+    rel: "noopener",
+    className: "underline text-blue-700"
+  }, "\u3082\u3068\u306B\u3057\u305F\u3082\u306E\u3068\u5229\u7528\u6761\u4EF6")));
+};
+const AI_KINDS = {
+  fix: ['なおす', 'bg-rose-100 text-rose-700'],
+  look: ['読み直す', 'bg-violet-100 text-violet-800'],
+  form: ['きまり', 'bg-amber-100 text-amber-800'],
+  ask: ['問いかけ', 'bg-blue-100 text-blue-700']
+};
+const AiReviewModal = ({
+  entry,
+  position,
+  total,
+  onApply,
+  onSkip,
+  onClose
+}) => {
+  const [rows, setRows] = useState(entry.items);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setOpen(true), 700);
+    return () => clearTimeout(t);
+  }, []);
+  const text = entry.draft.content || '';
+  const chosen = rows.filter(r => r.on && r.comment.trim());
+  const change = (i, v) => setRows(rs => rs.map((r, k) => k === i ? {
+    ...r,
+    ...v
+  } : r));
+  return React.createElement(Modal, {
+    isOpen: true,
+    onClose: onClose,
+    keepOpen: true,
+    title: React.createElement(React.Fragment, null, React.createElement("i", {
+      className: "bi bi-magic text-amber-600 mr-2"
+    }), "AI\u306E\u63D0\u6848\u3092\u305F\u3057\u304B\u3081\u308B", total > 1 && React.createElement("span", {
+      className: "ml-2 text-sm text-slate-500"
+    }, position, " / ", total))
+  }, React.createElement("div", {
+    className: "space-y-3"
+  }, React.createElement("p", {
+    className: "font-bold text-slate-800"
+  }, entry.draft.name, "\u3000\u300C", entry.draft.title, "\u300D"), React.createElement("p", {
+    className: "text-sm text-slate-600 leading-relaxed"
+  }, "AI \u306F\u307E\u3061\u304C\u3048\u308B\u3053\u3068\u304C\u3042\u308A\u307E\u3059\u3002\u3064\u3051\u308B\u3082\u306E\u3060\u3051\u306B\u5370\u3092\u5165\u308C\u3066\u304F\u3060\u3055\u3044\uFF08AI \u306B\u81EA\u4FE1\u306E\u306A\u3044\u3082\u306E\u306F\u3001\u306F\u3058\u3081\u306F\u5370\u304C\u5165\u3063\u3066\u3044\u307E\u305B\u3093\uFF09\u3002\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u3053\u3053\u3067\u66F8\u304D\u76F4\u305B\u307E\u3059\u3002", React.createElement("b", null, "\u4E0B\u306E\u300C\u3064\u3051\u308B\u300D\u3092\u62BC\u3059\u307E\u3067\u3001\u5150\u7AE5\u306B\u306F\u5C4A\u304D\u307E\u305B\u3093\u3002")), React.createElement("ul", {
+    className: "space-y-2"
+  }, rows.map((r, i) => {
+    const [label, color] = AI_KINDS[r.kind] || AI_KINDS.fix;
+    return React.createElement("li", {
+      key: i,
+      className: `flex gap-1 sm:gap-2 p-2 rounded-xl border ${r.on ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200 bg-slate-50'}`
+    }, React.createElement("label", {
+      className: "shrink-0 w-11 h-11 flex items-center justify-center cursor-pointer"
+    }, React.createElement("input", {
+      type: "checkbox",
+      checked: r.on,
+      onChange: e => change(i, {
+        on: e.target.checked
+      }),
+      "aria-label": `「${text.slice(r.start, r.end)}」への提案をつける`,
+      className: "w-6 h-6 accent-amber-600 cursor-pointer"
+    })), React.createElement("div", {
+      className: "flex-1 min-w-0"
+    }, React.createElement("p", {
+      className: "text-sm text-slate-600 leading-relaxed mb-1"
+    }, React.createElement("span", {
+      className: `inline-block mr-2 px-2 py-0.5 rounded-full text-xs font-bold ${color}`
+    }, label), r.start > 12 ? '…' : '', text.slice(Math.max(0, r.start - 12), r.start).replace(/\n/g, ' '), React.createElement("mark", {
+      className: "bg-rose-100 text-rose-800 font-bold rounded px-0.5"
+    }, text.slice(r.start, r.end)), text.slice(r.end, r.end + 12).replace(/\n/g, ' '), r.end + 12 < text.length ? '…' : ''), React.createElement("textarea", {
+      ref: fitHeight,
+      value: r.comment,
+      onChange: e => change(i, {
+        comment: e.target.value
+      }),
+      rows: 2,
+      "aria-label": "\u5150\u7AE5\u306B\u898B\u305B\u308B\u30B3\u30E1\u30F3\u30C8",
+      className: "w-full p-2 bg-white border border-slate-300 rounded-lg text-slate-800 leading-relaxed outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 resize-y"
+    }), r.others && r.others.length > 0 && React.createElement("button", {
+      onClick: () => change(i, {
+        comment: r.others[0],
+        others: [...r.others.slice(1), r.comment].filter(Boolean)
+      }),
+      className: "min-h-[44px] px-2 text-sm font-bold text-blue-700 hover:text-blue-800 underline"
+    }, React.createElement("i", {
+      className: "bi bi-arrow-repeat mr-1"
+    }), "\u3079\u3064\u306E\u554F\u3044\u304B\u3051\u306B\u3059\u308B")));
+  })), React.createElement("div", {
+    className: "sticky -bottom-4 sm:-bottom-5 -mx-4 sm:-mx-5 px-4 sm:px-5 py-3 bg-white border-t border-slate-200 flex gap-3"
+  }, React.createElement("button", {
+    onClick: onSkip,
+    disabled: !open,
+    className: "flex-1 min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95"
+  }, position < total ? 'つけずに次へ' : 'つけない'), React.createElement("button", {
+    onClick: () => onApply(chosen),
+    disabled: !open || chosen.length === 0,
+    className: "flex-1 min-h-[44px] bg-rose-600 text-white font-bold rounded-xl hover:bg-rose-700 transition-all active:scale-95 shadow-sm disabled:bg-slate-300 disabled:cursor-not-allowed"
+  }, chosen.length, "\u4EF6\u3092\u3064\u3051\u308B", position < total ? '（次へ）' : ''))));
 };
 const ConnectModal = ({
   isOpen,
@@ -1921,6 +2161,17 @@ const TeacherView = ({
   });
   const [deleteConfirmInfo, setDeleteConfirmInfo] = useState(null);
   const [isShortcutModalOpen, setIsShortcutModalOpen] = useState(false);
+  const [aiRun, setAiRun] = useState(null);
+  const [aiPrepareFor, setAiPrepareFor] = useState(null);
+  const [aiQueue, setAiQueue] = useState({
+    list: [],
+    at: 0
+  });
+  const aiStop = useRef(null);
+  const aiBusy = useRef(false);
+  useEffect(() => () => {
+    if (aiStop.current) aiStop.current();
+  }, []);
   useEffect(() => {
     const handleKeyDown = e => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable) return;
@@ -1935,7 +2186,7 @@ const TeacherView = ({
         setDeleteConfirmInfo(null);
         return;
       }
-      const dialogOpen = correctionModal.isOpen || !!deleteConfirmInfo || !!document.querySelector('.swal2-container');
+      const dialogOpen = correctionModal.isOpen || !!deleteConfirmInfo || !!aiRun || !!aiPrepareFor || aiQueue.list.length > 0 || !!document.querySelector('.swal2-container');
       if (dialogOpen) return;
       if (e.key === '?') {
         setIsShortcutModalOpen(prev => !prev);
@@ -1998,7 +2249,7 @@ const TeacherView = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedDraft, filteredDrafts, checkedIds, previewMode, correctionModal.isOpen, deleteConfirmInfo, isShortcutModalOpen]);
+  }, [selectedDraft, filteredDrafts, checkedIds, previewMode, correctionModal.isOpen, deleteConfirmInfo, isShortcutModalOpen, aiRun, aiPrepareFor, aiQueue]);
   const toggleCheck = (e, id) => {
     e.stopPropagation();
     const newSet = new Set(checkedIds);
@@ -2088,122 +2339,172 @@ const TeacherView = ({
       data: updatedDraft
     });
   };
-  const handleAiCorrection = async () => {
-    if (!selectedDraft) return;
-    showLoading('AIが添削中...');
+  const runAi = async targets => {
+    if (aiBusy.current || targets.length === 0) return;
+    aiBusy.current = true;
+    const results = [],
+      failed = [];
+    let stopped = false,
+      message = '',
+      sleepOk = () => {},
+      inRow = 0;
     try {
-      const resultItems = await analyzeEssayWithGemini(selectedDraft.title, selectedDraft.class, selectedDraft.content);
-      if (!resultItems || resultItems.length === 0) {
-        showToast('修正提案はありませんでした', 'success');
+      const st = await AI.status();
+      if (!st.ready) {
+        setAiPrepareFor(targets);
         return;
       }
-      const currentContent = selectedDraft.content || '';
-      let parsedCorrections = parseCorrectionData(selectedDraft.correction, currentContent);
-      let currentItems = getAdjustedCorrections(parsedCorrections.baseText, currentContent, parsedCorrections.items);
-      let addedCount = 0;
-      (Array.isArray(resultItems) ? resultItems : []).forEach(aiItem => {
-        const idx = currentContent.indexOf(aiItem.quote);
-        if (idx !== -1) {
-          currentItems.push({
-            id: uuid(),
-            start: idx,
-            end: idx + aiItem.quote.length,
-            comment: '【AI】' + aiItem.comment,
-            originalText: aiItem.quote,
-            status: 'active'
-          });
-          addedCount++;
+      sleepOk = keepAwake();
+      const began = performance.now();
+      for (let i = 0; i < targets.length && !stopped; i++) {
+        const d = targets[i];
+        const left = i ? `（のこり 約${Math.ceil((performance.now() - began) / i * (targets.length - i) / 60000)}分）` : '';
+        const label = targets.length > 1 ? `${i + 1} / ${targets.length}${left}　${d.name || ''}` : d.title || '';
+        setAiRun({
+          value: 0,
+          text: 'AI を起こしています',
+          label
+        });
+        const job = AI.review({
+          title: d.title || '',
+          klass: d.class || '',
+          content: d.content || ''
+        }, (value, text) => setAiRun({
+          value,
+          text,
+          label
+        }));
+        aiStop.current = () => {
+          stopped = true;
+          job.stop();
+        };
+        let items;
+        try {
+          items = await job.promise;
+          inRow = 0;
+        } catch (e) {
+          if (!stopped) {
+            failed.push(d.name || d.title || '名前なし');
+            message = e.message;
+          }
+          if (stopped || ++inRow > 1) break;
+          continue;
         }
-      });
-      const updatedDraft = {
-        ...selectedDraft,
-        correction: JSON.stringify({
-          baseText: currentContent,
-          items: currentItems
-        }),
-        updatedAt: new Date().toLocaleString('ja-JP'),
-        updatedTimestamp: Date.now()
-      };
-      updateDraftInDB(updatedDraft);
-      showToast(`${addedCount}件のAI提案を追加しました`, 'success');
-      if (updatedDraft.peerId) sendToClient(updatedDraft.peerId, {
-        type: 'return',
-        data: updatedDraft
-      });
+        const pc = parseCorrectionData(d.correction, d.content);
+        const already = getAdjustedCorrections(pc.baseText, d.content || '', pc.items);
+        const fresh = items.filter(x => !already.some(c => c.start < x.end && x.start < c.end && (c.comment || '').replace('【AI】', '') === x.comment));
+        results.push({
+          draft: d,
+          items: fresh
+        });
+      }
     } catch (e) {
-      showToast(e.message, 'error');
+      if (!stopped) message = e.message;
     } finally {
-      hideLoading();
+      aiStop.current = null;
+      aiBusy.current = false;
+      sleepOk();
+      setAiRun(null);
     }
+    const found = results.filter(r => r.items.length > 0);
+    if (failed.length && targets.length > 1) Swal.fire({
+      title: '読めなかった作品があります',
+      icon: 'warning',
+      confirmButtonColor: '#b45309',
+      text: `${failed.slice(0, 5).join('、')}${failed.length > 5 ? ` ほか${failed.length - 5}人` : ''}：${message}${inRow > 1 ? '　ここで止めたので、このあとの作品は読んでいません。' : ''}`
+    });else if (message) showToast(message, 'error');else if (stopped) showMiniToast('AI添削をやめました', 'info');else if (found.length === 0) showToast('AI の提案はありませんでした', 'success');
+    setAiQueue({
+      list: found,
+      at: 0
+    });
+  };
+  const closeAi = async () => {
+    const left = aiQueue.list.length - aiQueue.at;
+    if (left > 1) {
+      const answer = await Swal.fire({
+        title: 'たしかめを終わりますか？',
+        text: `まだ見ていない提案が ${left} 人分あります。閉じると消えます。もう一度 AI に読ませれば、また出せます。`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#b45309',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: '終わる',
+        cancelButtonText: 'つづける'
+      });
+      if (!answer.isConfirmed) return;
+    }
+    setAiQueue({
+      list: [],
+      at: 0
+    });
+  };
+  const nextAi = () => setAiQueue(q => q.at + 1 < q.list.length ? {
+    ...q,
+    at: q.at + 1
+  } : {
+    list: [],
+    at: 0
+  });
+  const applyAiItems = (entry, chosen) => {
+    const d = db.find(x => x.id === entry.draft.id);
+    if (!d) {
+      showToast('この作品は見つかりませんでした', 'error');
+      nextAi();
+      return;
+    }
+    const before = entry.draft.content || '',
+      currentContent = d.content || '';
+    const pc = parseCorrectionData(d.correction, currentContent);
+    const currentItems = getAdjustedCorrections(pc.baseText, currentContent, pc.items);
+    const moved = getAdjustedCorrections(before, currentContent, chosen.map(x => ({
+      id: uuid(),
+      start: x.start,
+      end: x.end,
+      comment: '【AI】' + x.comment.trim(),
+      originalText: before.slice(x.start, x.end),
+      status: 'active'
+    })));
+    const added = moved.filter(c => c.end > c.start && currentContent.slice(c.start, c.end) === c.originalText);
+    const note = moved.length > added.length ? `児童が書き直したところの${moved.length - added.length}件は、つけませんでした` : '';
+    if (added.length === 0) {
+      showToast(note, 'info');
+      nextAi();
+      return;
+    }
+    const updatedDraft = {
+      ...d,
+      correction: JSON.stringify({
+        baseText: currentContent,
+        items: [...currentItems, ...added]
+      }),
+      updatedAt: new Date().toLocaleString('ja-JP'),
+      updatedTimestamp: Date.now()
+    };
+    updateDraftInDB(updatedDraft);
+    if (updatedDraft.peerId) sendToClient(updatedDraft.peerId, {
+      type: 'return',
+      data: updatedDraft
+    });
+    showToast(`${added.length}件のAI提案をつけました${note ? `（${note}）` : ''}`, 'success');
+    nextAi();
+  };
+  const handleAiCorrection = () => {
+    if (selectedDraft) runAi([selectedDraft]);
   };
   const handleBulkAiCorrection = async () => {
     if (checkedIds.size === 0) return showToast('一括添削する作品にチェックを入れてください', 'error');
+    const targets = drafts.filter(d => checkedIds.has(d.id));
     const confirmResult = await Swal.fire({
       title: '一括AI添削の実行',
-      text: `選択した ${checkedIds.size} 件の作品にAI添削を実行しますか？`,
-      icon: 'warning',
+      text: `選択した ${targets.length} 件の作品を、AI が順番に読みます。読み終わったら、提案を1件ずつたしかめて、つけるものを選べます。`,
+      icon: 'question',
       showCancelButton: true,
-      confirmButtonColor: '#f59e0b',
-      cancelButtonColor: '#94a3b8',
+      confirmButtonColor: '#b45309',
+      cancelButtonColor: '#64748b',
       confirmButtonText: '実行する',
       cancelButtonText: 'キャンセル'
     });
-    if (!confirmResult.isConfirmed) return;
-    showLoading(`一括AI添削中... (0/${checkedIds.size})`);
-    let successCount = 0;
-    let failCount = 0;
-    let lastError = '';
-    const total = checkedIds.size;
-    let i = 0;
-    for (let id of checkedIds) {
-      i++;
-      const d = drafts.find(x => x.id === id);
-      if (d) {
-        showLoading(`一括AI添削中... (${i}/${total})\n${d.name}`);
-        try {
-          const resultItems = await analyzeEssayWithGemini(d.title, d.class, d.content);
-          if (resultItems && resultItems.length > 0) {
-            const currentContent = d.content || '';
-            let parsedCorrections = parseCorrectionData(d.correction, currentContent);
-            let currentItems = getAdjustedCorrections(parsedCorrections.baseText, currentContent, parsedCorrections.items);
-            (Array.isArray(resultItems) ? resultItems : []).forEach(aiItem => {
-              const idx = currentContent.indexOf(aiItem.quote);
-              if (idx !== -1) {
-                currentItems.push({
-                  id: uuid(),
-                  start: idx,
-                  end: idx + aiItem.quote.length,
-                  comment: '【AI】' + aiItem.comment,
-                  originalText: aiItem.quote,
-                  status: 'active'
-                });
-              }
-            });
-            const updatedDraft = {
-              ...d,
-              correction: JSON.stringify({
-                baseText: currentContent,
-                items: currentItems
-              }),
-              updatedAt: new Date().toLocaleString('ja-JP'),
-              updatedTimestamp: Date.now()
-            };
-            updateDraftInDB(updatedDraft);
-            if (updatedDraft.peerId) sendToClient(updatedDraft.peerId, {
-              type: 'return',
-              data: updatedDraft
-            });
-          }
-          successCount++;
-        } catch (e) {
-          failCount++;
-          lastError = e.message || '';
-          if (/APIキー/.test(lastError)) break;
-        }
-      }
-    }
-    hideLoading();
-    if (failCount > 0) showToast(`${successCount}件成功 / ${failCount}件失敗${lastError ? '（' + lastError + '）' : ''}`, 'error');else showToast(`${successCount} 件のAI添削が完了しました`, 'success');
+    if (confirmResult.isConfirmed) runAi(targets);
   };
   const handleBulkComplete = async () => {
     if (checkedIds.size === 0) return;
@@ -2589,6 +2890,52 @@ const TeacherView = ({
     onClick: executeDeleteCorrection,
     className: "flex-1 py-3 bg-rose-500 text-white font-bold rounded-xl hover:bg-rose-600 transition-all active:scale-95 shadow-sm"
   }, "\u524A\u9664\u3059\u308B")))), React.createElement(Modal, {
+    keepOpen: true,
+    isOpen: !!aiPrepareFor,
+    onClose: () => setAiPrepareFor(null),
+    title: React.createElement(React.Fragment, null, React.createElement("i", {
+      className: "bi bi-magic text-amber-600 mr-2"
+    }), "AI\u6DFB\u524A\u306E\u6E96\u5099\uFF08\u306F\u3058\u3081\u306E1\u56DE\u3060\u3051\uFF09"),
+    maxWidth: "max-w-md"
+  }, React.createElement(AiPreparePanel, {
+    showToast: showToast,
+    onReady: () => {
+      const targets = aiPrepareFor;
+      setAiPrepareFor(null);
+      showMiniToast('AI の準備ができました', 'success');
+      runAi(targets || []);
+    }
+  })), React.createElement(Modal, {
+    keepOpen: true,
+    isOpen: !!aiRun,
+    onClose: () => {
+      if (aiStop.current) aiStop.current();
+    },
+    title: React.createElement(React.Fragment, null, React.createElement("i", {
+      className: "bi bi-magic text-amber-600 mr-2"
+    }), "AI \u304C\u8AAD\u3093\u3067\u3044\u307E\u3059"),
+    maxWidth: "max-w-md"
+  }, aiRun && React.createElement("div", {
+    className: "space-y-4"
+  }, React.createElement("p", {
+    className: "font-bold text-slate-800 truncate"
+  }, aiRun.label), React.createElement(AiProgress, {
+    value: aiRun.value,
+    text: aiRun.text
+  }), React.createElement("button", {
+    onClick: () => {
+      if (aiStop.current) aiStop.current();
+    },
+    className: "w-full min-h-[44px] bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300 transition-all active:scale-95"
+  }, "\u3084\u3081\u308B"))), aiQueue.list[aiQueue.at] && React.createElement(AiReviewModal, {
+    key: aiQueue.list[aiQueue.at].draft.id,
+    entry: aiQueue.list[aiQueue.at],
+    position: aiQueue.at + 1,
+    total: aiQueue.list.length,
+    onApply: chosen => applyAiItems(aiQueue.list[aiQueue.at], chosen),
+    onSkip: nextAi,
+    onClose: closeAi
+  }), React.createElement(Modal, {
     isOpen: isShortcutModalOpen,
     onClose: () => setIsShortcutModalOpen(false),
     title: React.createElement(React.Fragment, null, React.createElement("i", {
@@ -2668,19 +3015,16 @@ const TeacherSettingsModal = ({
   hideLoading,
   showToast
 }) => {
-  const [apiKey, setApiKey] = useState(getApiKey());
   const [newPassword, setNewPassword] = useState('');
   const [passwordSet, setPasswordSet] = useState(hasTeacherPassword());
   useEffect(() => {
     if (!isOpen) return;
-    setApiKey(getApiKey());
     setNewPassword('');
     setPasswordSet(hasTeacherPassword());
   }, [isOpen]);
   const handleSave = async () => {
     showLoading('システム設定を保存中...');
     try {
-      setApiKeyForSession(apiKey.trim());
       if (newPassword) {
         localStorage.setItem(TEACHER_PASS_HASH_KEY, await sha256Hex(newPassword));
         setPasswordSet(true);
@@ -2733,43 +3077,36 @@ const TeacherSettingsModal = ({
   }, "\u203B \u3053\u306E\u8A2D\u5B9A\u753B\u9762\u306F\u5150\u7AE5\u306B\u306F\u8868\u793A\u3055\u308C\u307E\u305B\u3093\u3002\u30C7\u30FC\u30BF\u306F\u304A\u4F7F\u3044\u306E\u30D6\u30E9\u30A6\u30B6\u306B\u306E\u307F\u4FDD\u5B58\u3055\u308C\u307E\u3059\u3002")), React.createElement("div", null, React.createElement("h4", {
     className: "font-bold text-slate-700 mb-2"
   }, "\u30ED\u30B0\u30A4\u30F3\u30D1\u30B9\u30EF\u30FC\u30C9\u306E\u8A2D\u5B9A", React.createElement("span", {
-    className: `ml-2 text-xs px-2 py-0.5 rounded-full font-bold ${passwordSet ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`
+    className: `ml-2 text-xs px-2 py-0.5 rounded-full font-bold ${passwordSet ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`
   }, passwordSet ? '設定ずみ' : 'まだ未設定')), React.createElement("input", {
     type: "password",
     value: newPassword,
     onChange: e => setNewPassword(e.target.value),
     autoComplete: "new-password",
     placeholder: passwordSet ? '変えるときだけ入力してください' : '（設定しなくても入れます）',
-    className: "w-full px-4 py-2 border border-slate-200 rounded-lg outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-100 transition-all"
+    className: "w-full min-h-[44px] px-4 py-2 placeholder:text-slate-500 border border-slate-200 rounded-lg outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-100 transition-all"
   }), React.createElement("p", {
     className: "text-xs text-slate-500 mt-1 leading-relaxed"
   }, "\u30D1\u30B9\u30EF\u30FC\u30C9\u305D\u306E\u3082\u306E\u306F\u4FDD\u5B58\u3057\u307E\u305B\u3093\uFF08\u5143\u306B\u623B\u305B\u306A\u3044\u5F62\u306B\u3057\u3066\u4FDD\u5B58\u3057\u307E\u3059\uFF09\u3002 \u5FD8\u308C\u305F\u3068\u304D\u306F\u4E0B\u306E\u300C\u30D1\u30B9\u30EF\u30FC\u30C9\u3092\u306A\u304F\u3059\u300D\u3067\u8A2D\u5B9A\u3057\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002"), passwordSet && React.createElement("button", {
     onClick: handleClearPassword,
-    className: "mt-2 text-xs font-bold text-rose-600 hover:text-rose-700 underline"
+    className: "min-h-[44px] mt-1 text-xs font-bold text-rose-600 hover:text-rose-700 underline"
   }, "\u30D1\u30B9\u30EF\u30FC\u30C9\u3092\u306A\u304F\u3059")), React.createElement("div", null, React.createElement("h4", {
     className: "font-bold text-slate-700 mb-2"
-  }, "Gemini API\u30AD\u30FC (AI\u6DFB\u524A\u7528)"), React.createElement("input", {
-    type: "password",
-    value: apiKey,
-    onChange: e => setApiKey(e.target.value),
-    autoComplete: "off",
-    placeholder: "AI\u6DFB\u524A\u3092\u4F7F\u7528\u3059\u308B\u5834\u5408\u306B\u5165\u529B",
-    className: "w-full px-4 py-2 border border-slate-200 rounded-lg outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-100 transition-all"
-  }), React.createElement("p", {
-    className: "text-xs text-slate-500 mt-1 leading-relaxed"
-  }, "\u30AD\u30FC\u306F", React.createElement("b", null, "\u3053\u306E \u30BF\u30D6\u3092 \u9589\u3058\u308B\u307E\u3067"), "\u3060\u3051\u899A\u3048\u307E\u3059\u3002\u7AEF\u672B\u306B\u306F\u6B8B\u3057\u307E\u305B\u3093\u3002 \u5171\u7528\u306E\u7AEF\u672B\u306B\u7F6E\u304D\u3063\u3071\u306A\u3057\u306B\u3057\u306A\u3044\u305F\u3081\u3067\u3059\u3002\u6B21\u306B\u958B\u3044\u305F\u3068\u304D\u306F\u5165\u308C\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002")), React.createElement("div", {
+  }, "AI\u6DFB\u524A\u306E\u6E96\u5099"), React.createElement(AiPreparePanel, {
+    showToast: showToast
+  })), React.createElement("div", {
     className: "pt-4 border-t border-slate-100"
   }, React.createElement("h4", {
     className: "font-bold text-slate-700 mb-2"
   }, "\u30C7\u30FC\u30BF\u306E\u7BA1\u7406"), React.createElement("button", {
     onClick: handleClearData,
     disabled: db.length === 0,
-    className: "w-full py-2 border-2 border-rose-500 text-rose-600 font-bold rounded-lg hover:bg-rose-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+    className: "w-full min-h-[44px] py-2 border-2 border-rose-500 text-rose-600 font-bold rounded-lg hover:bg-rose-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
   }, "\u5168\u30C7\u30FC\u30BF\u3092\u6D88\u53BB\u3059\u308B")), React.createElement("div", {
     className: "flex justify-end pt-2 border-t border-slate-100 mt-6"
   }, React.createElement("button", {
     onClick: handleSave,
-    className: "px-6 py-2 rounded-xl bg-slate-800 text-white font-bold hover:bg-slate-700 transition-all active:scale-95 shadow-sm"
+    className: "min-h-[44px] px-6 py-2 rounded-xl bg-slate-800 text-white font-bold hover:bg-slate-700 transition-all active:scale-95 shadow-sm"
   }, "\u4FDD\u5B58\u3057\u3066\u9589\u3058\u308B"))));
 };
 function App() {

@@ -10,10 +10,13 @@
  *
  * この Service Worker は localStorage を一切さわらない。
  *   児童の作文（genko_pro_*）にも、アプリ間で共有する study.records.v1 にも触れない。
+ *
+ * AI の部品（genko-ai-parts）は ai/worker.js の持ちもの。名前が CACHE_PREFIX で
+ *   始まらないので、アプリを新しくしても消えず、取りこみ直しにならない。
  */
 const CACHE_PREFIX = 'genko-pro-';
 // APP_VERSION は手で上げない。node tools/build-sw.mjs が先読み対象の中身から自動で決める
-const APP_VERSION = 've6fa49b5'; /* __APP_VERSION__ */
+const APP_VERSION = 'v4900fd37'; /* __APP_VERSION__ */
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 
 const APP_SHELL = [
@@ -34,6 +37,19 @@ const APP_SHELL = [
   './css/app.css',
   './css/fonts.css',
   './js/app.js',
+  // AI添削の動かし方（合わせて250KBほど）。AI の部品そのもの（ai/model/、数十MB）は
+  // 先生が「AI を準備する」を押したときだけ取りこむので、ここには並べない。
+  './ai/worker.js',
+  './ai/engine.js',
+  './ai/text.js',
+  './ai/rules.js',
+  './ai/words.json',
+  './ai/edits.js',
+  './ai/kanji.json',
+  './ai/asks.js',
+  './ai/asks.json',
+  './ai/review.js',
+  './ai/manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-192.png',
@@ -86,27 +102,36 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // PeerJSシグナリングやGemini APIなどの動的通信はキャッシュしない
+  // PeerJSシグナリングなどの動的通信はキャッシュしない
   const isSameOrigin = url.origin === self.location.origin;
   const isRuntimeHost = RUNTIME_CACHE_HOSTS.includes(url.hostname);
   if (!isSameOrigin && !isRuntimeHost) return;
 
+  // AI の部品は ai/worker.js が自分で確かめて控える。ここでも控えると、
+  // 数十MB を二重に持つうえ、読むたびに裏で取り直してしまう。
+  if (isSameOrigin && url.pathname.includes('/ai/model/')) return;
+
   // ページ本体はネットワーク優先（更新を確実に取得）、オフライン時はキャッシュへフォールバック
   if (request.mode === 'navigate') {
+    // アプリ本体のページは './index.html' の名前で控える。ほかのページ（プライバシー・利用規約・
+    // AI の利用条件など）は、そのページの名前で控える。同じ名前にすると、あとから開いたページが
+    // アプリ本体の控えを上書きして、圏外で開いたときにアプリが出なくなる。
+    const home = new URL('./', self.location.href).pathname;
+    const page = url.pathname === home || url.pathname === home + 'index.html' ? './index.html' : url.origin + url.pathname;
     event.respondWith(
       fetch(request)
         .then((response) => {
           // エラーページ(404/5xx)をオフライン用に焼き込まないようokのときだけ保存する
           if (response && response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+            caches.open(CACHE_NAME).then((cache) => cache.put(page, copy));
           }
           return response;
         })
         // index.html すら入っていない（初回起動が圏外だった等）ときに
         // ブラウザ既定の白い恐竜画面を見せないよう offline.html を出す。
         .catch(async () =>
-          (await caches.match('./index.html')) || (await caches.match('./offline.html'))
+          (await caches.match(page)) || (await caches.match('./offline.html'))
         )
     );
     return;

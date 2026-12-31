@@ -12,6 +12,7 @@
  * securityExceptions に理由を書いて明示的に許可すること。
  */
 import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -242,6 +243,44 @@ check('initial-js-budget', '初回JSが 300KB 以内', () => {
   // 外部CDNを数える。ブラウザ上でBabel変換している間は必ず超える。
   const cdn = [...html.matchAll(/<script[^>]+src=["'](https?:\/\/[^"']+)["']/g)].map((m) => m[1]);
   return { ok: cdn.length === 0, detail: cdn.length ? `外部スクリプト ${cdn.length} 本` : '' };
+});
+
+// ---- 端末の中で動く AI（ai/） ---------------------------------------------
+check('ai-on-device', 'AI添削が外の API を呼んでいない（作文を外へ出さない）', () => {
+  const code = ['src/app.jsx', ...readdirSync(join(ROOT, 'ai')).filter((f) => f.endsWith('.js')).map((f) => `ai/${f}`)];
+  const bad = code.filter((f) => /generativelanguage|api\.openai|x-goog-api-key|https?:\/\/(?!www\.w3\.org)[^\s'"`)]*\/v1/.test(read(f)));
+  return { ok: bad.length === 0, detail: bad.join(' / ') };
+});
+check('ai-assets', 'AI の部品が一覧（ai/manifest.json）と合っている', () => {
+  // 1 バイトでもずれると、先生の端末で「中身が合いません」となって準備が終わらない
+  const m = JSON.parse(read('ai/manifest.json'));
+  const bad = [];
+  for (const f of m.files) {
+    const p = `ai/model/${f.name}`;
+    if (!has(p)) { bad.push(`${f.name} が無い`); continue; }
+    if (sizeOf(p) !== f.bytes || createHash('sha256').update(readFileSync(join(ROOT, p))).digest('hex') !== f.sha256) bad.push(`${f.name} の中身が違う`);
+    if (f.bytes > 50 * 1024 * 1024) bad.push(`${f.name} が 50MB を超えている（GitHub の目安）`);
+  }
+  for (const n of readdirSync(join(ROOT, 'ai/model'))) if (!m.files.some((f) => f.name === n)) bad.push(`${n} が一覧に無い`);
+  const total = m.files.reduce((s, f) => s + f.bytes, 0);
+  return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : `${m.files.length} 個 / ${(total / 1048576).toFixed(1)}MB` };
+});
+check('ai-notice', 'もとにした AI の利用条件を一緒に配っている', () => {
+  // Gemma の再配布の条件。文の形まで決められているので、書きかえない
+  const line = 'Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms';
+  return read('ai/NOTICE.txt').includes(line) && has('ai/LICENSE-GEMMA.txt') && has('ai/LICENSE-FINDER.txt') && read('terms.html').includes('Gemma');
+});
+check('ai-cache-kept', 'アプリの更新で AI の部品が消えない', () => {
+  // sw.js の掃除に当たる名前にすると、版が上がるたびに数十MB を取り直させてしまう
+  const p = read('ai/worker.js').match(/STORE\s*=\s*'([^']+)'/);
+  const c = sw.match(/CACHE_PREFIX\s*=\s*'([^']+)'/);
+  return !!p && !!c && !p[1].startsWith(c[1]) && sw.includes("'/ai/model/'");
+});
+check('ai-offline', 'AI添削の動かし方（ai/ の .js と .json）が、ぜんぶ先に取りこまれる', () => {
+  // 1 つでも抜けると、ネットがないときだけ AI添削が止まる。つながっているときは動くので、気づけない
+  const sw = read('sw.js');
+  const lost = readdirSync(join(ROOT, 'ai')).filter((f) => /\.(js|json)$/.test(f) && !sw.includes(`'./ai/${f}'`));
+  return { ok: !lost.length, detail: lost.length ? `sw.js の一覧に無い: ${lost.join('、')}` : '' };
 });
 
 // ---- 出力 ---------------------------------------------------------------

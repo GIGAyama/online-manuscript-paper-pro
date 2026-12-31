@@ -1,0 +1,12 @@
+# 作り直すときにできる、大きなもの（配らない）
+data/
+dl/
+ckpt/
+corpus/
+venv/
+llama/
+*.pt
+*.log
+tokenizer_gemma3.model
+engine/*.wasm
+__pycache__/
