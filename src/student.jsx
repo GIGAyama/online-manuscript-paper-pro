@@ -273,7 +273,7 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     const { draft, list } = s;
     const [klass, setKlass] = useState(() => normalizeClassInfo(null));
     const [open, setOpen] = useState(null);         // 開いている窓：works | history | settings | connect
-    const [panel, setPanel] = useState(null);       // 開いている道具：marks | plan | words | check | read
+    const [panel, setPanel] = useState(() => (isReturned(draft) ? 'marks' : null));       // 開いている道具：marks | plan | words | check | read。返ってきた作品なら、赤ペンを出しておく
     const [tab, setTab] = useState('write');        // せまい画面で、書くところ（write）と原稿用紙（paper）のどちらを見ているか
     const [caret, setCaret] = useState(null), [tapped, setTapped] = useState(null), [at, setAt] = useState(0), [spot, setSpot] = useState(null);
     const [forSubmit, setForSubmit] = useState(false), [sending, setSending] = useState(false), [who, setWho] = useState(false);
@@ -383,6 +383,7 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     };
     const read = (d) => { if (!isReturned(d) || receipts[d.id] === d.returnedAt) return; setReceipts(r => { const n = { ...r, [d.id]: d.returnedAt }; save(READ_RECEIPTS_KEY, n); return n; }); };
     const openWork = (d) => { show(d); read(d); };
+    useEffect(() => { if (!hidden) read(now.current.draft); }, []);      // 開いたときから出ている作品は、もう見たことにする
     const startNew = () => {
         const from = now.current.draft;
         if (!hasWriting(from)) { setOpen(null); setTab('write'); setTimeout(() => titleBox.current && titleBox.current.focus(), 50); return; }

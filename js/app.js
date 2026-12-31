@@ -4026,7 +4026,7 @@ const StudentApp = ({
   } = s;
   const [klass, setKlass] = useState(() => normalizeClassInfo(null));
   const [open, setOpen] = useState(null);
-  const [panel, setPanel] = useState(null);
+  const [panel, setPanel] = useState(() => isReturned(draft) ? 'marks' : null);
   const [tab, setTab] = useState('write');
   const [caret, setCaret] = useState(null),
     [tapped, setTapped] = useState(null),
@@ -4253,6 +4253,9 @@ const StudentApp = ({
     show(d);
     read(d);
   };
+  useEffect(() => {
+    if (!hidden) read(now.current.draft);
+  }, []);
   const startNew = () => {
     const from = now.current.draft;
     if (!hasWriting(from)) {
