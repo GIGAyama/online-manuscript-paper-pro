@@ -93,7 +93,8 @@ const SMALL = {
 const big = (c) => SMALL[c] || c,
   mark = (c) => c.normalize('NFD').slice(1),
   bare = (c) => c.normalize('NFD')[0];
-const JOSHI = { は: 'わ', を: 'お', へ: 'え' };
+/** 音が同じで取りちがえやすい助詞（正しい字 → まちがいの字） */
+export const JOSHI = { は: 'わ', を: 'お', へ: 'え' };
 const say = (band, low, mid, high) => (band === '低' ? low : band === '高' ? (high ?? mid) : mid);
 
 /** 言葉と言葉をつなぐ助詞 */

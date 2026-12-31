@@ -8,7 +8,7 @@
  * ②③④の意見を合わせて、確かなものだけを出すので、正しい文に赤を入れてしまうことが少ない。 */
 import { tender } from './asks.js';
 import { plain, regions, unplain } from './text.js';
-import { applied, bandOf, explain, formChecks, gradeOf, lookAgain, splitSentences } from './rules.js';
+import { applied, bandOf, explain, formChecks, gradeOf, JOSHI, lookAgain, splitSentences } from './rules.js';
 
 // tools/gemma/train/gem_data.py と同じ印の番号
 const FIX = 4,
@@ -47,6 +47,8 @@ export const DEFAULTS = {
   asks: 3,
   askRank: { margin: 4, steps: 60, top: 1 },
 };
+/** 守る言葉のあやしさの上限。正しく直せた文を読み直したときの、まん中の値 */
+const CALM = 0.002;
 /** 確からしさ（0〜1）を、足し算できる形にする */
 const logit = (p) => Math.log(Math.max(p, 1e-4) / Math.max(1 - p, 1e-4));
 const KANA = /^[ぁ-んァ-ヶー、。！？「」『』（）・…〜 　]*$/;
@@ -57,8 +59,8 @@ export class Reviewer {
     this.opt = { ...DEFAULTS, ...opt };
     this.seen = [];
   }
-  /** 文の各語が「まちがい」である確からしさ。守る言葉のうち、何も直さないところは、あやしまない */
-  find(s) {
+  /** 文の各語が「まちがい」である確からしさ。fresh は、直してできた字の場所 [はじめ, 終わり, 「わ → は」のような助詞の直しか] */
+  find(s, fresh = []) {
     const { ids, off } = this.f.tok.encode(s),
       p = new Float32Array(ids.length);
     // 絵文字や、よその国の文字ばかりが続く文は、1 字が 3〜4 語になって入りきらない。読めない文なので、何も言わない
@@ -72,11 +74,23 @@ export class Reviewer {
       for (let c = 0; c < k; c++) t += Math.exp(o[i * k + c] - m);
       p[i] = 1 - Math.exp(o[i * k] - m) / t;
     }
-    for (const [a, z, strict] of this.edits.keep(s))
-      if (strict)
-        off.forEach(([i, j], n) => {
-          if (i < j && a <= i && j <= z) p[n] = 0;
-        });
+    // 守る言葉のうち、何も直さないところは、ふつうの正しい言葉と同じくらいにしか、あやしまない。
+    // ただし、直してできた字は、そのまま見る。たまたま守る形になった直し方だけが、よく見えてしまうので。
+    // 「飼て → 飼って」の「飼って」のように、もとからある漢字にかなを足しただけの語は、守る（あやしまれているのは、漢字のほうなので）
+    const isNew = (k) => fresh.some(([m, n]) => m <= k && k < n);
+    for (const [a, z, strict] of this.edits.keep(s)) {
+      // 「徒競走わ → 徒競走は」のように、守る言葉のすぐあとの助詞を、音が同じ正しい字にしたときは、その助詞までふくめて守る。
+      // 漢字の取りちがえがありうる言葉（strict でない）は、このときだけ守る。いつも守ると、助詞を消す直し方までよく見えてしまう
+      const joshi = fresh.some(([m, , sound]) => sound && m === z);
+      if (!strict && !joshi) continue;
+      off.forEach(([i, j], n) => {
+        if (i >= j || i < a || z + joshi < j) return;
+        const kanji = [],
+          kana = [];
+        for (let k = i; k < Math.min(j, z); k++) (/[一-龠々]/.test(s[k]) ? kanji : kana).push(isNew(k));
+        if (kanji.length ? !kanji.includes(true) : !kana.includes(true)) p[n] = Math.min(p[n], CALM);
+      });
+    }
     return { off, p };
   }
   /** 印の列を流しこんで、続きを書かせる → { ids, logp, first }。logp は 1 語あたりの点、first は 1 語目の点の表 */
@@ -163,7 +177,9 @@ export class Reviewer {
   }
   /** a〜z を right に置きかえた文を、見つける係が読んだときの、そこのあやしさ */
   again(u, a, z, right) {
-    const { off, p } = this.find(u.slice(0, a) + right + u.slice(z));
+    const w = u.slice(a, z),
+      fresh = changes(w, right).map(([i, j, k, l]) => [a + k, a + l, JOSHI[right.slice(k, l)] === w.slice(i, j)]),
+      { off, p } = this.find(u.slice(0, a) + right + u.slice(z), fresh);
     if (off.length > this.f.net.ctx) return 1;
     let q = 0;
     off.forEach(([i, j], n) => {
@@ -229,10 +245,11 @@ export class Reviewer {
   /** 文 x の中で、問いかけをつける場所（うしろの 2 文節）→ [開始, 終わり]。直すところ out とは重ねない。重なると、紙の上でどちらかが見えなくなる。
    *  空いている所が無ければ null */
   spot(x, out) {
-    const W = this.ph.words(x.s);
+    const W = this.ph.words(x.s),
+      { at } = plain(x.s);
     for (let k = W.length - 1; k > 0; k--)
       for (const n of [2, 1]) {
-        const a = x.start + W[Math.max(0, k - n)],
+        const a = x.start + head(at, W[Math.max(0, k - n)]),
           z = x.start + W[k];
         if (/[ぁ-んァ-ヶ一-龠]/.test(x.s.slice(a - x.start, z - x.start)) && !out.some((y) => y.start < z && a < y.end)) return [a, z];
       }
@@ -261,13 +278,15 @@ export class Reviewer {
       const hits = this.rules.scan(x.s),
         ap = applied(x.s, hits);
       let ruled = []; // この文の中で、きまりが直したところ
-      const exact = new Map(); // それぞれの、変わる字だけの場所
+      const exact = new Map(), // それぞれの、変わる字だけの場所
+        solid = plain(x.s).at; // 名前や英字の言葉。印を、この途中からは始めない
       clean[k] = ap.text;
       for (const h of hits) {
         const B = this.ph.bounds(x.s);
         let a = Math.max(...B.filter((b) => b <= h.a)),
           z = Math.min(...B.filter((b) => b >= h.z));
         while (z > h.z && '、。！？」』'.includes(x.s[z - 1])) z--;
+        a = head(solid, a);
         if (z - a > 14 || hits.some((y) => y !== h && y.a < z && y.z > a)) {
           a = h.a;
           z = h.z;
@@ -319,8 +338,10 @@ export class Reviewer {
             continue;
           }
           const { right, sure } = r;
-          let [wa, wz, wr] = trim(u, a, z, right, this.ph),
-            A = ap.back(p + wa),
+          let [wa, wz, wr] = trim(u, a, z, right, this.ph);
+          const h = head(at, wa);
+          [wa, wr] = [h, u.slice(h, wa) + wr];
+          let A = ap.back(p + wa),
             Z = ap.back(p + wz, true);
           const same = near(A, Z);
           if (same.length && sure < o.sure) {
@@ -334,8 +355,8 @@ export class Reviewer {
                 j > i
                   ? [[i, j, add]]
                   : [
-                      [i, i + 1, add + t[i]],
-                      [i - 1, i, t[i - 1] + add],
+                      [i, after(t, i), add + t.slice(i, after(t, i))],
+                      [before(t, i), i, t.slice(before(t, i), i) + add],
                     ]
               )
                 .filter(([e, f]) => e >= 0 && f <= t.length && !/^[、。！？「」]/.test(t[e]))
@@ -373,8 +394,15 @@ export class Reviewer {
             Z = Z2;
           }
           // 文字をたすだけの直しで、赤を入れる場所が空になったら、となりの 1 字をふくめる
-          if (Z <= A && Z < x.s.length) wr += x.s[Z++];
-          else if (Z <= A && A) wr = x.s[--A] + wr;
+          if (Z <= A && Z < x.s.length) {
+            const n = after(x.s, Z);
+            wr += x.s.slice(Z, n);
+            Z = n;
+          } else if (Z <= A && A) {
+            const n = before(x.s, A);
+            wr = x.s.slice(n, A) + wr;
+            A = n;
+          }
           const ow = x.s.slice(A, Z);
           if (done.some(([m, n]) => A < n && m < Z) || ow === wr) continue;
           for (const y of same) out.splice(out.indexOf(y), 1);
@@ -432,6 +460,11 @@ export class Reviewer {
     return out.sort((a, b) => a.start - b.start || a.end - b.end);
   }
 }
+/** 位置 i の、次の字の位置と、前の字の位置。絵文字や「𠮷」は 2 つ分で 1 字なので、そのまん中を指さない */
+const after = (s, i) => i + (s.codePointAt(i) > 0xffff ? 2 : 1),
+  before = (s, i) => i - (s.codePointAt(i - 2) > 0xffff ? 2 : 1);
+/** 位置 a が、読みかえた言葉（at）の途中なら、その言葉のはじめ */
+const head = (at, a) => at.find(([i, j]) => i < a && a < j)?.[0] ?? a;
 /** 読みかえた文 v の a〜z を x に直す、という結果を、もとの文 u のことばにもどす → [開始, 終わり, 直した形] */
 function original(u, v, at, a, z, x) {
   const [A, Z] = [unplain(at, a), unplain(at, z, true)];

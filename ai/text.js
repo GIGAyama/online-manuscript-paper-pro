@@ -2,7 +2,7 @@
  *   Unigram … まちがいを見つける係（ModernBERT-Ja）の切り方
  *   Bpe     … 書く係（Gemma 3）の切り方
  *   phrases … 文節の区切り（BudouX。Google, Apache License 2.0）
- *   plain   … 英字の言葉と、単位と、半角の数字の読みかえ
+ *   plain   … 英字の言葉・単位・半角の数字・友だちの名前の読みかえ
  * 位置はすべて JavaScript の文字列の位置（UTF-16）で返す。 */
 const enc = new TextEncoder(),
   dec = new TextDecoder();
@@ -199,24 +199,49 @@ const UNIT = {
     '%': 'パーセント',
   },
   WORD = ['テレビ', 'パソコン', 'カード', 'アニメ', 'ゲーム'],
+  RACE = /[0-9０-９一二三四五六七八九十百]+(?:[mｍ]|メートル|分間|時間)走/g, // 50m走、5分間走
   LATIN =
     /([0-9０-９一二三四五六七八九十百千])((?:[mckｍｃｋ]?[mｍ]|[mkｍｋ]?[gｇ]|[mdkｍｄｋ]?[lLｌＬ]|t)(?![A-Za-zＡ-Ｚａ-ｚ])|[℃%％])|(?:[A-ZＡ-Ｚ][A-Za-zＡ-Ｚａ-ｚ0-9０-９ .,!?'’&+-]|[a-zａ-ｚ]{1,2}[A-ZＡ-Ｚ]|[a-zａ-ｚ]{3})[A-Za-zＡ-Ｚａ-ｚ0-9０-９ .,!?'’&+-]*/g,
   half = (s) => s.replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
-/** 英字の言葉と単位を、AI の知っている言葉に読みかえる。半角の数字は、AI がよく知っている全角にする
+/* 友だちの名前（はるきくん、みうちゃん）。知らない名前は「はるくん」に直そうとするので、よく知っている名前に読みかえる。
+ * 名前のはじめがはっきりしているところ（文のはじめと、読点やかっこのすぐあと）だけ。ほかは tools/gemma/data-src/known.txt で守る */
+const NAME = /(^|[\s、。「」『』（）])([ぁ-ん]{2,5}?)(?=(くん|君|ちゃん|さん)(.{0,2}))/g,
+  BOY = ['けん', 'まさお', 'ゆうき'],
+  GIRL = ['ゆみ', 'リサ', 'ゆき'];
+/** 「くん」など（title）の前にある name を、名前とみてよいか。next は、title のあとの 2 字 */
+function isName(name, title, next) {
+  if (/^(あか|みん?な)$|[がをはへ]$/.test(name)) return false; // あかちゃん、みんなさん、「すずめがさんわ」
+  if (title === 'くん' || title === '君') return !/^[でだ]/.test(next); // 「かたをくんで」
+  if (/^(お.*|ね[いえ]|に[いえ]|と[うお]|かあ|じい|ばあ)$/.test(name)) return false; // おとおさん、ねいちゃん（家族のよび方は、直させる）
+  if (title === 'ちゃん') return !(next[0] === 'と' && /[にのもでおわえ]$/.test(name)); // 「いつもちゃんと」「へやおちゃんと」
+  return !/たく$/.test(name) && /^([とがはもをのへおわえ、。]|に[、。]|から|たち|だけ|より|$)/.test(next); // たくさん、「つぎわさんすう」
+}
+/** 英字の言葉と単位と名前を、AI の知っている言葉に読みかえる。半角の数字は、AI がよく知っている全角にする
  *  → { text: 読みかえた文, at: [[もとの文でのはじめ, 終わり, 読みかえた文でのはじめ, 終わり], …] }（数字は長さが変わらないので、at には入れない） */
 export function plain(s) {
   const at = [],
-    as = new Map();
+    as = new Map(), // もとの言葉 → 読みかえた言葉（同じ言葉は、いつも同じに読みかえる）
+    put = []; // [はじめ, 終わり, 読みかえ先の候補]
   let text = '',
     p = 0;
   for (const m of s.matchAll(LATIN)) {
-    // m[1] は単位の前の数字、m[2] は単位
-    const key = half(m[2] || m[0]).trim(),
-      a = m.index + (m[1] || '').length;
-    if (!as.has(key)) as.set(key, m[2] ? UNIT[key.toLowerCase()] : WORD.find((x) => !s.includes(x) && ![...as.values()].includes(x)) || WORD[0]);
+    const z = m.index + m[0].length; // m[1] は単位の前の数字、m[2] は単位
+    put.push(m[2] ? [z - m[2].length, z, [UNIT[half(m[2]).toLowerCase()]]] : [m.index, z, WORD]);
+  }
+  for (const m of s.matchAll(NAME)) {
+    const z = m.index + m[0].length;
+    if (isName(m[2], m[3], m[4])) put.push([z - m[2].length, z, /ちゃん|さん/.test(m[3]) ? GIRL : BOY]);
+  }
+  for (const m of s.matchAll(RACE)) put.push([m.index, m.index + m[0].length, ['マラソン', 'かけっこ']]);
+  put.sort((x, y) => x[0] - y[0]);
+  for (const [a, z, list] of put) {
+    if (a < p) continue; // 「50m走」の中の「m」は、もう読みかえた
+    const key = half(s.slice(a, z)).trim() + list[0];
+    if (!as.has(key)) as.set(key, list.find((x) => !s.includes(x) && ![...as.values()].includes(x)) || list[0]);
     text += s.slice(p, a);
-    at.push([a, (p = m.index + m[0].length), text.length, text.length + as.get(key).length]);
+    at.push([a, z, text.length, text.length + as.get(key).length]);
     text += as.get(key);
+    p = z;
   }
   text = (text + s.slice(p)).replace(/[0-9]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0));
   return { text, at };
