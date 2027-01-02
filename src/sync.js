@@ -7,7 +7,7 @@
  *      ・児童が直している最中に、先生が赤ペンを 1 つ足すと、打ったばかりの文が消える
  *      ・先生が赤ペンを入れたあとで、児童の端末から古い写しが届くと、赤ペンが消える
  *    の両方が起きた。 */
-import { RETURNED_STATUSES, admitDraft } from './store.js';
+import { RETURNED_STATUSES, admitDraft, hasWriting, str, timeAfter } from './store.js';
 import { parseCorrectionData } from './text.js';
 
 /** 赤ペンに、相手の端末の「なおした」の印を写す。コメントが書きかわっていたら、写さない（もう一度見てもらう） */
@@ -16,7 +16,7 @@ const withDone = (items, other) => {
     return items.map(x => { const y = map.get(x.id); return y && y.comment === x.comment && y.status !== x.status ? { ...x, status: y.status } : x; });
 };
 /** 児童のもののうち、無くてもよいもの。無いのは「消した」なので、相手の端末に残っていても、もどさない */
-const ownOf = ({ memo }) => ({ memo });
+const ownOf = ({ memo, fileFrom }) => ({ memo, fileFrom });
 const later = (a, b) => Math.max(a || 0, b || 0) || undefined;
 /** 児童が、文を書いた時刻 */
 const written = (d) => d.updatedTimestamp || 0;
@@ -41,7 +41,7 @@ export const fromTeacher = (mine, theirs) => {
     return {
         ...theirs, ...mine, ...ownOf(mine),
         correction: b.items.length || theirs.correction ? JSON.stringify({ baseText: b.baseText, items: withDone(b.items, a.items) }) : '',
-        note: theirs.note, stamp: theirs.stamp, teacherAt: theirs.teacherAt, returnedText: theirs.returnedText,
+        note: theirs.note, stamp: theirs.stamp, teacherAt: theirs.teacherAt, returnedText: theirs.returnedText, elsewhere: theirs.elsewhere,
         returnedAt: later(mine.returnedAt, theirs.returnedAt),
         status: fresh ? theirs.status : mine.status,
     };
@@ -58,9 +58,13 @@ export const admitWork = (raw, now = Date.now()) => {
 /** 先生の端末で：児童から届いた作品 theirs を、手もとの作品 mine に合わせる */
 export const fromStudent = (mine, theirs) => {
     if (!mine) return theirs;
-    // 前に使った端末に残っていた写しが、つないだだけで、ほかの端末で書いた新しい文や、提出したものを、置きかえないように。
+    // 前に使った端末に残っていた写しや、ファイルを開いただけの写しが、つないだだけで、ほかの端末で書いた新しい文や、提出したものを、置きかえないように。
     // 「提出する」をおしたものは、いつでも受けとる（端末の時計は、ずれていることがある）
-    if (mine.clientId && theirs.clientId && mine.clientId !== theirs.clientId && theirs.status !== 'submitted' && (written(theirs) < written(mine) || mine.status === 'submitted' || mine.status === 'completed')) return mine;
+    if (mine.clientId && theirs.clientId && mine.clientId !== theirs.clientId && theirs.status !== 'submitted') {
+        if (written(theirs) < written(mine) || mine.status === 'submitted' || mine.status === 'completed') return mine;
+        // 文が同じなら、どちらかは、ファイルを開いただけ。書いた端末の番号は、かえない（つぎの返却が、そちらへ行ってしまう）。手もとのものが、ファイルを開いたほうから先に届いていたときだけ、もとの端末のものにする
+        if (written(theirs) === written(mine) && mine.fileFrom !== theirs.clientId) return mine;
+    }
     // 赤ペン・ひとこと・スタンプは、先生の端末のものを使う（先生が消したものが、児童の端末の古い写しでもどらないように）。先生が端末を替えたときだけは、児童の写しのほうが新しい
     const word = (theirs.teacherAt || 0) > (mine.teacherAt || 0) ? theirs : mine;
     let correction = theirs.correction;
@@ -110,6 +114,62 @@ export const claim = (list, d) => {
 /** 児童へ渡すとき：番号を、児童の端末でのものにもどす */
 export const forStudent = ({ sourceId, ...d }) => (sourceId ? { ...d, id: sourceId } : d);
 
+/* ---- どの端末に届けるか ----
+   書いた端末（clientId）だけに送ると、児童が提出したあとで端末をかえたとき、いま使っている端末には、赤ペンも返却も届かない。
+   ただ、番号が同じでも、クラスに配ったファイルや、友だちのファイルを開いただけの、ほかの子の端末のことがある。
+   その子あての言葉を、ほかの子に見せないように、つぎのぜんぶに当てはまるときだけ、その端末にも届ける。
+     ・書いた端末が、しばらくつながっていない（peer.js の away）
+     ・その端末の作品は、書いた端末のファイルを開いたもの（か、その逆）で、名前も同じ
+     ・その端末にあるほかの作品が、みんなべつの名前、ということはない（ours）
+     ・そういう端末が、1 台だけ
+   届けるのは赤ペンと返却だけで、児童の端末にある文は、けっして書きかえない */
+/** 名前を、同じかどうかだけが分かる数にする。児童の端末にある名前（1 台を何人かで使っていることもある）を、そのまま送らなくてすむように */
+const nameNo = (d) => { let n = 0; for (const c of `${d.sourceId || d.id}\n${bare(d.name)}`) n = (Math.imul(n, 31) + c.codePointAt(0)) | 0; return n; };
+/** 児童の端末 me にある作品 d が、この端末を使っている子のものかを見分ける。
+ *  この端末で書いたほかの作品があるのに、同じ名前のものが無ければ、友だちの作品を開いただけとみる（名前をまだ書いていない作品も、ほかの作品に数える） */
+const ours = (list, me) => {
+    const here = new Set(), count = new Map();
+    for (const d of list) if ((!d.clientId || d.clientId === me) && (bare(d.name) || hasWriting(d))) { here.add(d.id); count.set(bare(d.name), (count.get(bare(d.name)) || 0) + 1); }
+    return (d) => { const own = here.has(d.id) ? 1 : 0; return !d.deletedAt && !!bare(d.name) && (here.size === own || (count.get(bare(d.name)) || 0) > own); };
+};
+/** 児童の端末 me が、先生の端末に「持っている」と知らせる作品。番号 → [名前の数, もとの端末, 先生のものを、いつのぶんまで持っているか] */
+export const holding = (list, me) => Object.fromEntries(list.filter(ours(list, me)).map(d => [d.id, [nameNo(d), d.fileFrom || (d.clientId === me ? '' : d.clientId || ''), teacherTime(d)]]));
+/** それを、受けとれる形にする */
+export const worksOf = (raw) => new Map(Object.entries(raw && typeof raw === 'object' ? raw : {}).slice(0, 3000).filter(([, w]) => Array.isArray(w)).map(([id, w]) => [str(id, 200), { no: w[0], from: str(w[1], 200), at: Number(w[2]) || 0 }]));
+/** 児童の端末 me にある作品 d は、友だちの作品のファイルを開いただけで、まだ何も書いていないものか。先生の端末へは送らない（送ると、この端末が書いた端末になって、返却が本人に届かない） */
+export const justLooking = (list, d, me) => !!bare(d.name) && !!d.clientId && d.clientId !== me && !ours(list, me)(d);
+/** 児童の端末 me から、先生に渡す形にする。友だちの作品を開いただけなら、もとの端末は知らせない（書きかえて出したものへの言葉が、その友だちに届かないように） */
+export const forTeacher = (list, d, me) => (!d.fileFrom || ours(list, me)(d) ? d : { ...d, fileFrom: undefined });
+/** 先生の端末で：作品 d の赤ペンと返却を届ける、児童の端末の番号。はじめの 1 つは、書いた端末。
+ *  guests … いまつながっている端末 { key 番号, works その端末にある作品（worksOf）}　away(key) … その端末が、しばらくつながっていないか */
+export const devicesOf = (d, list, guests, away) => {
+    if (!d.clientId) return [];
+    if (!bare(d.name) || !away(d.clientId)) return [d.clientId];
+    const id = d.sourceId || d.id, no = nameNo(d), more = guests.filter(g => {
+        const w = g.works && g.works.get(id);
+        // その端末のぶんが、一覧にべつにあるなら（claim）、ちがう子
+        return !!w && w.no === no && (w.from === d.clientId || d.fileFrom === g.key) && !list.some(x => x !== d && x.clientId === g.key && (x.sourceId || x.id) === id);
+    });
+    return more.length === 1 ? [d.clientId, more[0].key] : [d.clientId];
+};
+/** 先生の端末で：返したのに、まだ届いていない端末 → [[端末の番号, 作品], …]（返したときは、書いた端末が切れたばかりだった。返したあとで、べつの端末が、つづきを書きはじめた） */
+export const owing = (list, guests, away) => list.filter(d => RETURNED_STATUSES.includes(d.status)).flatMap(d => devicesOf(d, list, guests, away).filter(key => {
+    const g = guests.find(x => x.key === key), w = g && g.works && g.works.get(d.sourceId || d.id);
+    return !!w && d.returnedAt > w.at;
+}).map(key => [key, d]));
+/** 児童の端末 me で：先生から届いた作品 theirs は、手もとの作品 mine のことか（番号が同じだけの、ほかの子の作品や、開いただけの友だちの作品なら、受けとらない） */
+export const isMyWork = (list, mine, theirs, me) => !theirs.clientId || theirs.clientId === me || (!!mine && bare(mine.name) === bare(theirs.name) && ours(list, me)(mine));
+/** 児童の端末 me で：先生から届いた作品 theirs を受けとる。先生が見たのが、べつの端末で書いた、ちがう文だったら、elsewhere に、そのときの状態を入れて返す。
+ *  ⚠️ そのときの「完了」は、先生が見た文のこと。この端末の文は、まだ見てもらっていないので、書けるままにする（出していない続きが、出せなくなってしまう） */
+export const acceptReturn = (mine, theirs, me) => {
+    const d = fromTeacher(mine, theirs);
+    d.elsewhere = mine && theirs.clientId && theirs.clientId !== me && theirs.content !== mine.content ? theirs.status : undefined;
+    if (d.elsewhere && d.status === 'completed' && mine.status !== 'completed') d.status = 'rework';
+    return d;
+};
+/** 児童の端末 me で：開いたファイルの作品 d を、手もとの作品 mine に合わせる。文は、あとで書いたほう。手もとの文のほうが新しくて、先生が返したファイルなら、返却だけを受けとる */
+export const openCopy = (mine, d, me) => (written(d) <= written(mine) && teacherTime(d) > teacherTime(mine) ? { ...acceptReturn(mine, d, me), gotAt: d.gotAt } : joinCopies(mine, d));
+
 /** 前に返したときの本文（くらべて見るときの、もとの文）。まだ返していなければ空 */
 export const lastSeenText = (d) => (typeof d.returnedText === 'string' ? d.returnedText : parseCorrectionData(d.correction, '').baseText);
 
@@ -119,7 +179,7 @@ const pack = (baseText, items) => JSON.stringify({ baseText, items: items.map(({
 /** 先生が、赤ペンを足す・直す・消す。change は、いまの本文に合わせた赤ペンの一覧を受けとって、新しい一覧を返す */
 export const editMarks = (draft, adjusted, change) => {
     const before = parseCorrectionData(draft.correction, '').baseText;
-    const out = { ...draft, correction: pack(draft.content, change(adjusted)), teacherAt: Date.now() };
+    const out = { ...draft, correction: pack(draft.content, change(adjusted)), teacherAt: timeAfter(draft.teacherAt) };
     // 赤ペンの土台は、いまの本文に替わる。児童が何を書きかえたかを見られるように、前に返した本文は別に残す
     if (before && before !== draft.content && out.returnedText === undefined) out.returnedText = before;
     return out;
@@ -127,19 +187,20 @@ export const editMarks = (draft, adjusted, change) => {
 
 /** 先生が、作品を返す（再提出・完了） */
 export const giveBack = (draft, status, adjusted) => {
-    const out = { ...draft, status, returnedAt: Date.now(), teacherAt: Date.now(), gotAt: undefined };
+    const out = { ...draft, status, returnedAt: timeAfter(draft.returnedAt), teacherAt: timeAfter(draft.teacherAt), gotAt: undefined };
     // 赤ペンが無いまま返すときも、つぎに出し直されたときにくらべられるように、いまの本文を残す
     out.correction = pack(draft.content, draft.correction ? adjusted : []);
     out.returnedText = undefined;
     return out;
 };
 
-/** 控え（バックアップ）を、いまの一覧に足す。同じ作品は、文も赤ペンも、それぞれ新しいほうを残す → { list, added, renewed } */
-export const mergeLists = (mine, theirs) => {
+/** 控え（バックアップ）を、いまの一覧に足す。同じ作品は、文も赤ペンも、それぞれ新しいほうを残す → { list, added, renewed }
+ *  tag … 児童の作品をまとめたファイルなら claim（ちがう子の作品が、同じ番号のことがある） */
+export const mergeLists = (mine, theirs, tag) => {
     const map = new Map(mine.map(d => [d.id, d]));
     let added = 0, renewed = 0;
-    for (const d of theirs) {
-        const m = map.get(d.id), one = m ? joinCopies(m, d) : d;
+    for (const x of theirs) {
+        const d = tag ? tag(Array.from(map.values()), x) : x, m = map.get(d.id), one = m ? joinCopies(m, d) : d;
         if (one === m) continue;
         map.set(d.id, one);
         if (m) renewed++; else added++;

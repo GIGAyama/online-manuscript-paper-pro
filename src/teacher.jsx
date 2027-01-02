@@ -17,7 +17,7 @@ const TeacherAuthModal = ({ isOpen, onClose, onSubmit }) => {
 
 /* ---- 赤ペンを書く ---- */
 const KINDS = [['fix', 'なおす', 'bi-pencil'], ['ask', '問いかけ', 'bi-question-lg'], ['good', 'よいところ', 'bi-star-fill']];
-/** pen: { id（直すとき）, start, end, kind, text } */
+/** pen: { work（どの作品のものか）, id（直すとき）, start, end, kind, text } */
 const MarkEditor = ({ pen, onChange, content, phrases, onKeepPhrase, onSave, onCancel, onDelete, wide }) => {
     const box = useRef(null);
     // 指で使う端末では、ソフトキーボードがいきなり出て用紙がかくれないように、欄をおすまで待つ
@@ -40,7 +40,7 @@ const MarkEditor = ({ pen, onChange, content, phrases, onKeepPhrase, onSave, onC
                 <Btn label="おわりを1字前へ" disabled={back(pen.end) <= pen.start} onClick={() => onChange({ end: back(pen.end) })} className="!px-2"><i className="bi bi-chevron-left" aria-hidden="true"></i></Btn>
                 <Btn label="おわりを1字後ろへ" onClick={() => onChange({ end: next(pen.end) })} className="!px-2"><i className="bi bi-chevron-bar-right" aria-hidden="true"></i></Btn>
             </div>
-            <textarea ref={box} rows={2} maxLength={1000} value={pen.text} onChange={e => onChange({ text: e.target.value })} aria-label="児童に見せるコメント" placeholder={pen.kind === 'good' ? '例：ようすが、よく伝わってくるよ！' : pen.kind === 'ask' ? '例：そのとき、どんな気持ちだった？' : '例：漢字で書けるかな？'}
+            <textarea ref={box} rows={2} maxLength={WORDS_MAX} value={pen.text} onChange={e => onChange({ text: e.target.value })} aria-label="児童に見せるコメント" placeholder={pen.kind === 'good' ? '例：ようすが、よく伝わってくるよ！' : pen.kind === 'ask' ? '例：そのとき、どんな気持ちだった？' : '例：漢字で書けるかな？'}
                 onKeyDown={e => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && text) { e.preventDefault(); onSave(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } }} className="field leading-relaxed resize-y" />
             <details className="group kb-hide" open={wide && !pen.id}>
                 <summary className="min-h-[44px] flex items-center gap-1 cursor-pointer text-sm font-bold text-slate-700"><i className="bi bi-chevron-right transition-transform group-open:rotate-90" aria-hidden="true"></i>いつもの言葉から選ぶ</summary>
@@ -92,7 +92,7 @@ const MarksPanel = ({ draft, marks, on, onPickMark, onEdit, onNote, onStamp, onG
             {!editor && <div className="shrink-0 border-t border-slate-300 bg-slate-50 p-3 space-y-2">
                 <div className="flex items-end gap-2">
                     <label className="flex-1 min-w-0 text-sm font-bold text-slate-800">ひとこと
-                        <textarea rows={2} maxLength={1000} value={note} onChange={e => typeNote(e.target.value)} onBlur={flush} placeholder="作品ぜんたいへの言葉（返すと、児童に見えます）" className="field mt-1 leading-relaxed resize-y !font-normal block" />
+                        <textarea rows={2} maxLength={WORDS_MAX} value={note} onChange={e => typeNote(e.target.value)} onBlur={flush} placeholder="作品ぜんたいへの言葉（返すと、児童に見えます）" className="field mt-1 leading-relaxed resize-y !font-normal block" />
                     </label>
                     <Btn aria-expanded={more} label="ひとことの例を出す" icon="bi-chat-quote" onClick={() => setMore(v => !v)} />
                 </div>
@@ -152,7 +152,9 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     const [tab, setTab] = useState('submitted'), [q, setQ] = useState(''), [more, setMore] = useState(false);
     const [only, setOnly] = useState({ klass: '', sort: 'new', from: '', to: '' });
     const [view, setView] = useState('paper'), [side, setSide] = useState('paper'), [detail, setDetail] = useState(false);
-    const [pen, setPen] = useState(null), [on, setOn] = useState(null);
+    const [penBox, setPen] = useState(null), [on, setOn] = useState(null);
+    // 書いている赤ペンは、その作品を開いているあいだだけ出す（ほかの子の作品に、入ってしまわないように）
+    const pen = penBox && penBox.work === sel ? penBox : null, penNow = useRef(null);
     const [open, setOpen] = useState(null);                         // 開いている窓：board | class | show | settings | keys
     const [aiRun, setAiRun] = useState(null);                       // 読んでいるときの進みぐあい
     const [aiPrepareFor, setAiPrepareFor] = useState(null);         // 準備がすんだら読む作品
@@ -196,14 +198,24 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
         return ok;
     };
     const drain = () => { clearTimeout(inTimer.current); inTimer.current = 0; const list = inbox.current; inbox.current = []; if (list.length) takeIn(list, true); };
-    /** 児童の端末へ送る。前の版の端末は、届いた作品で手もとの文を置きかえてしまうので、書いている途中のものには、返すとき（force）まで送らない */
-    const tell = (d, force) => {
-        const old = host.versionOf(d.clientId) < 2, x = forStudent(d);
-        if (!d.clientId || (!force && old && d.status !== 'submitted')) return false;
-        return host.send(d.clientId, { type: 'return', data: old ? { ...x, updatedTimestamp: Math.max(d.updatedTimestamp || 0, d.teacherAt || 0) } : x });
+    /** 児童の端末 key へ送る。前の版の端末は、届いた作品で手もとの文を置きかえてしまうので、書いている途中のものには、返すとき（force）まで送らない */
+    const tellTo = (key, d, force) => {
+        const old = host.versionOf(key) < 2, x = forStudent(d);
+        if (!force && old && d.status !== 'submitted') return false;
+        if (!host.send(key, { type: 'return', data: old ? { ...x, updatedTimestamp: Math.max(d.updatedTimestamp || 0, d.teacherAt || 0) } : x })) return false;
+        const { works } = host.guests.get(key), w = works && works.get(x.id);
+        if (w) w.at = teacherTime(d);
+        return true;
     };
+    /** 作品を届ける端末（sync.js の devicesOf）。はじめの 1 つは、書いた端末 */
+    const online = () => Array.from(host.guests.values()).filter(g => g.conn.open), away = (key) => host.away(key);
+    const near = (d) => devicesOf(d, now.current.db, online(), away);
+    /** → どれかの端末に届いたか */
+    const tell = (d, force) => near(d).map(key => tellTo(key, d, force)).some(Boolean);
+    const arrived = (n) => { if (n) toast(`返した作品 ${n}件を、つながった児童に届けました`, 'info'); };
     const { room, guests, host, open: openRoom, close: closeRoom } = useRoom({
         hello: () => ({ type: 'room', v: LINK_VERSION, hi: true, ...klass }),
+        onBeat: () => arrived(owing(now.current.db, online(), away).filter(([key, d]) => tellTo(key, d, true)).length),
         onRoom: (r) => {
             if (r.state === 'open' && r.changed) toast(`前と同じあいことばが使えなかったので、新しくなりました：${formatRoomCode(r.code)}`, 'info');
             else if (r.state === 'off' && r.why === 'browser') { setOpen(o => (o === 'board' ? null : o)); toast('このブラウザでは、部屋を開けません。Chrome・Edge・Safari で開いてください。', 'error'); }
@@ -218,17 +230,18 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
                 host.send(g.key, takeIn([d]) ? { type: 'ack', id: d.id, at: d.updatedTimestamp || 0 } : { type: 'full', id: d.id });
             } else if (m.type === 'sync_request') {
                 const v2 = m.teacherInfo && typeof m.teacherInfo === 'object', info = m.draftsInfo || {};
+                g.works = m.works ? worksOf(m.works) : undefined; host.tell();        // 前の版の児童の端末は、知らせてこない（書いた端末のほかには、送らない）
                 let n = 0;
-                for (const d of now.current.db) if (d.clientId === g.key) {
+                for (const d of now.current.db) if (near(d).includes(g.key)) {
                     const mineAt = teacherTime(d), id = d.sourceId || d.id;
                     const need = v2 ? mineAt > (m.teacherInfo[id] || 0) : isReturned(d) && Math.max(d.updatedTimestamp || 0, mineAt) > (info[id] || 0);
-                    if (need && tell(d, isReturned(d)) && isReturned(d)) n++;
+                    if (need && tellTo(g.key, d, isReturned(d)) && isReturned(d)) n++;
                 }
-                if (n) toast(`返した作品 ${n}件を、つながった児童に届けました`, 'info');
-            } else if (m.type === 'got') { const d = now.current.db.find(x => (x.sourceId || x.id) === m.id && x.clientId === g.key); if (d) setDb(upsert(now.current.db, { ...d, gotAt: Date.now() }), true); }
+                arrived(n);
+            } else if (m.type === 'got') { const d = now.current.db.find(x => (x.sourceId || x.id) === m.id && near(x).includes(g.key)); if (d) setDb(upsert(now.current.db, { ...d, gotAt: Date.now() }), true); }
         },
     });
-    const live = useMemo(() => new Set(guests.map(g => g.key)), [guests]);
+    const live = useMemo(() => new Set(db.filter(d => near(d).some(key => host.has(key))).map(d => d.id)), [db, guests]); // eslint-disable-line
     const giveClass = (info) => { setKlass(info); save(CLASS_KEY, info); const n = host.all({ type: 'room', v: LINK_VERSION, ...info }); toast(!info.theme && !info.goal && !info.paper ? '配るのをやめました' : n ? `${n}人に配りました` : 'つながった児童に、これから配ります'); };
 
     /* ---- 一覧 ---- */
@@ -245,11 +258,12 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     // 選んだ作品。見えている順（印刷や文集も、この順になる）
     const picked = [...rows, ...db.filter(d => !rows.includes(d))].filter(d => checked.has(d.id));
     // くらべる印（返したあとで、本文が変わったか）
-    const changed = useMemo(() => { const m = {}; for (const d of db) if (d.correction || d.returnedText) { const b = lastSeenText(d); m[d.id] = !!b && b !== d.content; } return m; }, [db]);
+    const rewritten = (d) => { const b = d.correction || d.returnedText ? lastSeenText(d) : ''; return !!b && b !== d.content; };
+    const changed = useMemo(() => Object.fromEntries(db.map(d => [d.id, rewritten(d)])), [db]);
 
     const cur = db.find(d => d.id === sel) || null;
     const marks = useMemo(() => (cur ? marksOf(cur) : NONE), [cur && cur.correction, cur && cur.content]);
-    const choose = (id) => { const d = get(id); closePen(); setSel(id); setOn(null); setSide('paper'); setDetail(true); if (d) setView(listOf(d) === 'submitted' && changed[id] && d.returnedAt ? 'diff' : 'paper'); };
+    const choose = (id) => { const d = get(id); closePen(); setSel(id); setOn(null); setSide('paper'); setDetail(true); if (d) setView(listOf(d) === 'submitted' && rewritten(d) && d.returnedAt ? 'diff' : 'paper'); };
     const move = (step) => { const i = rows.findIndex(d => d.id === sel), next = rows[i < 0 ? 0 : i + step]; if (next) choose(next.id); };
     // 広い画面では、はじめの 1 つを開いておく
     useEffect(() => { if (!hidden && mid && !cur && rows.length) { setSel(rows[0].id); setView(changed[rows[0].id] && rows[0].returnedAt ? 'diff' : 'paper'); } }, [hidden, mid, rows, cur]); // eslint-disable-line
@@ -263,12 +277,15 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
         const text = cur.content, [x] = getAdjustedCorrections(pen.base, text, [{ start: pen.start, end: pen.end }]), start = Math.min(x.start, Math.max(0, text.length - 1));
         setPen({ ...pen, start, end: Math.max(x.end, Math.min(text.length, start + 1)), base: text });
     }, [pen, cur && cur.content]); // eslint-disable-line
+    // 知らせの「見る」「つぎの作品」をおしたときに動くのは、知らせが出たときの関数。いま書いている赤ペンは、かならずここから読む
+    penNow.current = { pen, marks };
     /** 赤ペンを書く欄を閉じる。書きかけの言葉があったら、もどせるようにする */
     const closePen = () => {
-        if (!pen) return;
-        const id = sel, back = pen, text = pen.text.trim(), old = marks.find(m => m.id === pen.id);
-        setPen(null);
-        if (text && !(old && cleanComment(old.comment).trim() === text)) toast('書きかけの赤ペンを閉じました', 'info', { label: 'もどす', run: () => { if (!get(id)) return; setSel(id); setView('paper'); setSide('paper'); setDetail(true); setPen(back); } });
+        const { pen: back, marks: all } = penNow.current;
+        if (!back) return;
+        const text = back.text.trim(), old = all.find(m => m.id === back.id);
+        setPen(null); penNow.current = { pen: null, marks: all };
+        if (text && !(old && cleanComment(old.comment).trim() === text)) toast('書きかけの赤ペンを閉じました', 'info', { label: 'もどす', run: () => { if (!get(back.work)) return; closePen(); setSel(back.work); setView('paper'); setSide('paper'); setDetail(true); setPen(back); } });
     };
     const savePen = () => {
         const c = pen.text.trim();
@@ -282,10 +299,10 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
         setMarks(id, items => items.filter(x => x.id !== pen.id)); setPen(null); setOn(null);
         toast('赤ペンを消しました', 'success', { label: 'もどす', run: () => setMarks(id, items => [...items, gone]) });
     };
-    const editPen = (m) => { closePen(); setOn(m.id); setView('paper'); setSide('paper'); setPen({ id: m.id, start: m.start, end: m.end, kind: m.kind, text: cleanComment(m.comment), base: cur.content }); };
+    const editPen = (m) => { closePen(); setOn(m.id); setView('paper'); setSide('paper'); setPen({ work: cur.id, id: m.id, start: m.start, end: m.end, kind: m.kind, text: cleanComment(m.comment), base: cur.content }); };
     const changePen = (v) => setPen(p => ({ ...p, ...v }));
     const keepPhrase = (kind, w) => { const n = { ...phrases, [kind]: [w, ...phrases[kind]].slice(0, 40) }; setPhrases(n); save(PHRASES_KEY, n); toast('いつもの言葉に加えました'); };
-    const touch = (id, patch) => { const d = get(id); if (d) setOne({ ...d, ...patch, teacherAt: Date.now() }); };
+    const touch = (id, patch) => { const d = get(id); if (d) setOne({ ...d, ...patch, teacherAt: timeAfter(d.teacherAt) }); };
 
     /* ---- 返す ---- */
     const give = (ids, status) => {
@@ -318,7 +335,8 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
         const works = [];
         for (const { data } of list) {
             if (data && Array.isArray(data.drafts)) {
-                const r = mergeLists(all, data.drafts.filter(isWork).map(admitDraft));
+                // 児童の端末で、作品をぜんぶファイルにしたもの（kind が work）なら、1 つずつ、だれの作品かを確かめて足す。ごみ箱のものは入れない
+                const kid = data.kind === 'work', r = mergeLists(all, data.drafts.filter(d => isWork(d) && !(kid && d.deletedAt)).map(kid ? admitWork : admitDraft), kid ? claim : undefined);
                 all = r.list; added += r.added; renewed += r.renewed;
                 if (data.phrases && typeof data.phrases === 'object') { const n = {}; for (const [k] of KINDS) n[k] = Array.from(new Set([...phrases[k], ...(Array.isArray(data.phrases[k]) ? data.phrases[k].filter(x => typeof x === 'string') : [])])); setPhrases(n); save(PHRASES_KEY, n); }
             } else if (isWork(data)) works.push(admitWork(data)); else bad++;
@@ -435,7 +453,7 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     const editor = pen && cur && <MarkEditor wide={wide} pen={pen} onChange={changePen} content={cur.content} phrases={phrases} onKeepPhrase={keepPhrase} onSave={savePen} onCancel={closePen} onDelete={deletePen} />;
     const size = cur && sheetsOf(parseGenkoPaper(cur.title, cur.class, cur.name, cur.content, paper).used, linesPerPageOf(paper.charsPerLine));
     const sent = !cur ? null : isReturned(cur)
-        ? <><i className={`bi ${cur.gotAt ? 'bi-check-circle-fill text-emerald-700' : 'bi-send'} mr-1`} aria-hidden="true"></i>{ago(cur.returnedAt || cur.updatedTimestamp)}に返しました{cur.gotAt ? '（児童に届いています）' : live.has(cur.clientId) ? '' : '（つながったときに届きます）'}</>
+        ? <><i className={`bi ${cur.gotAt ? 'bi-check-circle-fill text-emerald-700' : 'bi-send'} mr-1`} aria-hidden="true"></i>{ago(cur.returnedAt || cur.updatedTimestamp)}に返しました{cur.gotAt ? '（児童に届いています）' : live.has(cur.id) ? '' : '（つながったときに届きます）'}</>
         : listOf(cur) === 'draft' ? <><i className="bi bi-pencil mr-1" aria-hidden="true"></i>児童が書いている途中です（{ago(cur.updatedTimestamp)}）</> : null;
     const roomItems = [
         { icon: 'bi-fullscreen', text: '大きく映す', run: () => setOpen('board') },
@@ -520,7 +538,7 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
                                     <label className="shrink-0 w-11 flex items-center justify-center cursor-pointer"><input type="checkbox" checked={checked.has(d.id)} onChange={() => setChecked(c => { const n = new Set(c); if (!n.delete(d.id)) n.add(d.id); return n; })} aria-label={`${d.name || '名前なし'}の作品を選ぶ`} className="w-5 h-5 accent-rose-700 cursor-pointer" /></label>
                                     <button type="button" onClick={() => choose(d.id)} className="flex-1 min-w-0 py-2 pr-2 text-left hover:bg-rose-50/60">
                                         <span className="flex items-center gap-1.5">
-                                            {live.has(d.clientId) && <i className="shrink-0 w-2.5 h-2.5 rounded-full bg-emerald-600" role="img" aria-label="つながっています"></i>}
+                                            {live.has(d.id) && <i className="shrink-0 w-2.5 h-2.5 rounded-full bg-emerald-600" role="img" aria-label="つながっています"></i>}
                                             <b className="min-w-0 truncate text-slate-900">{d.name || '名前なし'}</b><span className="shrink-0 max-w-[6rem] truncate text-sm text-slate-600">{d.class}</span>
                                             <span className="ml-auto shrink-0">{tab === 'all' ? <StatusChip draft={d} plain /> : <span className="text-xs text-slate-600">{ago(d.updatedTimestamp)}</span>}</span>
                                         </span>
@@ -572,7 +590,7 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
                         <div className="flex-1 min-h-0 flex">
                             {(wide || side === 'paper') && (view === 'paper' ? (
                                 <PaperPane draft={cur} settings={paper} marks={marks} showDone on={pen ? pen.id : on} look={pen ? pen.start : (marks.find(m => m.id === on) || { start: null }).start} pick={pen ? [pen.start, pen.end] : null} label={`${cur.name}さんの原稿用紙`}
-                                    onPick={(start, end) => { const p = pen && !pen.id ? pen : null; if (!p) closePen(); setOn(null); setPen({ kind: pen ? pen.kind : 'fix', text: p ? p.text : '', start, end, base: cur.content }); }}
+                                    onPick={(start, end) => { const p = pen && !pen.id ? pen : null; if (!p) closePen(); setOn(null); setPen({ work: cur.id, kind: pen ? pen.kind : 'fix', text: p ? p.text : '', start, end, base: cur.content }); }}
                                     onMark={pen && !pen.id && pen.text.trim() ? undefined : m => { if (!wide) { editPen(m); return; } closePen(); setOn(m.id); }} className="flex-1">
                                     {!wide && editor && <div className="absolute inset-x-0 bottom-0 z-20 p-1.5 max-h-full overflow-y-auto">{editor}</div>}
                                 </PaperPane>

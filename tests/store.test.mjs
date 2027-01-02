@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './setup.mjs';
-import { normalizeDraft, admitDraft, capText, TEXT_MAX, LINES_MAX, normalizeSettings, normalizeClassInfo, addHistory, hasWriting, createEmptyDraft, migrateLegacySecrets, sha256Hex, LEGACY_API_KEY, LEGACY_PASS_KEY, TEACHER_PASS_HASH_KEY, safeParse, save, load } from '../src/store.js';
+import { normalizeDraft, admitDraft, capText, TEXT_MAX, WORDS_MAX, LINES_MAX, normalizeSettings, normalizeClassInfo, addHistory, hasWriting, createEmptyDraft, migrateLegacySecrets, sha256Hex, LEGACY_API_KEY, LEGACY_PASS_KEY, TEACHER_PASS_HASH_KEY, safeParse, save, load } from '../src/store.js';
 import { generateRoomCode, normalizeRoomCode, formatRoomCode, peerIdForRoomCode, ROOM_CODE_ALPHABET } from '../src/room.js';
 
 test('こわれた作品でも、同じ形にそろえる（入力欄がこわれない）', () => {
@@ -69,13 +69,15 @@ test('長すぎる文は、入るところまで。改行だけが何万も来�
 });
 
 test('ほかの端末やファイルから来た作品：決めた項目だけを、決めた長さまで', () => {
-  const big = 'あ'.repeat(900000), d = admitDraft({ id: 'x', title: big, class: big, name: big, content: big, note: big, correction: big, returnedText: big, memo: { a: big, b: big, c: big }, checks: Array(999).fill(big), clientId: big, sourceId: big, updatedAt: { toString: 1 }, junk: big, peerId: 'p', sample: 'yes', updatedTimestamp: 5, teacherAt: 1e300, returnedAt: -1, gotAt: NaN });
+  const big = 'あ'.repeat(900000), d = admitDraft({ id: 'x', title: big, class: big, name: big, content: big, note: big, correction: big, returnedText: big, memo: { a: big, b: big, c: big }, checks: Array(999).fill(big), clientId: big, fileFrom: big, sourceId: big, updatedAt: { toString: 1 }, junk: big, peerId: 'p', sample: 'yes', updatedTimestamp: 5, teacherAt: 1e300, returnedAt: -1, gotAt: NaN });
   assert.ok(JSON.stringify(d).length < 400000, String(JSON.stringify(d).length)); for (const k of ['junk', 'peerId', 'sample']) assert.ok(!(k in d), k);
   assert.equal(d.updatedTimestamp, 5); for (const k of ['teacherAt', 'returnedAt', 'gotAt']) assert.ok(!(k in d), k);       // 日づけにできない時刻は、無いものとする
-  assert.equal(typeof d.updatedAt, 'string');
-  for (const raw of [null, 3, 'x', [], undefined]) assert.equal(admitDraft(raw).status, 'draft');
-  const own = { id: 'x', title: '題', class: '3-1', name: 'な', content: '文', status: 'rework', note: 'ひとこと', stamp: 'star', correction: '{"baseText":"文","items":[]}', memo: { a: 'は', b: 'な', c: 'お' }, checks: ['read'], paper: { charsPerLine: 15, kinsokuMode: 'oidashi' }, returnedText: '前', updatedAt: '2026/1/1', updatedTimestamp: 5, teacherAt: 6, returnedAt: 7, gotAt: 8, deletedAt: 9, clientId: 'c', sourceId: 's', sample: true };
+  assert.equal(typeof d.updatedAt, 'string'); for (const k of ['clientId', 'fileFrom', 'sourceId']) assert.equal(d[k].length, 200, k);
+  for (const raw of [null, 3, 'x', [], undefined]) assert.equal(admitDraft(raw).status, 'draft'); for (const k of ['clientId', 'fileFrom', 'sourceId']) assert.ok(!(k in admitDraft({ [k]: { toString: 1 } })), k);
+  const own = { id: 'x', title: '題', class: '3-1', name: 'な', content: '文', status: 'rework', note: 'ひとこと', stamp: 'star', correction: '{"baseText":"文","items":[]}', memo: { a: 'は', b: 'な', c: 'お' }, checks: ['read'], paper: { charsPerLine: 15, kinsokuMode: 'oidashi' }, returnedText: '前', updatedAt: '2026/1/1', updatedTimestamp: 5, teacherAt: 6, returnedAt: 7, gotAt: 8, deletedAt: 9, clientId: 'c', fileFrom: 'f', sourceId: 's', sample: true };
   assert.deepEqual(admitDraft(own), own);       // ふつうの作品は、何も変わらない
+  assert.equal(admitDraft({ note: 'あ'.repeat(2000) }).note.length, 2000); assert.equal(WORDS_MAX, 2000);       // 先生のひとことは、書けるところまで、そのまま届く
+  assert.ok(!('elsewhere' in admitDraft({ ...own, elsewhere: 'rework' }))); assert.equal(normalizeDraft({ elsewhere: 'rework' }).elsewhere, 'rework'); assert.ok(!('elsewhere' in normalizeDraft({ elsewhere: true })));       // その端末だけの印は、ほかの端末へうつらない
 });
 
 test('この端末にある作品では、知らない項目も、長い文も、そのまま。形のくずれた赤ペンは、文字にそろえる', () => {
