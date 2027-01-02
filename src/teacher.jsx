@@ -40,7 +40,7 @@ const MarkEditor = ({ pen, onChange, content, phrases, onKeepPhrase, onSave, onC
                 <Btn label="おわりを1字前へ" disabled={back(pen.end) <= pen.start} onClick={() => onChange({ end: back(pen.end) })} className="!px-2"><i className="bi bi-chevron-left" aria-hidden="true"></i></Btn>
                 <Btn label="おわりを1字後ろへ" onClick={() => onChange({ end: next(pen.end) })} className="!px-2"><i className="bi bi-chevron-bar-right" aria-hidden="true"></i></Btn>
             </div>
-            <textarea ref={box} rows={2} value={pen.text} onChange={e => onChange({ text: e.target.value })} aria-label="児童に見せるコメント" placeholder={pen.kind === 'good' ? '例：ようすが、よく伝わってくるよ！' : pen.kind === 'ask' ? '例：そのとき、どんな気持ちだった？' : '例：漢字で書けるかな？'}
+            <textarea ref={box} rows={2} maxLength={1000} value={pen.text} onChange={e => onChange({ text: e.target.value })} aria-label="児童に見せるコメント" placeholder={pen.kind === 'good' ? '例：ようすが、よく伝わってくるよ！' : pen.kind === 'ask' ? '例：そのとき、どんな気持ちだった？' : '例：漢字で書けるかな？'}
                 onKeyDown={e => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && text) { e.preventDefault(); onSave(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } }} className="field leading-relaxed resize-y" />
             <details className="group kb-hide" open={wide && !pen.id}>
                 <summary className="min-h-[44px] flex items-center gap-1 cursor-pointer text-sm font-bold text-slate-700"><i className="bi bi-chevron-right transition-transform group-open:rotate-90" aria-hidden="true"></i>いつもの言葉から選ぶ</summary>
@@ -92,7 +92,7 @@ const MarksPanel = ({ draft, marks, on, onPickMark, onEdit, onNote, onStamp, onG
             {!editor && <div className="shrink-0 border-t border-slate-300 bg-slate-50 p-3 space-y-2">
                 <div className="flex items-end gap-2">
                     <label className="flex-1 min-w-0 text-sm font-bold text-slate-800">ひとこと
-                        <textarea rows={2} value={note} onChange={e => typeNote(e.target.value)} onBlur={flush} placeholder="作品ぜんたいへの言葉（返すと、児童に見えます）" className="field mt-1 leading-relaxed resize-y !font-normal block" />
+                        <textarea rows={2} maxLength={1000} value={note} onChange={e => typeNote(e.target.value)} onBlur={flush} placeholder="作品ぜんたいへの言葉（返すと、児童に見えます）" className="field mt-1 leading-relaxed resize-y !font-normal block" />
                     </label>
                     <Btn aria-expanded={more} label="ひとことの例を出す" icon="bi-chat-quote" onClick={() => setMore(v => !v)} />
                 </div>
@@ -210,9 +210,8 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
             else if (r.state === 'opening' && r.why && open !== 'board') toast('部屋を開けていません。つなぐためのサーバーに届きません。インターネットにつながっているか、たしかめてください。つづけてためしています。', 'error');
         },
         onMessage: (m, g) => {
-            if (m.type === 'submission' && m.data && typeof m.data === 'object') {
-                const d = { ...normalizeDraft(m.data), clientId: g.key };
-                delete d.peerId;        // 前の版のためのもの。つなぐたびに変わるので、しまわない
+            if (m.type === 'submission' && m.data && str(m.data.id)) {
+                const d = { ...admitWork(m.data), clientId: g.key };
                 if (d.status !== 'submitted') { inbox.current.push(d); if (!inTimer.current) inTimer.current = setTimeout(drain, 250); return; }
                 drain();
                 // しまい終わってから「受けとった」と返す。しまえていないのに返すと、児童の画面では提出ずみなのに、このタブを閉じたら消えてしまう
@@ -319,10 +318,10 @@ const TeacherApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
         const works = [];
         for (const { data } of list) {
             if (data && Array.isArray(data.drafts)) {
-                const r = mergeLists(all, data.drafts.filter(isWork).map(normalizeDraft));
+                const r = mergeLists(all, data.drafts.filter(isWork).map(admitDraft));
                 all = r.list; added += r.added; renewed += r.renewed;
                 if (data.phrases && typeof data.phrases === 'object') { const n = {}; for (const [k] of KINDS) n[k] = Array.from(new Set([...phrases[k], ...(Array.isArray(data.phrases[k]) ? data.phrases[k].filter(x => typeof x === 'string') : [])])); setPhrases(n); save(PHRASES_KEY, n); }
-            } else if (isWork(data)) works.push(normalizeDraft(data)); else bad++;
+            } else if (isWork(data)) works.push(admitWork(data)); else bad++;
         }
         for (const w of works) {
             const d = claim(all, w), mine = all.find(x => x.id === d.id), next = fromFile(mine, d);

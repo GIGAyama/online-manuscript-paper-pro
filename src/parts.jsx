@@ -149,11 +149,32 @@ const Toast = ({ toast, onClose }) => {
                 <div key={toast.id} className={`pointer-events-auto flex items-center gap-3 pl-4 pr-2 py-1.5 rounded-2xl shadow-xl text-white font-bold max-w-[34rem] animate-toast ${toast.type === 'error' ? 'bg-rose-700' : toast.type === 'info' ? 'bg-blue-800' : 'bg-slate-800'}`}>
                     <i className={`bi ${toast.type === 'error' ? 'bi-exclamation-triangle-fill' : toast.type === 'info' ? 'bi-info-circle-fill' : 'bi-check-circle-fill text-emerald-300'} text-lg shrink-0`} aria-hidden="true"></i>
                     <span className="min-w-0 py-1.5 leading-relaxed">{furi(toast.message)}</span>
-                    {toast.act && <button type="button" onClick={() => { toast.act.run(); onClose(); }} className="shrink-0 min-h-[44px] px-3 rounded-xl bg-white text-slate-900 font-bold">{furi(toast.act.label)}</button>}
+                    {toast.act && <button type="button" onClick={() => { const { act } = toast; onClose(); act.run(); }} className="shrink-0 min-h-[44px] px-3 rounded-xl bg-white text-slate-900 font-bold">{furi(toast.act.label)}</button>}
                     <button type="button" onClick={onClose} aria-label="お知らせを閉じる" className="shrink-0 w-11 h-11 rounded-xl text-white hover:bg-white/20"><i className="bi bi-x-lg" aria-hidden="true"></i></button>
                 </div>
             )}
         </div>
+    );
+};
+
+/** 中の画面を描けなくなっても、アプリ全体をまっ白にしないで、かわりのもの（instead）を出す */
+class Guard extends React.Component {
+    constructor(p) { super(p); this.state = { bad: false }; }
+    static getDerivedStateFromError() { return { bad: true }; }
+    render() { return this.state.bad ? this.props.instead : this.props.children; }
+}
+/** 画面を描けなくなったときに出すもの。作品は、もう端末にしまってある。開き直してもだめなときのために、控えをとれるようにしておく。keep … 控えをとる */
+const Broken = ({ kid, keep }) => {
+    const t = kid ? furi : plainText;
+    return (
+        <div role="alert" className="flex-1 flex"><div className="m-auto max-w-md p-6 text-center">
+            <i className="bi bi-exclamation-triangle-fill text-5xl text-amber-700" aria-hidden="true"></i>
+            <p className="mt-3 text-lg font-bold text-slate-900 leading-loose">{t('{画面|がめん}を うまく 出せませんでした。{作品|さくひん}は、この{端末|たんまつ}に のこっています。')}</p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Btn tone="dark" icon="bi-arrow-clockwise" onClick={() => window.location.reload()}>{t('{開|ひら}き{直|なお}す')}</Btn>
+                <Btn icon="bi-download" onClick={keep}>{t('{作品|さくひん}を ファイルに する')}</Btn>
+            </div>
+        </div></div>
     );
 };
 

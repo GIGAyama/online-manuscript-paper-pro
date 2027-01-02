@@ -16,7 +16,7 @@
  */
 const CACHE_PREFIX = 'genko-pro-';
 // APP_VERSION は手で上げない。node tools/build-sw.mjs が先読み対象の中身から自動で決める
-const APP_VERSION = 'vc501223b'; /* __APP_VERSION__ */
+const APP_VERSION = 'v7a8835ae'; /* __APP_VERSION__ */
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 
 const APP_SHELL = [
@@ -62,11 +62,11 @@ const APP_SHELL = [
 // ⚠️ 2026-08-28、ライブラリ・アイコン・書体をすべて自己ホストにしたので、
 //    ここに並べる CDN は 1 つも要らなくなった。空のままにしておくこと。
 //    書き足すということは、また外から取りはじめたということである。
-//
-//    書体そのもの（fonts/*.woff2）は先読みに入れていない。入れると先読みが
-//    重くなるが、画面が出れば必ず取りにいくので、その 1 回で下の実行時
-//    キャッシュに入る。2 回目からはオフラインでも同じように出る。
 const RUNTIME_CACHE_HOSTS = [];
+
+// 書体（fonts/*.woff2）は、先読みには入れない（重くなって、オフラインのじゅんびが おそくなる）。
+// 画面と原稿用紙でよく使う面だけ、そのあとで控える。ほかの面（めずらしい漢字など）は、使ったときに実行時の控えに入る。
+const FONTS = ['./fonts/zen-maru-gothic-500-1.woff2', './fonts/zen-maru-gothic-500-2.woff2', './fonts/shippori-mincho-400-1.woff2', './fonts/shippori-mincho-400-2.woff2'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -93,6 +93,16 @@ self.addEventListener('activate', (event) => {
         .filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME)
         .map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
+      .then(() => {
+        // はじめて開いたときの書体は、この番人が働きはじめる前に読まれるので、下の実行時の控えに入らない。
+        // そのまま 2 回目を圏外で開くと、書体だけが変わってしまう。よく使う面だけ、ここで控える
+        // （いま読んだばかりなので、ふつうはブラウザの手もとから取れて、通信はふえない）。
+        // ⚠️ 終わるのを待たない（return しない）。待つと、書体が届くまで、画面の読みこみがぜんぶ止まる。
+        //    学校の遅い回線で「さいしんに する」をおすと、何秒も白いままになった。取れなくても、つぎに使ったときに控えに入る
+        caches.open(CACHE_NAME).then((cache) => FONTS.forEach(async (url) => {
+          try { if (!await cache.match(url)) await cache.add(url); } catch (e) { /* つぎの機会に */ }
+        }));
+      })
   );
 });
 

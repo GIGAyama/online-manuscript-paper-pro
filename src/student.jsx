@@ -64,7 +64,7 @@ const PlanPanel = ({ memo, onChange, onInsert, locked }) => (
         {PLAN_PARTS.map(([k, name, hint]) => (
             <div key={k} className="flex gap-2 items-start">
                 <label className="flex-1 min-w-0 font-bold text-slate-800">{furi(name)}
-                    <textarea rows={2} readOnly={locked} value={memo[k]} onChange={e => onChange({ ...memo, [k]: e.target.value })} placeholder={plainText(hint)} className="field block leading-relaxed resize-y" />
+                    <textarea rows={2} readOnly={locked} maxLength={2000} value={memo[k]} onChange={e => onChange({ ...memo, [k]: e.target.value })} placeholder={plainText(hint)} className="field block leading-relaxed resize-y" />
                 </label>
                 {!locked && memo[k].trim() && <Btn tone="soft" icon="bi-arrow-down" label={`「${plainText(name)}」のメモを、作文に入れる`} onClick={() => onInsert(memo[k].trim())} className="mt-7" />}
             </div>
@@ -327,20 +327,24 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     };
     const edit = (patch) => {
         const d = now.current.draft;
-        if (isLocked(d) || sending) return;
+        if (isLocked(d) || busy.current) return;
         put({ draft: { ...d, ...patch }, saved: false });
         keepDraft();
         dirtyAt.current = dirtyAt.current || Date.now();
         clearTimeout(timer.current);
         timer.current = setTimeout(commit, Math.min(600, Math.max(0, dirtyAt.current + 4000 - Date.now())));   // 打ちつづけていても、4 秒に 1 回は送る
     };
-    const write = (content) => {
-        const before = now.current.draft.content, p = past.current, t = Date.now(), last = p.back[p.back.length - 1];
+    /** more … 文といっしょに変えるもの */
+    const write = (content, more) => {
+        const before = now.current.draft.content;
+        // 長すぎて入りきらないときは、何も変えない（うしろの文が、だまって切れないように）
+        if (content.length > before.length && capText(content) !== content) { toast('{長|なが}すぎて、{入|はい}りませんでした', 'error'); return; }
+        const p = past.current, t = Date.now(), last = p.back[p.back.length - 1];
         // もどす の 1 歩分。1 字ずつではなく、手が止まったところか、20 字くらいまとめて
         if (last === undefined || t - p.at > 1200 || Math.abs(before.length - last.length) >= 20 || before.length - content.length >= 10) { if (last !== before) p.back.push(before); if (p.back.length > 200) p.back.shift(); }
         p.at = t; p.fwd = [];
         if (before.length - content.length >= 30) remember(before);
-        edit({ content });
+        edit({ content, ...more });
     };
     /** もどす（from が back）・やり直す（from が fwd） */
     const step = (from, to) => {
@@ -383,6 +387,11 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     };
     const read = (d) => { if (!isReturned(d) || receipts[d.id] === d.returnedAt) return; setReceipts(r => { const n = { ...r, [d.id]: d.returnedAt }; save(READ_RECEIPTS_KEY, n); return n; }); };
     const openWork = (d) => { show(d); read(d); };
+    /** 知らせの「もどす」。その作品 id を開いていなければ、開いてから、もどす（おすまでのあいだに、べつの作品を開いていることがある） */
+    const revert = (id, run) => {
+        if (now.current.draft.id !== id) { const d = now.current.list.find(x => x.id === id && !x.deletedAt); if (!d) return; openWork(d); }
+        if (isLocked(now.current.draft) || busy.current) toast('いまは {直|なお}せないので、もどせませんでした', 'info'); else run();
+    };
     useEffect(() => { if (!hidden) read(now.current.draft); }, []);      // 開いたときから出ている作品は、もう見たことにする
     const startNew = () => {
         const from = now.current.draft;
@@ -409,7 +418,7 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     };
     const exportWork = (d) => { downloadText(`${d.name || 'なまえなし'}_${d.title || '作文'}.json`, JSON.stringify(d, null, 2)); toast('ファイルに しました。ダウンロードの フォルダーに あります。'); };
     const takeFiles = (files) => {
-        const works = files.flatMap(f => (f.data && Array.isArray(f.data.drafts) ? f.data.drafts : [f.data])).filter(d => d && typeof d === 'object' && typeof d.content === 'string').map(d => withReturnTime(normalizeDraft(d)));
+        const works = files.flatMap(f => (f.data && Array.isArray(f.data.drafts) ? f.data.drafts : [f.data])).filter(d => d && typeof d === 'object' && typeof d.content === 'string').map(d => withReturnTime(admitDraft(d)));
         if (!works.length) { toast('この ファイルは {開|ひら}けませんでした', 'error'); return; }
         commit();
         const from = now.current.draft, done = [], kept = [], undo = [];
@@ -420,21 +429,23 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
             // 名前の無いファイルは、先生がクラスに配った「書き出し」。みんな同じ番号なので、この子の作品として、番号をつけ直す
             const x = mine ? joinCopies(mine, d) : d.status === 'draft' && !d.name.trim() && !teacherTime(d) ? { ...d, id: uuid(), class: d.class || from.class, name: from.name } : d;
             if (x === mine && !mine.deletedAt) kept.push(d);        // この端末のもののほうが新しい（か、同じ）
-            if (mine && x.content !== mine.content) { remember(mine.content, mine.id); undo.push(mine); }
+            if (mine && !sameWork(x, mine, OWN_KEYS)) { if (x.content !== mine.content) remember(mine.content, mine.id); undo.push(mine); }
             const next = { ...x, deletedAt: undefined };
             list = upsert(list, next); done.push(next);
         }
         put({ list }); store();
         openWork(done[0]);
         if (kept.length === works.length) toast('この{端末|たんまつ}の {作品|さくひん}のほうが {新|あたら}しいか、同じでした。そのままに しました。', 'info', { label: 'べつの{作品|さくひん}で {開|ひら}く', run: () => { const w = kept[0]; copy(w); } });
-        else if (undo.length) toast('ファイルの 文に しました。この{端末|たんまつ}に あった文は「{前|まえ}の文に もどす」に あります。', 'success', works.length === 1 ? { label: 'もどす', run: () => { write(undo[0].content); } } : undefined);
+        else if (undo.length) toast(`ファイルの {作品|さくひん}に しました。${undo.some(d => d.content !== list.find(x => x.id === d.id).content) ? 'この{端末|たんまつ}に あった文は「{前|まえ}の文に もどす」に あります。' : ''}`, 'success',
+            works.length === 1 ? { label: 'もどす', run: () => revert(undo[0].id, () => write(undo[0].content, Object.fromEntries(OWN_KEYS.map(k => [k, undo[0][k]])))) } : undefined);
         else toast(works.length > 1 ? `${works.length}こ {読|よ}みこみました` : '{読|よ}みこみました');
     };
 
     /* ---- 先生とのやりとり ---- */
     const takeReturn = (raw) => {
         // 前の版の先生の端末は、返した時刻を書かない。作品に残っているのは前の時刻なので、見ない（2 回めの返却が、もう見たものになってしまう）
-        const theirs = withReturnTime(normalizeDraft(guest.v < 2 ? { ...raw, returnedAt: undefined, teacherAt: undefined } : raw)), mine = now.current.draft.id === theirs.id ? now.current.draft : now.current.list.find(x => x.id === theirs.id);
+        if (!raw || typeof raw !== 'object' || !str(raw.id)) return;
+        const theirs = withReturnTime(admitDraft(guest.v < 2 ? { ...raw, returnedAt: undefined, teacherAt: undefined } : raw)), mine = now.current.draft.id === theirs.id ? now.current.draft : now.current.list.find(x => x.id === theirs.id);
         const active = now.current.draft.id === theirs.id, d = fromTeacher(mine, theirs);
         const back = isReturned(d) && d.returnedAt !== (mine && mine.returnedAt);
         if (back) d.deletedAt = undefined;
@@ -488,9 +499,10 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
         if (why) { guest.nudge(); toast('{先生|せんせい}から {返事|へんじ}が ありません。少し まってから、もう一度「{提出|ていしゅつ}する」を おしてください。', 'error'); return; }
         // 返事を待つあいだに赤ペンが届いていたら、それも残す。べつのタブで文が書きかわっていたら、そちらはまだ出していないので、「提出ずみ」にしない
         const active = now.current.draft.id === d.id, cur = (active ? now.current.draft : now.current.list.find(x => x.id === d.id)) || d;
-        if (cur.content === d.content) { const done = { ...cur, status: 'submitted', clientId, paper: d.paper, updatedAt: d.updatedAt, updatedTimestamp: d.updatedTimestamp }; put({ list: upsert(now.current.list, done), ...(active ? { draft: done } : {}) }); store(); }
+        const same = sameWork(cur, d, OWN_KEYS);
+        if (same) { const done = { ...cur, status: 'submitted', clientId, paper: d.paper, updatedAt: d.updatedAt, updatedTimestamp: d.updatedTimestamp }; put({ list: upsert(now.current.list, done), ...(active ? { draft: done } : {}) }); store(); }
         remember(d.content, d.id);
-        toast('{先生|せんせい}に とどきました！');
+        if (same) toast('{先生|せんせい}に とどきました！'); else toast('おくっている あいだに、べつの ところで {書|か}きかわりました。もう一度「{提出|ていしゅつ}する」を おしてください。', 'info');
     };
     const submit = async () => {
         commit();
@@ -526,9 +538,9 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
     const seen = panel === 'check' ? hints : deck, card = panel === 'check' || panel === 'marks' ? seen[Math.min(at, seen.length - 1)] : null;
     const lit = card && card.kind !== 'note' ? card : null;       // 原稿用紙の上で、色をつけて見せるもの
     const fixMark = (m) => {
-        const mark = (done) => { const d = now.current.draft, pc = parseCorrectionData(d.correction, d.content); edit({ correction: JSON.stringify({ baseText: pc.baseText, items: pc.items.map(x => (x.id === m.id ? { ...x, status: done ? 'resolved' : 'active' } : x)) }) }); };
+        const { id } = now.current.draft, mark = (done) => { const d = now.current.draft, pc = parseCorrectionData(d.correction, d.content); edit({ correction: JSON.stringify({ baseText: pc.baseText, items: pc.items.map(x => (x.id === m.id ? { ...x, status: done ? 'resolved' : 'active' } : x)) }) }); };
         mark(true);
-        toast(todo > 1 ? '「なおした」に しました' : 'ぜんぶ 見ました！ もう一度 {提出|ていしゅつ}しましょう。', 'success', { label: 'もどす', run: () => mark(false) });
+        toast(todo > 1 ? '「なおした」に しました' : 'ぜんぶ 見ました！ もう一度 {提出|ていしゅつ}しましょう。', 'success', { label: 'もどす', run: () => revert(id, () => mark(false)) });
     };
     const goMark = (m) => { setTab('write'); moveCaret(m.start, m.end, true); };
     const twice = useTwice();
@@ -634,13 +646,13 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
                     {writing && !small && (
                         <div className="shrink-0 px-3 pt-2 flex flex-wrap gap-2 kb-hide">
                             <div className={`flex-[1_1_200px] min-w-0 flex gap-2 ${flat && who ? 'hidden' : ''}`}>
-                                <input ref={titleBox} type="text" readOnly={locked} value={draft.title} onChange={e => edit({ title: e.target.value })} aria-label="題名" placeholder="だいめい" autoComplete="off" className="field font-bold text-lg flex-1 min-w-0" />
+                                <input ref={titleBox} type="text" readOnly={locked} maxLength={200} value={draft.title} onChange={e => edit({ title: e.target.value })} aria-label="題名" placeholder="だいめい" autoComplete="off" className="field font-bold text-lg flex-1 min-w-0" />
                                 {fold && !who && <Btn icon="bi-person-fill" onClick={() => setWho(true)} className={`max-w-[42%] text-sm ${draft.name ? '' : '!border-rose-400 !text-rose-800'}`}><span className="block truncate">{draft.name || furi('{名前|なまえ}')}</span></Btn>}
                             </div>
                             {(!fold || who) && (
                                 <div className="flex-[1_1_230px] flex gap-2">
-                                    <input type="text" readOnly={locked} value={draft.class} onChange={e => edit({ class: e.target.value })} aria-label="学年・組" placeholder="3年1組" autoComplete="off" className="field !w-[40%]" />
-                                    <input ref={nameBox} type="text" readOnly={locked} value={draft.name} onChange={e => edit({ name: e.target.value })} aria-label="名前" placeholder="なまえ" autoComplete="off" className="field flex-1 min-w-0" />
+                                    <input type="text" readOnly={locked} maxLength={60} value={draft.class} onChange={e => edit({ class: e.target.value })} aria-label="学年・組" placeholder="3年1組" autoComplete="off" className="field !w-[40%]" />
+                                    <input ref={nameBox} type="text" readOnly={locked} maxLength={60} value={draft.name} onChange={e => edit({ name: e.target.value })} aria-label="名前" placeholder="なまえ" autoComplete="off" className="field flex-1 min-w-0" />
                                     {fold && <Btn onClick={() => setWho(false)}>OK</Btn>}
                                 </div>
                             )}
@@ -688,7 +700,7 @@ const StudentApp = ({ hidden, settings, setSettings, toast, print, printTarget, 
             <WorksModal isOpen={open === 'works'} onClose={() => setOpen(null)} list={list} currentId={draft.id} isNew={isNew} onOpen={openWork} onNew={startNew} onCopy={copy} onExport={exportWork} onTrash={trash}
                 onRestore={d => setList(d.id, { deletedAt: undefined })} onEmpty={emptyTrash} onFiles={takeFiles} />
             <HistoryModal isOpen={open === 'history'} onClose={() => setOpen(null)} items={open === 'history' ? load(HISTORY_KEY, []).filter(x => x.id === draft.id && x.text !== draft.content) : NONE}
-                onPick={x => { remember(draft.content); moveCaret(x.text.length); write(x.text); setOpen(null); toast('{前|まえ}の文に もどしました', 'success', { label: '{取|と}り{消|け}す', run: () => step('back', 'fwd') }); }} />
+                onPick={x => { const { id, content } = draft; remember(content); moveCaret(x.text.length); write(x.text); setOpen(null); toast('{前|まえ}の文に もどしました', 'success', { label: '{取|と}り{消|け}す', run: () => revert(id, () => write(content)) }); }} />
             <StudentSettings isOpen={open === 'settings'} onClose={() => setOpen(null)} settings={settings} onChange={v => setSettings({ ...settings, ...v })} byTeacher={!!klass.paper} install={install} />
             <InstallHelp install={install} />
         </div>

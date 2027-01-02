@@ -73,9 +73,18 @@ const safeParse = (raw, fallback) => {
     return fallback;
   }
 };
+const str = (v, n) => typeof v === 'string' ? n ? v.slice(0, n) : v : '';
+const TEXT_MAX = 60000,
+  LINES_MAX = 2000;
+const capText = v => {
+  const s = str(v, TEXT_MAX);
+  let n = 0;
+  return s.split('\n', LINES_MAX + 2).length <= LINES_MAX + 1 ? s : s.replace(/\n/g, () => ++n > LINES_MAX ? '' : '\n');
+};
+const TIMES = ['deletedAt', 'returnedAt', 'teacherAt', 'gotAt', 'updatedTimestamp'],
+  isTime = v => typeof v === 'number' && v >= 0 && v <= 8.64e15;
 const normalizeDraft = raw => {
   const d = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const str = v => typeof v === 'string' ? v : '';
   const memo = d.memo && typeof d.memo === 'object' ? {
     a: str(d.memo.a),
     b: str(d.memo.b),
@@ -89,16 +98,34 @@ const normalizeDraft = raw => {
     name: str(d.name),
     content: str(d.content),
     status: DRAFT_STATUSES.includes(d.status) ? d.status : 'draft',
-    correction: d.correction === null || d.correction === undefined ? '' : d.correction,
+    correction: typeof d.correction === 'string' ? d.correction : d.correction && typeof d.correction === 'object' ? JSON.stringify(d.correction) : '',
     note: str(d.note),
     stamp: STAMPS.includes(d.stamp) ? d.stamp : '',
     checks: Array.isArray(d.checks) ? d.checks.filter(x => typeof x === 'string') : []
   };
   if (memo && (memo.a || memo.b || memo.c)) out.memo = memo;else delete out.memo;
   if (d.paper && typeof d.paper === 'object') out.paper = paperOf(d.paper);else delete out.paper;
-  for (const k of ['deletedAt', 'returnedAt', 'teacherAt', 'gotAt', 'updatedTimestamp']) if (typeof out[k] !== 'number') delete out[k];
+  for (const k of TIMES) if (!isTime(out[k])) delete out[k];
   for (const k of ['returnedText', 'clientId', 'sourceId']) if (typeof out[k] !== 'string') delete out[k];
   return out;
+};
+const COMES = ['id', 'title', 'class', 'name', 'content', 'status', 'correction', 'note', 'stamp', 'checks', 'memo', 'paper', 'returnedText', 'clientId', 'sourceId', 'updatedAt', 'sample', ...TIMES];
+const admitDraft = raw => {
+  const d = normalizeDraft(raw && typeof raw === 'object' ? Object.fromEntries(COMES.filter(k => k in raw).map(k => [k, raw[k]])) : null),
+    cut = (k, n) => {
+      if (d[k] !== undefined) d[k] = str(d[k], n);
+    };
+  for (const [k, n] of [['id', 200], ['title', 200], ['class', 60], ['name', 60], ['note', 2000], ['clientId', 200], ['sourceId', 200], ['updatedAt', 40]]) cut(k, n);
+  for (const k of ['content', 'returnedText']) if (d[k] !== undefined) d[k] = capText(d[k]);
+  if (d.correction.length > TEXT_MAX * 5) d.correction = '';
+  if (d.memo) d.memo = {
+    a: d.memo.a.slice(0, 2000),
+    b: d.memo.b.slice(0, 2000),
+    c: d.memo.c.slice(0, 2000)
+  };
+  d.checks = d.checks.slice(0, 40).map(x => x.slice(0, 40));
+  if (d.sample !== true) delete d.sample;
+  return d;
 };
 const createEmptyDraft = () => normalizeDraft({
   id: uuid()
@@ -192,6 +219,22 @@ const formatRoomCode = code => {
   return c.length > 5 ? `${c.slice(0, 5)}-${c.slice(5)}` : c;
 };
 const peerIdForRoomCode = code => PEER_ID_PREFIX + normalizeRoomCode(code);
+const MARKS_MAX = 500;
+const tidyMark = (x, i) => {
+  const at = v => Number.isInteger(v) && v >= 0 ? v : 0,
+    start = at(x.start);
+  return {
+    id: str(x.id, 60) || `m${i}`,
+    start,
+    end: Math.max(start, at(x.end)),
+    comment: str(x.comment),
+    originalText: str(x.originalText),
+    status: x.status === 'resolved' ? 'resolved' : 'active',
+    ...(['fix', 'ask', 'good'].includes(x.kind) ? {
+      kind: x.kind
+    } : {})
+  };
+};
 const parseCorrectionData = (raw, fallbackText) => {
   let parsed = raw;
   while (typeof parsed === 'string') {
@@ -205,7 +248,7 @@ const parseCorrectionData = (raw, fallbackText) => {
     baseText: fallbackText || '',
     items: []
   };
-  const real = list => list.filter(x => x && typeof x === 'object');
+  const real = list => list.filter(x => x && typeof x === 'object').slice(0, MARKS_MAX).map(tidyMark);
   if (Array.isArray(parsed)) return {
     baseText: fallbackText || '',
     items: real(parsed)
@@ -529,7 +572,13 @@ const withDone = (items, other) => {
     } : x;
   });
 };
+const ownOf = ({
+  memo
+}) => ({
+  memo
+});
 const later = (a, b) => Math.max(a || 0, b || 0) || undefined;
+const written = d => d.updatedTimestamp || 0;
 const teacherTime = d => Math.max(d && d.teacherAt || 0, d && d.returnedAt || 0);
 const withReturnTime = d => RETURNED_STATUSES.includes(d.status) && !d.returnedAt ? {
   ...d,
@@ -553,6 +602,7 @@ const fromTeacher = (mine, theirs) => {
   return {
     ...theirs,
     ...mine,
+    ...ownOf(mine),
     correction: b.items.length || theirs.correction ? JSON.stringify({
       baseText: b.baseText,
       items: withDone(b.items, a.items)
@@ -565,8 +615,17 @@ const fromTeacher = (mine, theirs) => {
     status: fresh ? theirs.status : mine.status
   };
 };
+const admitWork = (raw, now = Date.now()) => {
+  const {
+    sourceId,
+    ...d
+  } = admitDraft(raw);
+  for (const k of ['teacherAt', 'returnedAt']) if (d[k] > now) d[k] = now;
+  return d;
+};
 const fromStudent = (mine, theirs) => {
   if (!mine) return theirs;
+  if (mine.clientId && theirs.clientId && mine.clientId !== theirs.clientId && theirs.status !== 'submitted' && (written(theirs) < written(mine) || mine.status === 'submitted' || mine.status === 'completed')) return mine;
   const word = (theirs.teacherAt || 0) > (mine.teacherAt || 0) ? theirs : mine;
   let correction = theirs.correction;
   if (word === mine && mine.correction) {
@@ -581,6 +640,7 @@ const fromStudent = (mine, theirs) => {
   return {
     ...mine,
     ...theirs,
+    ...ownOf(theirs),
     correction,
     note: word.note,
     stamp: word.stamp,
@@ -591,7 +651,6 @@ const fromStudent = (mine, theirs) => {
     status: unseen ? mine.status : theirs.status
   };
 };
-const written = d => d.updatedTimestamp || 0;
 const joinCopies = (x, y) => {
   const [a, b] = written(y) > written(x) ? [y, x] : [x, y];
   return teacherTime(b) > teacherTime(a) ? {
@@ -599,7 +658,8 @@ const joinCopies = (x, y) => {
     gotAt: b.gotAt
   } : a;
 };
-const sameWork = (a, b) => ['title', 'class', 'name', 'content', 'memo', 'checks', 'status', 'correction', 'note', 'stamp', 'returnedAt'].every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+const OWN_KEYS = ['title', 'class', 'name', 'content', 'memo'];
+const sameWork = (a, b, keys = [...OWN_KEYS, 'checks', 'status', 'correction', 'note', 'stamp', 'returnedAt']) => keys.every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 const fromFile = (mine, d) => {
   if (mine && !(written(d) > written(mine) || written(d) === written(mine) && mine.status === 'draft')) return joinCopies(mine, d);
   return fromStudent(mine, d.status === 'draft' || d.status === 'rework' && written(d) > (d.returnedAt || 0) ? {
@@ -977,6 +1037,7 @@ const sampleDrafts = (now = Date.now()) => WORKS.map(([name, klass, title, conte
 const LINK_VERSION = 2;
 const PING = 15000;
 const SILENT = 45000;
+const RING = 5000;
 const WAITS = [1000, 2000, 4000, 8000, 15000, 30000];
 const waitFor = n => WAITS[Math.min(n, WAITS.length - 1)] * (0.7 + Math.random() * 0.6);
 const read = raw => {
@@ -1092,7 +1153,7 @@ class RoomHost {
   welcome(conn) {
     const meta = conn.metadata || {},
       g = {
-        key: typeof meta.clientId === 'string' ? meta.clientId : conn.peer,
+        key: str(meta.clientId, 60) || conn.peer,
         v: Number(meta.v) || 1,
         conn,
         at: Date.now()
@@ -1124,9 +1185,10 @@ class RoomHost {
         });
         return;
       }
-      if (d.type === 'sync_request' && typeof d.clientId === 'string' && d.clientId !== g.key) {
+      const name = d.type === 'sync_request' && str(d.clientId, 60);
+      if (name && name !== g.key) {
         this.guests.delete(g.key);
-        g.key = d.clientId;
+        g.key = name;
         enter();
       }
       this.onMessage(d, g);
@@ -1238,6 +1300,7 @@ class RoomGuest {
   hang() {
     clearTimeout(this.timer);
     clearTimeout(this.wait);
+    clearTimeout(this.ring);
     clearInterval(this.beat);
     const c = this.conn;
     this.conn = null;
@@ -1250,6 +1313,7 @@ class RoomGuest {
     this.hang();
     this.say(w.first ? 'calling' : 'again');
     this.wait = setTimeout(() => this.fail('silent'), 15000);
+    this.dials = 0;
     const p = this.peer;
     if (p && p.open && !p.disconnected && !p.destroyed) {
       this.dial(p, w);
@@ -1265,6 +1329,10 @@ class RoomGuest {
     q.on('error', e => {
       if (this.peer !== q || !this.want) return;
       if (this.state === 'on' && this.conn && this.conn.open) return;
+      if (e.type === 'webrtc' && this.dials < 3) {
+        this.redial();
+        return;
+      }
       this.fail(e.type === 'peer-unavailable' ? 'nobody' : e.type === 'browser-incompatible' ? 'browser' : 'net');
     });
   }
@@ -1281,6 +1349,10 @@ class RoomGuest {
       return;
     }
     const mine = () => this.conn === c;
+    if (++this.dials < 2) this.ring = setTimeout(() => {
+      const pc = c.peerConnection;
+      if (mine() && !c.open && pc && pc.signalingState === 'have-local-offer') this.redial();
+    }, RING);
     c.on('open', () => {
       if (!mine()) return;
       clearTimeout(this.wait);
@@ -1319,6 +1391,14 @@ class RoomGuest {
     };
     c.on('close', lost);
     c.on('error', lost);
+  }
+  redial() {
+    const c = this.conn,
+      p = this.peer;
+    clearTimeout(this.ring);
+    this.conn = null;
+    drop(c, 'close');
+    if (this.want && p && p.open && !p.disconnected && !p.destroyed) this.dial(p, this.want);
   }
   fail(why) {
     const w = this.want;
@@ -1658,8 +1738,11 @@ const Toast = ({
   }, furi(toast.message)), toast.act && React.createElement("button", {
     type: "button",
     onClick: () => {
-      toast.act.run();
+      const {
+        act
+      } = toast;
       onClose();
+      act.run();
     },
     className: "shrink-0 min-h-[44px] px-3 rounded-xl bg-white text-slate-900 font-bold"
   }, furi(toast.act.label)), React.createElement("button", {
@@ -1671,6 +1754,48 @@ const Toast = ({
     className: "bi bi-x-lg",
     "aria-hidden": "true"
   }))));
+};
+class Guard extends React.Component {
+  constructor(p) {
+    super(p);
+    this.state = {
+      bad: false
+    };
+  }
+  static getDerivedStateFromError() {
+    return {
+      bad: true
+    };
+  }
+  render() {
+    return this.state.bad ? this.props.instead : this.props.children;
+  }
+}
+const Broken = ({
+  kid,
+  keep
+}) => {
+  const t = kid ? furi : plainText;
+  return React.createElement("div", {
+    role: "alert",
+    className: "flex-1 flex"
+  }, React.createElement("div", {
+    className: "m-auto max-w-md p-6 text-center"
+  }, React.createElement("i", {
+    className: "bi bi-exclamation-triangle-fill text-5xl text-amber-700",
+    "aria-hidden": "true"
+  }), React.createElement("p", {
+    className: "mt-3 text-lg font-bold text-slate-900 leading-loose"
+  }, t('{画面|がめん}を うまく 出せませんでした。{作品|さくひん}は、この{端末|たんまつ}に のこっています。')), React.createElement("div", {
+    className: "mt-4 flex flex-wrap justify-center gap-2"
+  }, React.createElement(Btn, {
+    tone: "dark",
+    icon: "bi-arrow-clockwise",
+    onClick: () => window.location.reload()
+  }, t('{開|ひら}き{直|なお}す')), React.createElement(Btn, {
+    icon: "bi-download",
+    onClick: keep
+  }, t('{作品|さくひん}を ファイルに する')))));
 };
 const FullBar = ({
   text,
@@ -2900,6 +3025,7 @@ const AiReviewModal = ({
       end: r.end
     })), React.createElement("textarea", {
       ref: fitHeight,
+      maxLength: 1000,
       value: r.comment,
       onChange: e => change(i, {
         comment: e.target.value
@@ -2920,8 +3046,31 @@ const AiReviewModal = ({
     }), "\u3079\u3064\u306E\u554F\u3044\u304B\u3051\u306B\u3059\u308B")));
   }))));
 };
-const PeerJs = function (...a) {
-  return new window.Peer(...a);
+let linkKey = null;
+const makeLinkKey = async () => {
+  try {
+    const k = await window.RTCPeerConnection.generateCertificate({
+      name: 'ECDSA',
+      namedCurve: 'P-256'
+    });
+    new window.RTCPeerConnection({
+      certificates: [k]
+    }).close();
+    linkKey = k;
+  } catch (e) {}
+};
+makeLinkKey();
+const PeerJs = function (id) {
+  const good = linkKey && linkKey.expires > Date.now() + 86400000;
+  if (!good) makeLinkKey();
+  return new window.Peer(id, {
+    config: {
+      ...window.peerjs.util.defaultConfig,
+      ...(good ? {
+        certificates: [linkKey]
+      } : {})
+    }
+  });
 };
 const useRoom = h => {
   const now = useRef(h);
@@ -3564,6 +3713,7 @@ const PlanPanel = ({
 }, furi(name), React.createElement("textarea", {
   rows: 2,
   readOnly: locked,
+  maxLength: 2000,
   value: memo[k],
   onChange: e => onChange({
     ...memo,
@@ -4147,7 +4297,7 @@ const StudentApp = ({
   };
   const edit = patch => {
     const d = now.current.draft;
-    if (isLocked(d) || sending) return;
+    if (isLocked(d) || busy.current) return;
     put({
       draft: {
         ...d,
@@ -4160,9 +4310,13 @@ const StudentApp = ({
     clearTimeout(timer.current);
     timer.current = setTimeout(commit, Math.min(600, Math.max(0, dirtyAt.current + 4000 - Date.now())));
   };
-  const write = content => {
-    const before = now.current.draft.content,
-      p = past.current,
+  const write = (content, more) => {
+    const before = now.current.draft.content;
+    if (content.length > before.length && capText(content) !== content) {
+      toast('{長|なが}すぎて、{入|はい}りませんでした', 'error');
+      return;
+    }
+    const p = past.current,
       t = Date.now(),
       last = p.back[p.back.length - 1];
     if (last === undefined || t - p.at > 1200 || Math.abs(before.length - last.length) >= 20 || before.length - content.length >= 10) {
@@ -4173,7 +4327,8 @@ const StudentApp = ({
     p.fwd = [];
     if (before.length - content.length >= 30) remember(before);
     edit({
-      content
+      content,
+      ...more
     });
   };
   const step = (from, to) => {
@@ -4252,6 +4407,14 @@ const StudentApp = ({
   const openWork = d => {
     show(d);
     read(d);
+  };
+  const revert = (id, run) => {
+    if (now.current.draft.id !== id) {
+      const d = now.current.list.find(x => x.id === id && !x.deletedAt);
+      if (!d) return;
+      openWork(d);
+    }
+    if (isLocked(now.current.draft) || busy.current) toast('いまは {直|なお}せないので、もどせませんでした', 'info');else run();
   };
   useEffect(() => {
     if (!hidden) read(now.current.draft);
@@ -4341,7 +4504,7 @@ const StudentApp = ({
     toast('ファイルに しました。ダウンロードの フォルダーに あります。');
   };
   const takeFiles = files => {
-    const works = files.flatMap(f => f.data && Array.isArray(f.data.drafts) ? f.data.drafts : [f.data]).filter(d => d && typeof d === 'object' && typeof d.content === 'string').map(d => withReturnTime(normalizeDraft(d)));
+    const works = files.flatMap(f => f.data && Array.isArray(f.data.drafts) ? f.data.drafts : [f.data]).filter(d => d && typeof d === 'object' && typeof d.content === 'string').map(d => withReturnTime(admitDraft(d)));
     if (!works.length) {
       toast('この ファイルは {開|ひら}けませんでした', 'error');
       return;
@@ -4365,8 +4528,8 @@ const StudentApp = ({
         name: from.name
       } : d;
       if (x === mine && !mine.deletedAt) kept.push(d);
-      if (mine && x.content !== mine.content) {
-        remember(mine.content, mine.id);
+      if (mine && !sameWork(x, mine, OWN_KEYS)) {
+        if (x.content !== mine.content) remember(mine.content, mine.id);
         undo.push(mine);
       }
       const next = {
@@ -4387,15 +4550,14 @@ const StudentApp = ({
         const w = kept[0];
         copy(w);
       }
-    });else if (undo.length) toast('ファイルの 文に しました。この{端末|たんまつ}に あった文は「{前|まえ}の文に もどす」に あります。', 'success', works.length === 1 ? {
+    });else if (undo.length) toast(`ファイルの {作品|さくひん}に しました。${undo.some(d => d.content !== list.find(x => x.id === d.id).content) ? 'この{端末|たんまつ}に あった文は「{前|まえ}の文に もどす」に あります。' : ''}`, 'success', works.length === 1 ? {
       label: 'もどす',
-      run: () => {
-        write(undo[0].content);
-      }
+      run: () => revert(undo[0].id, () => write(undo[0].content, Object.fromEntries(OWN_KEYS.map(k => [k, undo[0][k]]))))
     } : undefined);else toast(works.length > 1 ? `${works.length}こ {読|よ}みこみました` : '{読|よ}みこみました');
   };
   const takeReturn = raw => {
-    const theirs = withReturnTime(normalizeDraft(guest.v < 2 ? {
+    if (!raw || typeof raw !== 'object' || !str(raw.id)) return;
+    const theirs = withReturnTime(admitDraft(guest.v < 2 ? {
         ...raw,
         returnedAt: undefined,
         teacherAt: undefined
@@ -4523,7 +4685,8 @@ const StudentApp = ({
     }
     const active = now.current.draft.id === d.id,
       cur = (active ? now.current.draft : now.current.list.find(x => x.id === d.id)) || d;
-    if (cur.content === d.content) {
+    const same = sameWork(cur, d, OWN_KEYS);
+    if (same) {
       const done = {
         ...cur,
         status: 'submitted',
@@ -4541,7 +4704,7 @@ const StudentApp = ({
       store();
     }
     remember(d.content, d.id);
-    toast('{先生|せんせい}に とどきました！');
+    if (same) toast('{先生|せんせい}に とどきました！');else toast('おくっている あいだに、べつの ところで {書|か}きかわりました。もう一度「{提出|ていしゅつ}する」を おしてください。', 'info');
   };
   const submit = async () => {
     commit();
@@ -4625,23 +4788,26 @@ const StudentApp = ({
     card = panel === 'check' || panel === 'marks' ? seen[Math.min(at, seen.length - 1)] : null;
   const lit = card && card.kind !== 'note' ? card : null;
   const fixMark = m => {
-    const mark = done => {
-      const d = now.current.draft,
-        pc = parseCorrectionData(d.correction, d.content);
-      edit({
-        correction: JSON.stringify({
-          baseText: pc.baseText,
-          items: pc.items.map(x => x.id === m.id ? {
-            ...x,
-            status: done ? 'resolved' : 'active'
-          } : x)
-        })
-      });
-    };
+    const {
+        id
+      } = now.current.draft,
+      mark = done => {
+        const d = now.current.draft,
+          pc = parseCorrectionData(d.correction, d.content);
+        edit({
+          correction: JSON.stringify({
+            baseText: pc.baseText,
+            items: pc.items.map(x => x.id === m.id ? {
+              ...x,
+              status: done ? 'resolved' : 'active'
+            } : x)
+          })
+        });
+      };
     mark(true);
     toast(todo > 1 ? '「なおした」に しました' : 'ぜんぶ 見ました！ もう一度 {提出|ていしゅつ}しましょう。', 'success', {
       label: 'もどす',
-      run: () => mark(false)
+      run: () => revert(id, () => mark(false))
     });
   };
   const goMark = m => {
@@ -4970,6 +5136,7 @@ const StudentApp = ({
     ref: titleBox,
     type: "text",
     readOnly: locked,
+    maxLength: 200,
     value: draft.title,
     onChange: e => edit({
       title: e.target.value
@@ -4989,6 +5156,7 @@ const StudentApp = ({
   }, React.createElement("input", {
     type: "text",
     readOnly: locked,
+    maxLength: 60,
     value: draft.class,
     onChange: e => edit({
       class: e.target.value
@@ -5001,6 +5169,7 @@ const StudentApp = ({
     ref: nameBox,
     type: "text",
     readOnly: locked,
+    maxLength: 60,
     value: draft.name,
     onChange: e => edit({
       name: e.target.value
@@ -5165,13 +5334,17 @@ const StudentApp = ({
     onClose: () => setOpen(null),
     items: open === 'history' ? load(HISTORY_KEY, []).filter(x => x.id === draft.id && x.text !== draft.content) : NONE,
     onPick: x => {
-      remember(draft.content);
+      const {
+        id,
+        content
+      } = draft;
+      remember(content);
       moveCaret(x.text.length);
       write(x.text);
       setOpen(null);
       toast('{前|まえ}の文に もどしました', 'success', {
         label: '{取|と}り{消|け}す',
-        run: () => step('back', 'fwd')
+        run: () => revert(id, () => write(content))
       });
     }
   }), React.createElement(StudentSettings, {
@@ -5350,6 +5523,7 @@ const MarkEditor = ({
   }))), React.createElement("textarea", {
     ref: box,
     rows: 2,
+    maxLength: 1000,
     value: pen.text,
     onChange: e => onChange({
       text: e.target.value
@@ -5506,6 +5680,7 @@ const MarksPanel = ({
     className: "flex-1 min-w-0 text-sm font-bold text-slate-800"
   }, "\u3072\u3068\u3053\u3068", React.createElement("textarea", {
     rows: 2,
+    maxLength: 1000,
     value: note,
     onChange: e => typeNote(e.target.value),
     onBlur: flush,
@@ -5799,12 +5974,11 @@ const TeacherApp = ({
       } else if (r.state === 'opening' && r.why && open !== 'board') toast('部屋を開けていません。つなぐためのサーバーに届きません。インターネットにつながっているか、たしかめてください。つづけてためしています。', 'error');
     },
     onMessage: (m, g) => {
-      if (m.type === 'submission' && m.data && typeof m.data === 'object') {
+      if (m.type === 'submission' && m.data && str(m.data.id)) {
         const d = {
-          ...normalizeDraft(m.data),
+          ...admitWork(m.data),
           clientId: g.key
         };
-        delete d.peerId;
         if (d.status !== 'submitted') {
           inbox.current.push(d);
           if (!inTimer.current) inTimer.current = setTimeout(drain, 250);
@@ -6100,7 +6274,7 @@ const TeacherApp = ({
       data
     } of list) {
       if (data && Array.isArray(data.drafts)) {
-        const r = mergeLists(all, data.drafts.filter(isWork).map(normalizeDraft));
+        const r = mergeLists(all, data.drafts.filter(isWork).map(admitDraft));
         all = r.list;
         added += r.added;
         renewed += r.renewed;
@@ -6110,7 +6284,7 @@ const TeacherApp = ({
           setPhrases(n);
           save(PHRASES_KEY, n);
         }
-      } else if (isWork(data)) works.push(normalizeDraft(data));else bad++;
+      } else if (isWork(data)) works.push(admitWork(data));else bad++;
     }
     for (const w of works) {
       const d = claim(all, w),
@@ -7122,6 +7296,17 @@ const TeacherSettingsModal = ({
   }, "\u305C\u3093\u3076\u6D88\u3059")))));
 };
 const wasTeacher = () => Date.now() - Number(tabGet(MODE_KEY) || 0) < 3 * 3600000;
+const rescue = (kind, name, ...keys) => {
+  const all = new Map();
+  for (const d of keys.flatMap(k => load(k, null) || []).filter(x => x && typeof x === 'object').map(normalizeDraft)) all.set(d.id, all.has(d.id) ? joinCopies(all.get(d.id), d) : d);
+  downloadText(`${name}_${today()}.json`, JSON.stringify({
+    app: 'genko-pro',
+    kind,
+    v: 1,
+    at: Date.now(),
+    drafts: [...all.values()]
+  }));
+};
 function App() {
   const [linkCode, setLinkCode] = useState(takeRoomFromLink);
   const [mode, setMode] = useState(() => !linkCode && wasTeacher() ? 'teacher' : 'student');
@@ -7246,18 +7431,27 @@ function App() {
   };
   return React.createElement("div", {
     className: "h-full flex flex-col bg-slate-100 text-slate-800 font-sans"
-  }, React.createElement(UpdateBanner, null), React.createElement(StudentApp, {
+  }, React.createElement(UpdateBanner, null), React.createElement(Guard, {
+    instead: mode === 'student' && React.createElement(Broken, {
+      kid: true,
+      keep: () => rescue('work', 'わたしの作品', STUDENT_DB_KEY, AUTOSAVE_KEY)
+    })
+  }, React.createElement(StudentApp, {
     ...shared,
     hidden: mode !== 'student',
     goTeacher: goTeacher,
     clientId: clientId,
     linkCode: linkCode,
     onLinkUsed: () => setLinkCode('')
-  }), teacherOn && React.createElement(TeacherApp, {
+  })), teacherOn && React.createElement(Guard, {
+    instead: mode === 'teacher' && React.createElement(Broken, {
+      keep: () => rescue('backup', '原稿用紙Pro_控え', TEACHER_DB_KEY)
+    })
+  }, React.createElement(TeacherApp, {
     ...shared,
     hidden: mode !== 'teacher',
     goStudent: goStudent
-  }), React.createElement("footer", {
+  })), React.createElement("footer", {
     className: "app-footer kb-hide shrink-0 w-full flex flex-nowrap items-center justify-center gap-1 bg-white border-t border-slate-200 py-1 text-center text-xs text-slate-600 font-bold no-print"
   }, React.createElement("span", {
     className: "min-w-0 truncate"

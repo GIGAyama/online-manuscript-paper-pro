@@ -7,7 +7,7 @@
  *      ・児童が直している最中に、先生が赤ペンを 1 つ足すと、打ったばかりの文が消える
  *      ・先生が赤ペンを入れたあとで、児童の端末から古い写しが届くと、赤ペンが消える
  *    の両方が起きた。 */
-import { RETURNED_STATUSES } from './store.js';
+import { RETURNED_STATUSES, admitDraft } from './store.js';
 import { parseCorrectionData } from './text.js';
 
 /** 赤ペンに、相手の端末の「なおした」の印を写す。コメントが書きかわっていたら、写さない（もう一度見てもらう） */
@@ -15,7 +15,11 @@ const withDone = (items, other) => {
     const map = new Map(other.map(x => [x.id, x]));
     return items.map(x => { const y = map.get(x.id); return y && y.comment === x.comment && y.status !== x.status ? { ...x, status: y.status } : x; });
 };
+/** 児童のもののうち、無くてもよいもの。無いのは「消した」なので、相手の端末に残っていても、もどさない */
+const ownOf = ({ memo }) => ({ memo });
 const later = (a, b) => Math.max(a || 0, b || 0) || undefined;
+/** 児童が、文を書いた時刻 */
+const written = (d) => d.updatedTimestamp || 0;
 /** 先生が最後にさわった時刻（赤ペン・返却） */
 export const teacherTime = (d) => Math.max((d && d.teacherAt) || 0, (d && d.returnedAt) || 0);
 
@@ -35,7 +39,7 @@ export const fromTeacher = (mine, theirs) => {
     const fresh = RETURNED_STATUSES.includes(theirs.status) && (!theirs.returnedAt || theirs.returnedAt > (mine.returnedAt || 0));
     // ⚠️ updatedTimestamp は、児童が文を書いた時刻のまま動かさない。返された時刻にすると、家で書き直して持ってきたファイルのほうが、古く見えてしまう
     return {
-        ...theirs, ...mine,
+        ...theirs, ...mine, ...ownOf(mine),
         correction: b.items.length || theirs.correction ? JSON.stringify({ baseText: b.baseText, items: withDone(b.items, a.items) }) : '',
         note: theirs.note, stamp: theirs.stamp, teacherAt: theirs.teacherAt, returnedText: theirs.returnedText,
         returnedAt: later(mine.returnedAt, theirs.returnedAt),
@@ -43,9 +47,20 @@ export const fromTeacher = (mine, theirs) => {
     };
 };
 
+/** 先生の端末で：児童から来た作品（つないで届いたもの・児童のファイル）を、受けとれる形にする。
+ *  つけ直した番号（sourceId）は、先生の端末だけが決める。児童の端末から来たものを信じると、ほかの子の作品を置きかえられてしまう。
+ *  赤ペンの時刻が、いまより先なら、いまにする（その子の写しの赤ペンが、いつまでも先生のものより新しくならないように） */
+export const admitWork = (raw, now = Date.now()) => {
+    const { sourceId, ...d } = admitDraft(raw);
+    for (const k of ['teacherAt', 'returnedAt']) if (d[k] > now) d[k] = now;
+    return d;
+};
 /** 先生の端末で：児童から届いた作品 theirs を、手もとの作品 mine に合わせる */
 export const fromStudent = (mine, theirs) => {
     if (!mine) return theirs;
+    // 前に使った端末に残っていた写しが、つないだだけで、ほかの端末で書いた新しい文や、提出したものを、置きかえないように。
+    // 「提出する」をおしたものは、いつでも受けとる（端末の時計は、ずれていることがある）
+    if (mine.clientId && theirs.clientId && mine.clientId !== theirs.clientId && theirs.status !== 'submitted' && (written(theirs) < written(mine) || mine.status === 'submitted' || mine.status === 'completed')) return mine;
     // 赤ペン・ひとこと・スタンプは、先生の端末のものを使う（先生が消したものが、児童の端末の古い写しでもどらないように）。先生が端末を替えたときだけは、児童の写しのほうが新しい
     const word = (theirs.teacherAt || 0) > (mine.teacherAt || 0) ? theirs : mine;
     let correction = theirs.correction;
@@ -56,7 +71,7 @@ export const fromStudent = (mine, theirs) => {
     // 児童がまだ見ていない返却があるうちは、提出のほかでは、状態を動かさない（児童の端末が submitted を送るのは、「提出する」をおしたときだけ）
     const unseen = (mine.returnedAt || 0) > (theirs.returnedAt || 0) && theirs.status !== 'submitted';
     return {
-        ...mine, ...theirs, correction,
+        ...mine, ...theirs, ...ownOf(theirs), correction,
         note: word.note, stamp: word.stamp,
         teacherAt: later(mine.teacherAt, theirs.teacherAt), returnedAt: later(mine.returnedAt, theirs.returnedAt),
         returnedText: mine.returnedText !== undefined ? mine.returnedText : theirs.returnedText, gotAt: mine.gotAt,
@@ -64,15 +79,16 @@ export const fromStudent = (mine, theirs) => {
     };
 };
 
-const written = (d) => d.updatedTimestamp || 0;
 /** 同じ作品の写しが 2 つあるとき（2 つのタブ・ファイル・書きかけの控え）、1 つにする。
  *  文は、あとで書いたほう。赤ペン・ひとこと・返却は、先生があとでさわったほう。y に新しいものが無ければ、x をそのまま返す */
 export const joinCopies = (x, y) => {
     const [a, b] = written(y) > written(x) ? [y, x] : [x, y];
     return teacherTime(b) > teacherTime(a) ? { ...fromTeacher(a, b), gotAt: b.gotAt } : a;
 };
+/** 児童が書いたもの */
+export const OWN_KEYS = ['title', 'class', 'name', 'content', 'memo'];
 /** 中身が同じか（書いた時刻だけがちがうものは、同じ） */
-export const sameWork = (a, b) => ['title', 'class', 'name', 'content', 'memo', 'checks', 'status', 'correction', 'note', 'stamp', 'returnedAt'].every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+export const sameWork = (a, b, keys = [...OWN_KEYS, 'checks', 'status', 'correction', 'note', 'stamp', 'returnedAt']) => keys.every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 
 /** 先生の端末で：児童が書き出したファイル d を読みこむ。手もとのほうが新しければ、文はそのまま（前のファイルを開いて、新しい提出を消さないように） */
 export const fromFile = (mine, d) => {

@@ -22,6 +22,12 @@
 // ==========================================================================
 /** このタブで先生用の画面を開いていたか。開き直したときに、もう一度パスワードを打たなくてよいように（3 時間まで） */
 const wasTeacher = () => Date.now() - Number(tabGet(MODE_KEY) || 0) < 3 * 3600000;
+/** 画面が動かなくなったときに、端末にしまってある作品を、ファイルにする（児童の画面でも、先生の画面でも、読みこめる形）。書きかけの控えは、もとの作品と 1 つにする */
+const rescue = (kind, name, ...keys) => {
+    const all = new Map();
+    for (const d of keys.flatMap(k => load(k, null) || []).filter(x => x && typeof x === 'object').map(normalizeDraft)) all.set(d.id, all.has(d.id) ? joinCopies(all.get(d.id), d) : d);
+    downloadText(`${name}_${today()}.json`, JSON.stringify({ app: 'genko-pro', kind, v: 1, at: Date.now(), drafts: [...all.values()] }));
+};
 
 function App() {
     const [linkCode, setLinkCode] = useState(takeRoomFromLink);
@@ -91,8 +97,8 @@ function App() {
     return (
         <div className="h-full flex flex-col bg-slate-100 text-slate-800 font-sans">
             <UpdateBanner />
-            <StudentApp {...shared} hidden={mode !== 'student'} goTeacher={goTeacher} clientId={clientId} linkCode={linkCode} onLinkUsed={() => setLinkCode('')} />
-            {teacherOn && <TeacherApp {...shared} hidden={mode !== 'teacher'} goStudent={goStudent} />}
+            <Guard instead={mode === 'student' && <Broken kid keep={() => rescue('work', 'わたしの作品', STUDENT_DB_KEY, AUTOSAVE_KEY)} />}><StudentApp {...shared} hidden={mode !== 'student'} goTeacher={goTeacher} clientId={clientId} linkCode={linkCode} onLinkUsed={() => setLinkCode('')} /></Guard>
+            {teacherOn && <Guard instead={mode === 'teacher' && <Broken keep={() => rescue('backup', '原稿用紙Pro_控え', TEACHER_DB_KEY)} />}><TeacherApp {...shared} hidden={mode !== 'teacher'} goStudent={goStudent} /></Guard>}
 
             {/* ⚠️ 1 行に収める。flex-nowrap と min-w-0 の 2 つが要る。nowrap だけだと、
                 クレジットの文字列が縮まずに列を押し広げて横スクロールになる。

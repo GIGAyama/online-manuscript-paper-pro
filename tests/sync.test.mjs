@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import './setup.mjs';
 import { normalizeDraft } from '../src/store.js';
 import { marksOf, parseCorrectionData } from '../src/text.js';
-import { fromTeacher, fromStudent, fromFile, editMarks, giveBack, lastSeenText, mergeLists, joinCopies, sameWork, claim, forStudent, withReturnTime, withTeacherTime, teacherTime } from '../src/sync.js';
+import { admitWork, OWN_KEYS, fromTeacher, fromStudent, fromFile, editMarks, giveBack, lastSeenText, mergeLists, joinCopies, sameWork, claim, forStudent, withReturnTime, withTeacherTime, teacherTime } from '../src/sync.js';
 
 const T = 'がっこうえ行きました。楽しかったです。';
 const work = (o) => normalizeDraft({ id: 'w', title: '題', class: '3年1組', name: 'さくら', content: T, status: 'submitted', updatedTimestamp: 100, ...o });
@@ -31,6 +31,43 @@ test('先生が消した「ひとこと」とスタンプは、児童の端末�
   const mine = work({ note: '', stamp: '', teacherAt: 300 });
   const got = fromStudent(mine, work({ content: T + '終わり。', note: '前のひとこと', stamp: 'star', teacherAt: 200 }));
   assert.equal(got.content, T + '終わり。'); assert.equal(got.note, ''); assert.equal(got.stamp, '');
+});
+
+test('児童から来た作品：つけ直した番号は信じない（ほかの子の作品を、置きかえられない）。先の時刻の赤ペンは、いまの時刻にする', () => {
+  const d = admitWork({ id: 'mine', sourceId: 'friend', clientId: 'evil', name: 'いたずら', content: 'のっとり', status: 'submitted', peerId: 'p', junk: 'あ'.repeat(999), teacherAt: 9e12, returnedAt: 9e12, updatedTimestamp: 9e12 }, 5000);
+  for (const k of ['sourceId', 'peerId', 'junk']) assert.ok(!(k in d), k);
+  assert.equal(claim([work({ id: 'friend', clientId: 'ok', name: 'さくら' })], d).id, 'mine');
+  assert.deepEqual([d.teacherAt, d.returnedAt, d.updatedTimestamp], [5000, 5000, 9e12]);       // 書いた時刻は、そのまま（時計のずれた端末でも、その子の作品どうしの順は正しい）
+  // 先生が、そのあとで入れた赤ペンは、消されない
+  const mine = { ...pen(work({}), [item('t', 0, 1)]), teacherAt: 6000 }; assert.equal(items(fromStudent(mine, d)).length, 1);
+});
+
+test('前に使った端末に残っていた写しは、つないだだけでは、ほかの端末で書いた新しい文や、提出したものを、置きかえない', () => {
+  const at = (o) => work({ status: 'draft', ...o }), old = at({ clientId: 'pc1', content: '前の写し', updatedTimestamp: 100 });
+  // 家の端末で書きすすめたあとで、学校の端末をつないだ
+  for (const status of ['draft', 'rework', 'submitted', 'completed']) { const mine = at({ clientId: 'pc2', content: '家で書いた文', updatedTimestamp: 500, status }); assert.equal(fromStudent(mine, old), mine, status); }
+  // 前の端末で、つづきを書きはじめた：書いている途中のものなら、あとで書いたほう。提出ずみのものは、もう一度「提出する」をおすまで、動かない
+  const more = { ...old, content: '前の端末でつづきを書いた', updatedTimestamp: 900 };
+  assert.equal(fromStudent(at({ clientId: 'pc2', updatedTimestamp: 500 }), more).content, more.content);
+  for (const status of ['submitted', 'completed']) { const mine = at({ clientId: 'pc2', content: '家で書いた文', updatedTimestamp: 500, status }); assert.equal(fromStudent(mine, more), mine); assert.equal(fromStudent(mine, { ...more, status: 'submitted' }).content, more.content); }
+  // 時計のおくれた端末からでも、「提出する」をおしたものは届く。同じ端末なら、いつものとおり（「取り消す」も届く）
+  assert.equal(fromStudent(at({ clientId: 'pc2', updatedTimestamp: 500, status: 'submitted' }), { ...old, status: 'submitted' }).content, '前の写し');
+  const back = fromStudent(at({ clientId: 'pc1', updatedTimestamp: 500, status: 'submitted' }), old); assert.equal(back.content, '前の写し'); assert.equal(back.status, 'draft');
+  // 端末の番号の無い作品（前の版のもの・ファイルから入れたもの）では、これまでどおり
+  assert.equal(fromStudent(at({ updatedTimestamp: 500, status: 'submitted' }), old).content, '前の写し');
+});
+
+test('児童が消した組み立てメモは、先生の端末でも消え、返却が届いても、もどらない', () => {
+  const wire = (d) => normalizeDraft(JSON.parse(JSON.stringify(d))), memo = { a: '前のメモ', b: '', c: '' };
+  const got = wire(fromStudent(work({ memo }), wire(work({})))); assert.ok(!('memo' in got));
+  const back = wire(fromTeacher(work({}), giveBack(work({ memo }), 'rework', []))); assert.equal(back.status, 'rework'); assert.ok(!('memo' in back));
+  // 書いてあるメモは、どちらの向きでも、児童のものが残る
+  const mine = { a: 'いまのメモ', b: '', c: '' }; assert.deepEqual(wire(fromStudent(work({ memo }), wire(work({ memo: mine })))).memo, mine); assert.deepEqual(wire(fromTeacher(work({ memo: mine }), giveBack(work({ memo }), 'rework', []))).memo, mine);
+});
+
+test('中身が同じか：児童が書いたものだけを、くらべられる', () => {
+  const a = work({ memo: { a: '1', b: '', c: '' } }); assert.ok(sameWork(a, { ...a, note: 'ひとこと', status: 'completed', updatedTimestamp: 1 }, OWN_KEYS)); assert.ok(!sameWork(a, { ...a, note: 'ひとこと' }));
+  for (const k of OWN_KEYS) assert.ok(!sameWork(a, { ...a, [k]: 'かえた' }, OWN_KEYS), k);
 });
 
 test('先生が別の端末で入れた赤ペンとひとことは、児童の写しから受けとれる', () => {
