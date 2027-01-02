@@ -146,7 +146,7 @@ const AiReviewModal = ({ entry, position, total, onApply, onSkip, onClose }) => 
                                         <span className={`inline-block mr-2 px-2 py-0.5 rounded-full text-xs font-bold ${color}`}>{label}</span>
                                         <Snippet text={text} start={r.start} end={r.end} />
                                     </p>
-                                    <textarea ref={fitHeight} maxLength={1000} value={r.comment} onChange={e => change(i, { comment: e.target.value })} rows={2} aria-label="児童に見せるコメント" className="field leading-relaxed resize-y"></textarea>
+                                    <textarea ref={fitHeight} maxLength={WORDS_MAX} value={r.comment} onChange={e => change(i, { comment: e.target.value })} rows={2} aria-label="児童に見せるコメント" className="field leading-relaxed resize-y"></textarea>
                                     {/* 問いかけは、同じ場面のほかの候補に取りかえられる。書き直した言葉も、ひと回りすると戻ってくる */}
                                     {r.others && r.others.length > 0 && (
                                         <button type="button" onClick={() => change(i, { comment: r.others[0], others: [...r.others.slice(1), r.comment].filter(Boolean) })} className="min-h-[44px] px-2 text-sm font-bold text-blue-800 hover:text-blue-900 underline"><i className="bi bi-arrow-repeat mr-1" aria-hidden="true"></i>べつの問いかけにする</button>

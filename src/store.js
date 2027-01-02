@@ -119,7 +119,9 @@ export const capText = (v) => { const s = str(v, TEXT_MAX); let n = 0; return s.
 //   returnedText  … 前に返したときの本文。baseText と同じなら持たない（同じ文を 2 つしまわない）
 //   teacherAt     … 先生が最後にさわった時刻。児童の端末が、新しい赤ペンを持っているかを、これで比べる
 //   updatedTimestamp … 児童が文を書いた時刻（前の版では、先生が赤ペンを入れた時刻のこともある）
+//   elsewhere     … 先生が見た文は、べつの端末で書いたもので、この端末の文とちがう。そのときに先生がつけた status（児童の端末だけが持つ）
 //   clientId      … 書いた端末の番号      sourceId … 先生の一覧で番号をつけ直した作品の、もとの番号（sync.js の claim）
+//   fileFrom      … この作品を、ファイルで受けとった。そのファイルを書いた端末の番号（返却をどの端末に届けるかを決めるとき、だれの作品の写しかを見分ける。sync.js の devicesOf）
 const TIMES = ['deletedAt', 'returnedAt', 'teacherAt', 'gotAt', 'updatedTimestamp'], isTime = (v) => typeof v === 'number' && v >= 0 && v <= 8.64e15;      // 日づけにできる数
 export const normalizeDraft = (raw) => {
     const d = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
@@ -140,16 +142,18 @@ export const normalizeDraft = (raw) => {
     if (memo && (memo.a || memo.b || memo.c)) out.memo = memo; else delete out.memo;
     if (d.paper && typeof d.paper === 'object') out.paper = paperOf(d.paper); else delete out.paper;
     for (const k of TIMES) if (!isTime(out[k])) delete out[k];
-    for (const k of ['returnedText', 'clientId', 'sourceId']) if (typeof out[k] !== 'string') delete out[k];
+    for (const k of ['returnedText', 'clientId', 'fileFrom', 'sourceId', 'elsewhere']) if (typeof out[k] !== 'string') delete out[k];
     return out;
 };
 
 /** ほかの端末や、ファイルから来た作品。この端末にあるもの（normalizeDraft）とちがって、決めた項目だけを通し、長さもおさえる。
  *  知らない項目に大きなものをつけたり、改行を何万も入れたりして、この端末をいっぱいにしたり、止めたりできないように */
-const COMES = ['id', 'title', 'class', 'name', 'content', 'status', 'correction', 'note', 'stamp', 'checks', 'memo', 'paper', 'returnedText', 'clientId', 'sourceId', 'updatedAt', 'sample', ...TIMES];
+const COMES = ['id', 'title', 'class', 'name', 'content', 'status', 'correction', 'note', 'stamp', 'checks', 'memo', 'paper', 'returnedText', 'clientId', 'fileFrom', 'sourceId', 'updatedAt', 'sample', ...TIMES];
+/** 先生が書く、ひとこと・コメントの長さ。書くところの上限と、受けとるときの上限を、同じにする（ちがうと、あとで黙って切れる） */
+export const WORDS_MAX = 2000;
 export const admitDraft = (raw) => {
     const d = normalizeDraft(raw && typeof raw === 'object' ? Object.fromEntries(COMES.filter(k => k in raw).map(k => [k, raw[k]])) : null), cut = (k, n) => { if (d[k] !== undefined) d[k] = str(d[k], n); };
-    for (const [k, n] of [['id', 200], ['title', 200], ['class', 60], ['name', 60], ['note', 2000], ['clientId', 200], ['sourceId', 200], ['updatedAt', 40]]) cut(k, n);
+    for (const [k, n] of [['id', 200], ['title', 200], ['class', 60], ['name', 60], ['note', WORDS_MAX], ['clientId', 200], ['fileFrom', 200], ['sourceId', 200], ['updatedAt', 40]]) cut(k, n);
     for (const k of ['content', 'returnedText']) if (d[k] !== undefined) d[k] = capText(d[k]);
     if (d.correction.length > TEXT_MAX * 5) d.correction = '';         // 赤ペンは、もとの文と、コメント。これより長いものは、赤ペンではない
     if (d.memo) d.memo = { a: d.memo.a.slice(0, 2000), b: d.memo.b.slice(0, 2000), c: d.memo.c.slice(0, 2000) };
@@ -205,4 +209,6 @@ export const load = (key, fallback) => { try { return safeParse(localStorage.get
 export const tabSet = (key, value) => { try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value); } catch (e) { /* 使えない環境では、開き直すと忘れるだけ */ } };
 export const tabGet = (key) => { try { return sessionStorage.getItem(key); } catch (e) { return null; } };
 
-export const stampTime = () => ({ updatedAt: new Date().toLocaleString('ja-JP'), updatedTimestamp: Date.now() });
+/** いまの時刻。ただし、前につけた時刻 last より、かならず後にする（端末の時計が進んでいて、あとで直ったり、時計の進んだ端末からうつしてきたりしても、あとのものが新しくなるように） */
+export const timeAfter = (last) => Math.min(8.64e15, Math.max(Date.now(), (last || 0) + 1));
+export const stampTime = (d) => ({ updatedAt: new Date().toLocaleString('ja-JP'), updatedTimestamp: timeAfter(d.updatedTimestamp) });
