@@ -6,10 +6,11 @@ import './setup.mjs';
 import { RoomHost, RoomGuest } from '../src/peer.js';
 
 /** 代わりの PeerJS。net.up = false で、仲だちのサーバーが落ちたことになる（net.mute も true なら、エラーさえ返ってこない）
+ *  net.deaf … 返事を作れずに終わる回数（先生の端末）　net.trip … 呼びかけを作れずに終わる回数（児童の端末）　net.stuck … 返事は来るのに、線が通らない
  *  ⚠️ 知らせる順番は、本物（1.5.2）に合わせてある：だめだったとき、先に error を知らせて、そのあとで destroy する。
  *     ここが逆だと、「まだ一度も開けていない」の見分けがこわれていても、この検査は通ってしまう */
 const network = () => {
-  const net = { up: true, ids: new Map(), all: new Set(), n: 0, cut() { net.up = false; for (const p of net.all) p.offline(); } };
+  const net = { up: true, ids: new Map(), all: new Set(), n: 0, calls: 0, deaf: 0, trip: 0, stuck: false, cut() { net.up = false; for (const p of net.all) p.offline(); } };
   class Hub { constructor() { this.h = {}; } on(e, f) { (this.h[e] = this.h[e] || []).push(f); return this; } emit(e, ...a) { for (const f of this.h[e] || []) f(...a); } }
   class Conn extends Hub {
     constructor(peer, metadata) { super(); this.peer = peer; this.metadata = metadata; this.open = false; }
@@ -32,8 +33,12 @@ const network = () => {
     offline() { if (this.destroyed || this.disconnected) return; this.emit('error', { type: 'network' }); this.disconnect(); }
     connect(id, o) {
       if (this.disconnected || this.destroyed) return undefined;
-      const a = new Conn(id, o.metadata), b = new Conn(this.id, o.metadata); a.other = b; b.other = a; this.conns.push(a);
+      const a = new Conn(id, o.metadata), b = new Conn(this.id, o.metadata); a.other = b; b.other = a; this.conns.push(a); net.calls++; a.peerConnection = { signalingState: 'stable' };
+      if (net.trip > 0) { net.trip--; setTimeout(() => this.emit('error', { type: 'webrtc' }), 5); return a; }
+      a.peerConnection.signalingState = 'have-local-offer';
       setTimeout(() => { const t = net.ids.get(id); if (!t || t.destroyed) { this.emit('error', { type: 'peer-unavailable' }); return; }       // もういない相手（サーバーに名前だけ残っている）は、返事をしない
+        if (net.deaf > 0) { net.deaf--; return; }
+        a.peerConnection.signalingState = 'stable'; if (net.stuck) return;
         t.conns.push(b); t.emit('connection', b); a.open = b.open = true; b.emit('open'); a.emit('open'); }, 10);
       return a;
     }
@@ -56,6 +61,24 @@ test('あいことばで入ると、つながって、あいさつが届く', (t
   const g = guest(); g.join(host.code.toLowerCase()); wait(200);
   assert.equal(g.state, 'on'); assert.deepEqual(log.got, [['sync_request', 'c1']]); assert.deepEqual(log.back, ['room']); assert.deepEqual(last(log.guests), [{ key: 'c1', v: 2 }]);
   assert.equal(host.send('c1', { type: 'return' }), true); wait(50); assert.equal(last(log.back), 'return');
+});
+
+test('先生の端末のブラウザが返事を作れなかったら、5 秒で自分からかけ直して、つながる（15 秒待たせて「学校のネットワークが」と言わない）', (t) => {
+  const { net, host, guest, log, wait, last } = scene(t); host.open(); wait(100);
+  net.deaf = 1; const g = guest(); g.join(host.code); wait(4800); assert.equal(g.state, 'calling'); assert.equal(net.calls, 1);
+  wait(400); assert.equal(g.state, 'on'); assert.equal(net.calls, 2); assert.deepEqual(log.got, [['sync_request', 'c1']]); assert.equal(last(log.guests).length, 1); assert.ok(!log.state.some(s => s.why));
+  wait(20000); assert.equal(g.state, 'on'); assert.equal(net.calls, 2);      // つながったあとで、かけ直さない
+});
+test('かけ直しても返事が無ければ、はじめから 15 秒で、わけを知らせて止まる。返事は来ていて線が通らないだけなら、かけ直さない', (t) => {
+  const { net, host, guest, log, wait, last } = scene(t); host.open(); wait(100);
+  net.deaf = 9; const g = guest(); g.join(host.code); wait(14900); assert.equal(g.state, 'calling'); wait(300); assert.equal(last(log.state).state, 'off'); assert.equal(last(log.state).why, 'silent'); assert.equal(net.calls, 2);
+  net.deaf = 0; net.stuck = true; g.join(host.code); wait(15200); assert.equal(last(log.state).why, 'silent'); assert.equal(net.calls, 3);
+  net.stuck = false; g.join(host.code); wait(200); assert.equal(g.state, 'on');      // もう一度おせば、つながる
+});
+test('児童の端末のブラウザが呼びかけを作れなかったら、すぐに新しい線でかけ直す。なんどやってもだめなら、知らせて止まる', (t) => {
+  const { net, host, guest, log, wait, last } = scene(t); host.open(); wait(100);
+  net.trip = 2; const g = guest(); g.join(host.code); wait(200); assert.equal(g.state, 'on'); assert.equal(net.calls, 3);
+  g.leave(); net.trip = 99; net.calls = 0; g.join(host.code); wait(300); assert.equal(last(log.state).state, 'off'); assert.equal(last(log.state).why, 'net'); assert.equal(net.calls, 3); wait(60000); assert.equal(net.calls, 3);
 });
 
 test('あいことばをまちがえたら、わけを知らせて止まる（ずっとためし続けない）', (t) => {
@@ -126,6 +149,13 @@ test('前の版の児童（名札が無い）は、あいさつの中の名前�
   const { net, host, log, wait, last } = scene(t); host.open(); wait(100);
   const p = new net.Peer(); wait(50); const c = p.connect('genko-pro-' + host.code, {}); wait(50); c.send({ type: 'sync_request', clientId: 'old-1', draftsInfo: {} }); wait(50);
   assert.deepEqual(last(log.guests), [{ key: 'old-1', v: 1 }]); assert.equal(host.send('old-1', { type: 'return' }), true);
+});
+
+test('名札や、あいさつの中の名前は、60 字まで。字でないものは、名前にしない（その字のまま、作品 1 つずつに書きこまれるため）', (t) => {
+  const { net, host, log, wait, last } = scene(t); host.open(); wait(100); const enter = (metadata) => { const p = new net.Peer(); wait(50); const c = p.connect('genko-pro-' + host.code, { metadata }); wait(50); return [p.id, c]; }, name = () => last(last(log.guests)).key;
+  enter({ clientId: 'な'.repeat(9999), v: 2 }); assert.equal(name(), 'な'.repeat(60));
+  for (const clientId of [{ toString: 1 }, 5, '']) { const [id, c] = enter({ clientId, v: 2 }); assert.equal(name(), id); c.send({ type: 'sync_request', clientId }); wait(50); assert.equal(name(), id); }
+  const [, c] = enter({}); c.send({ type: 'sync_request', clientId: 'ま'.repeat(9999) }); wait(50); assert.equal(name(), 'ま'.repeat(60));
 });
 
 test('提出には、前の版の先生が返すときに使う番号（peerId）をつける', (t) => {

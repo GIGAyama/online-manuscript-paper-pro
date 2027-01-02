@@ -15,11 +15,12 @@
  *                bye          … 部屋を閉じた（児童が、いつまでもつなぎ直そうとしないように）。why: 'moved' … 同じ児童が、べつのタブでつながった
  */
 import { generateRoomCode, normalizeRoomCode, peerIdForRoomCode } from './room.js';
-import { safeParse } from './store.js';
+import { safeParse, str } from './store.js';
 
 const LINK_VERSION = 2;
 const PING = 15000;            // 児童が「生きている」と知らせる間かく
 const SILENT = 45000;          // これだけ返事が無ければ、切れたとみなす
+const RING = 5000;             // 呼びかけて、これだけ返事が無ければ、1 回だけかけ直す
 const WAITS = [1000, 2000, 4000, 8000, 15000, 30000];
 const waitFor = (n) => WAITS[Math.min(n, WAITS.length - 1)] * (0.7 + Math.random() * 0.6);   // 全員が同じ瞬間に、つなぎ直さないように
 const read = (raw) => { const d = typeof raw === 'string' ? safeParse(raw, null) : raw; return d && typeof d === 'object' && typeof d.type === 'string' ? d : null; };
@@ -75,7 +76,7 @@ export class RoomHost {
     }
     retry(fn, ms) { clearTimeout(this.timer); this.timer = setTimeout(fn, ms || waitFor(this.tries)); this.tries++; }
     welcome(conn) {
-        const meta = conn.metadata || {}, g = { key: typeof meta.clientId === 'string' ? meta.clientId : conn.peer, v: Number(meta.v) || 1, conn, at: Date.now() };
+        const meta = conn.metadata || {}, g = { key: str(meta.clientId, 60) || conn.peer, v: Number(meta.v) || 1, conn, at: Date.now() };
         const enter = () => {
             const old = this.guests.get(g.key);
             this.guests.set(g.key, g);
@@ -90,7 +91,8 @@ export class RoomHost {
             if (!d) return;
             if (d.type === 'ping') { this.post(g, { type: 'pong' }); return; }
             // 前の版の児童は、あいさつの中で名のる
-            if (d.type === 'sync_request' && typeof d.clientId === 'string' && d.clientId !== g.key) { this.guests.delete(g.key); g.key = d.clientId; enter(); }
+            const name = d.type === 'sync_request' && str(d.clientId, 60);
+            if (name && name !== g.key) { this.guests.delete(g.key); g.key = name; enter(); }
             this.onMessage(d, g);
         });
         const gone = () => { if (this.guests.get(g.key) === g) { this.guests.delete(g.key); this.tell(); } };
@@ -130,13 +132,13 @@ export class RoomGuest {
     /** 前の続き（ページを開き直したとき）。つながるまで、間をあけてためす */
     resume(code) { this.leave(true); this.want = { code: normalizeRoomCode(code), first: false, tries: 0, since: Date.now() }; this.call(); }
     leave(quiet) { this.want = null; this.hang(); drop(this.peer, 'destroy'); this.peer = null; if (!quiet) this.say('off'); }
-    hang() { clearTimeout(this.timer); clearTimeout(this.wait); clearInterval(this.beat); const c = this.conn; this.conn = null; this.v = 1; drop(c, 'close'); }
+    hang() { clearTimeout(this.timer); clearTimeout(this.wait); clearTimeout(this.ring); clearInterval(this.beat); const c = this.conn; this.conn = null; this.v = 1; drop(c, 'close'); }
     call() {
         const w = this.want;
         if (!w) return;
         this.hang();
         this.say(w.first ? 'calling' : 'again');
-        this.wait = setTimeout(() => this.fail('silent'), 15000);
+        this.wait = setTimeout(() => this.fail('silent'), 15000); this.dials = 0;
         const p = this.peer;
         if (p && p.open && !p.disconnected && !p.destroyed) { this.dial(p, w); return; }
         drop(p, 'destroy');
@@ -146,6 +148,7 @@ export class RoomGuest {
         q.on('error', e => {
             if (this.peer !== q || !this.want) return;
             if (this.state === 'on' && this.conn && this.conn.open) return;      // 先生とはつながったまま。仲だちのサーバーとだけ切れた
+            if (e.type === 'webrtc' && this.dials < 3) { this.redial(); return; }   // ブラウザが、呼びかけを作れなかった。新しい線で、もう一度
             this.fail(e.type === 'peer-unavailable' ? 'nobody' : e.type === 'browser-incompatible' ? 'browser' : 'net');
         });
     }
@@ -153,6 +156,9 @@ export class RoomGuest {
         const c = this.conn = p.connect(peerIdForRoomCode(w.code), { reliable: true, metadata: { clientId: this.clientId, v: LINK_VERSION } });
         if (!c) { this.fail('net'); return; }
         const mine = () => this.conn === c;
+        // 先生の端末のブラウザが、返事を作れずに終わることがある（link.jsx の linkKey）。先生の側では、だれの分がだめだったのか分からないので、児童の側でかけ直す。
+        // ⚠️ 返事は来ていて、線がまだ通らないだけのときは、かけ直さない（はじめからになって、かえって遅くなる）
+        if (++this.dials < 2) this.ring = setTimeout(() => { const pc = c.peerConnection; if (mine() && !c.open && pc && pc.signalingState === 'have-local-offer') this.redial(); }, RING);
         c.on('open', () => {
             if (!mine()) return;
             clearTimeout(this.wait);
@@ -174,6 +180,12 @@ export class RoomGuest {
         const lost = () => { if (mine()) { w.since = Date.now(); this.fail('lost'); } };
         c.on('close', lost);
         c.on('error', lost);
+    }
+    /** いまの線をやめて、新しい線でかけ直す（待つ時間は、のばさない） */
+    redial() {
+        const c = this.conn, p = this.peer;
+        clearTimeout(this.ring); this.conn = null; drop(c, 'close');
+        if (this.want && p && p.open && !p.disconnected && !p.destroyed) this.dial(p, this.want);
     }
     fail(why) {
         const w = this.want;

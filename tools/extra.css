@@ -260,7 +260,7 @@ textarea, input, .paper-box { word-break: normal; }      /* 作文は、ふつ�
   .print-notes ol { columns: 2; column-gap: 12mm; margin: 0; padding: 0; list-style: none; }
   .print-notes li { break-inside: avoid; margin: 0 0 3mm; padding-left: 8mm; position: relative; }
   .print-notes li b.no { position: absolute; left: 0; top: .5mm; min-width: 6mm; height: 6mm; border-radius: 3mm; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 9pt; }
-  .print-index { height: 100%; font: 14pt/2.2 "Shippori Mincho", serif; writing-mode: vertical-rl; }
+  .print-index { width: 100%; height: 100%; font: 14pt/2.2 "Shippori Mincho", serif; writing-mode: vertical-rl; }
   .print-index h2 { margin: 0 0 0 8mm; font-size: 22pt; }
   .print-index p { display: flex; gap: 6mm; break-inside: avoid; white-space: nowrap; }
   .print-index p .t { min-height: 0; overflow: hidden; text-overflow: ellipsis; }

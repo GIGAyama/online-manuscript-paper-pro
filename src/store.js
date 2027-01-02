@@ -99,8 +99,15 @@ export const safeParse = (raw, fallback) => {
     } catch (e) { return fallback; }
 };
 
+/** 文字だけを通す。n … 長さの上限 */
+export const str = (v, n) => (typeof v === 'string' ? (n ? v.slice(0, n) : v) : '');
+export const TEXT_MAX = 60000, LINES_MAX = 2000;        // 作文の、字の数と行の数の上限。原稿用紙は 1 字打つたびに組み直すので、これより長いと、画面が止まって見える
+/** 長すぎる文を、入るところまでにする。改行だけが何万も来ても、止まらないように */
+export const capText = (v) => { const s = str(v, TEXT_MAX); let n = 0; return s.split('\n', LINES_MAX + 2).length <= LINES_MAX + 1 ? s : s.replace(/\n/g, () => (++n > LINES_MAX ? '' : '\n')); };
+
 // localStorage・読み込みファイル・P2P受信データは壊れている可能性があるため、
 // 常に同じ形へ整えてから使う（undefinedのままだと入力欄が非制御化して値が消える）。
+// ほかの端末やファイルから来たものは、さらに admitDraft（下）を通す。
 //
 // 作品（draft）の中身：
 //   だれが書くか  … 児童：title・class・name・content・memo（組み立て）・checks（見なおしの印）・deletedAt（ごみ箱）
@@ -113,9 +120,9 @@ export const safeParse = (raw, fallback) => {
 //   teacherAt     … 先生が最後にさわった時刻。児童の端末が、新しい赤ペンを持っているかを、これで比べる
 //   updatedTimestamp … 児童が文を書いた時刻（前の版では、先生が赤ペンを入れた時刻のこともある）
 //   clientId      … 書いた端末の番号      sourceId … 先生の一覧で番号をつけ直した作品の、もとの番号（sync.js の claim）
+const TIMES = ['deletedAt', 'returnedAt', 'teacherAt', 'gotAt', 'updatedTimestamp'], isTime = (v) => typeof v === 'number' && v >= 0 && v <= 8.64e15;      // 日づけにできる数
 export const normalizeDraft = (raw) => {
     const d = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
-    const str = (v) => (typeof v === 'string' ? v : '');
     const memo = (d.memo && typeof d.memo === 'object') ? { a: str(d.memo.a), b: str(d.memo.b), c: str(d.memo.c) } : undefined;
     const out = {
         ...d,
@@ -125,16 +132,30 @@ export const normalizeDraft = (raw) => {
         name: str(d.name),
         content: str(d.content),
         status: DRAFT_STATUSES.includes(d.status) ? d.status : 'draft',
-        correction: (d.correction === null || d.correction === undefined) ? '' : d.correction,
+        correction: typeof d.correction === 'string' ? d.correction : d.correction && typeof d.correction === 'object' ? JSON.stringify(d.correction) : '',
         note: str(d.note),
         stamp: STAMPS.includes(d.stamp) ? d.stamp : '',
         checks: Array.isArray(d.checks) ? d.checks.filter(x => typeof x === 'string') : [],
     };
     if (memo && (memo.a || memo.b || memo.c)) out.memo = memo; else delete out.memo;
     if (d.paper && typeof d.paper === 'object') out.paper = paperOf(d.paper); else delete out.paper;
-    for (const k of ['deletedAt', 'returnedAt', 'teacherAt', 'gotAt', 'updatedTimestamp']) if (typeof out[k] !== 'number') delete out[k];
+    for (const k of TIMES) if (!isTime(out[k])) delete out[k];
     for (const k of ['returnedText', 'clientId', 'sourceId']) if (typeof out[k] !== 'string') delete out[k];
     return out;
+};
+
+/** ほかの端末や、ファイルから来た作品。この端末にあるもの（normalizeDraft）とちがって、決めた項目だけを通し、長さもおさえる。
+ *  知らない項目に大きなものをつけたり、改行を何万も入れたりして、この端末をいっぱいにしたり、止めたりできないように */
+const COMES = ['id', 'title', 'class', 'name', 'content', 'status', 'correction', 'note', 'stamp', 'checks', 'memo', 'paper', 'returnedText', 'clientId', 'sourceId', 'updatedAt', 'sample', ...TIMES];
+export const admitDraft = (raw) => {
+    const d = normalizeDraft(raw && typeof raw === 'object' ? Object.fromEntries(COMES.filter(k => k in raw).map(k => [k, raw[k]])) : null), cut = (k, n) => { if (d[k] !== undefined) d[k] = str(d[k], n); };
+    for (const [k, n] of [['id', 200], ['title', 200], ['class', 60], ['name', 60], ['note', 2000], ['clientId', 200], ['sourceId', 200], ['updatedAt', 40]]) cut(k, n);
+    for (const k of ['content', 'returnedText']) if (d[k] !== undefined) d[k] = capText(d[k]);
+    if (d.correction.length > TEXT_MAX * 5) d.correction = '';         // 赤ペンは、もとの文と、コメント。これより長いものは、赤ペンではない
+    if (d.memo) d.memo = { a: d.memo.a.slice(0, 2000), b: d.memo.b.slice(0, 2000), c: d.memo.c.slice(0, 2000) };
+    d.checks = d.checks.slice(0, 40).map(x => x.slice(0, 40));
+    if (d.sample !== true) delete d.sample;
+    return d;
 };
 
 export const createEmptyDraft = () => normalizeDraft({ id: uuid() });

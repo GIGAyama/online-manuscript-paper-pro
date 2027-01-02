@@ -16,6 +16,8 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { KANJI_BY_GRADE } from '../tools/fonts/chars.mjs';
+import { collectSources, loadConfig } from '../tools/fonts/build-fonts.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const cfg = JSON.parse(readFileSync(join(ROOT, 'quality.config.json'), 'utf8'));
@@ -310,6 +312,27 @@ check('ai-offline', 'AI添削の動かし方（ai/ の .js と .json）が、ぜ
   const sw = read('sw.js');
   const lost = readdirSync(join(ROOT, 'ai')).filter((f) => /\.(js|json)$/.test(f) && !sw.includes(`'./ai/${f}'`));
   return { ok: !lost.length, detail: lost.length ? `sw.js の一覧に無い: ${lost.join('、')}` : '' };
+});
+
+// ---- 書体 ---------------------------------------------------------------
+check('fonts-offline', 'sw.js があとから控える書体が、ぜんぶ在る', () => {
+  const list = [...(/const FONTS = \[([^\]]*)\]/.exec(sw)?.[1] || '').matchAll(/'\.\/([^']+)'/g)].map((m) => m[1]), lost = list.filter((f) => !has(f));
+  return { ok: list.length > 0 && !lost.length, detail: lost.join(' / ') || `${list.length} 面` };
+});
+check('fonts-kanji', '小学校で習う漢字と、画面の言葉の字が、配る書体に入っている', () => {
+  // どの束にも無い字は、そこだけ端末の別の書体になる（原稿用紙の中で「授業」だけ形が違う）。□にはならないので、気づきにくい
+  const faces = [...read('css/fonts.css').matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, b]) => ({
+    family: /font-family: '([^']+)'/.exec(b)[1], soon: sw.includes(`'./fonts/${/fonts\/([^']+)'/.exec(b)[1]}'`),
+    range: /unicode-range: ([^;]+)/.exec(b)[1].split(',').map((x) => x.trim().slice(2).split('-').map((h) => parseInt(h, 16))).map(([a, z = a]) => [a, z]),
+  }));
+  const inside = (list, c) => list.some((f) => f.range.some(([a, z]) => a <= c.codePointAt(0) && c.codePointAt(0) <= z));
+  const taught = [...Object.values(KANJI_BY_GRADE).join('')], shown = [...new Set(collectSources(ROOT, loadConfig(ROOT)))].filter((c) => c > '\u3000' && c !== '\ufe0f'), bad = [];
+  for (const family of new Set(faces.map((f) => f.family))) {
+    const mine = faces.filter((f) => f.family === family), lost = taught.filter((c) => !inside(mine, c)), late = shown.filter((c) => !inside(mine.filter((f) => f.soon), c));
+    if (lost.length) bad.push(`${family} のどの束にも無い: ${lost.join('')}`);
+    if (late.length) bad.push(`${family} の、はじめに読む束に無い（ネットなしで形が変わる）: ${late.join('')}`);
+  }
+  return { ok: taught.length > 1000 && faces.length > 0 && !bad.length, detail: bad.join(' / ') || `習う漢字 ${taught.length} 字・画面の字 ${shown.length} 字` };
 });
 
 // ---- 出力 ---------------------------------------------------------------
